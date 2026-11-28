@@ -1,0 +1,113 @@
+package com.example.data
+
+import android.content.Context
+import android.content.SharedPreferences
+import com.example.model.AppThemeMode
+import com.example.model.GeminiModelOptions
+import com.example.model.ReadingFontScale
+import com.example.model.StudyScenario
+
+data class AppSettings(
+    val apiKey: String = "",
+    val modelName: String = GeminiModelOptions.DEFAULT_MODEL,
+    val showKana: Boolean = true,
+    val dailyBatchCount: Int = 3,
+    val selectedScenario: StudyScenario = StudyScenario.MIXED,
+    val reminderEnabled: Boolean = false,
+    val reminderHour: Int = 20,
+    val reminderMinute: Int = 0,
+    val themeMode: AppThemeMode = AppThemeMode.SYSTEM,
+    val fontScale: ReadingFontScale = ReadingFontScale.STANDARD,
+    val demoDataSeeded: Boolean = false,
+)
+
+class SettingsStorage(context: Context) {
+
+    private val prefs: SharedPreferences =
+        context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+
+    fun load(): AppSettings {
+        val rawModel = prefs.getString(KEY_MODEL_NAME, GeminiModelOptions.DEFAULT_MODEL)
+            ?.takeIf { it in GeminiModelOptions.supportedModels }
+            ?: GeminiModelOptions.DEFAULT_MODEL
+        val rawBatch = prefs.getInt(KEY_BATCH_COUNT, 3)
+            .takeIf { it in GeminiModelOptions.batchCounts }
+            ?: 3
+        val hour = prefs.getInt(KEY_REMINDER_HOUR, 20).coerceIn(0, 23)
+        val minute = prefs.getInt(KEY_REMINDER_MINUTE, 0).coerceIn(0, 59)
+        return AppSettings(
+            apiKey = prefs.getString(KEY_API_KEY, "").orEmpty(),
+            modelName = rawModel,
+            showKana = prefs.getBoolean(KEY_SHOW_KANA, true),
+            dailyBatchCount = rawBatch,
+            selectedScenario = StudyScenario.fromNameOrDefault(prefs.getString(KEY_SCENARIO, null)),
+            reminderEnabled = prefs.getBoolean(KEY_REMINDER_ENABLED, false),
+            reminderHour = hour,
+            reminderMinute = minute,
+            themeMode = AppThemeMode.fromNameOrDefault(prefs.getString(KEY_THEME_MODE, null)),
+            fontScale = ReadingFontScale.fromNameOrDefault(prefs.getString(KEY_FONT_SCALE, null)),
+            demoDataSeeded = prefs.getBoolean(KEY_DEMO_DATA_SEEDED, false),
+        )
+    }
+
+    fun saveApiConfig(apiKey: String, modelName: String) {
+        val normalizedModel = modelName.takeIf { it in GeminiModelOptions.supportedModels }
+            ?: GeminiModelOptions.DEFAULT_MODEL
+        prefs.edit()
+            .putString(KEY_API_KEY, apiKey.trim())
+            .putString(KEY_MODEL_NAME, normalizedModel)
+            .apply()
+    }
+
+    fun saveShowKana(showKana: Boolean) {
+        prefs.edit().putBoolean(KEY_SHOW_KANA, showKana).apply()
+    }
+
+    fun saveBatchCount(count: Int) {
+        if (count in GeminiModelOptions.batchCounts) {
+            prefs.edit().putInt(KEY_BATCH_COUNT, count).apply()
+        }
+    }
+
+    fun saveSelectedScenario(scenario: StudyScenario) {
+        prefs.edit().putString(KEY_SCENARIO, scenario.name).apply()
+    }
+
+    fun saveReminderEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_REMINDER_ENABLED, enabled).apply()
+    }
+
+    fun saveReminderTime(hour: Int, minute: Int) {
+        prefs.edit()
+            .putInt(KEY_REMINDER_HOUR, hour.coerceIn(0, 23))
+            .putInt(KEY_REMINDER_MINUTE, minute.coerceIn(0, 59))
+            .apply()
+    }
+
+    fun saveThemeMode(mode: AppThemeMode) {
+        prefs.edit().putString(KEY_THEME_MODE, mode.name).apply()
+    }
+
+    fun saveFontScale(scale: ReadingFontScale) {
+        prefs.edit().putString(KEY_FONT_SCALE, scale.name).apply()
+    }
+
+    fun markDemoDataSeeded() {
+        prefs.edit().putBoolean(KEY_DEMO_DATA_SEEDED, true).apply()
+    }
+
+    private companion object {
+        const val PREFS_NAME = "it_jp_cards_prefs"
+        const val KEY_API_KEY = "gemini_api_key"
+        const val KEY_MODEL_NAME = "gemini_model_name"
+        const val KEY_SHOW_KANA = "show_kana"
+        const val KEY_BATCH_COUNT = "daily_batch_count"
+        const val KEY_SCENARIO = "selected_scenario"
+        const val KEY_REMINDER_ENABLED = "daily_reminder_enabled"
+        const val KEY_REMINDER_HOUR = "daily_reminder_hour"
+        const val KEY_REMINDER_MINUTE = "daily_reminder_minute"
+        const val KEY_THEME_MODE = "app_theme_mode"
+        const val KEY_FONT_SCALE = "reading_font_scale"
+        const val KEY_DEMO_DATA_SEEDED = "demo_data_seeded_v1"
+    }
+}

@@ -1,0 +1,59 @@
+# ==============================================================================
+# Android / Gradle / Kotlin Build Artifacts
+# ==============================================================================
+build/
+app/build/
+.gradle/
+.kotlin/
+.build-outputs/
+captures/
+.externalNativeBuild/
+.cxx/
+*.apk
+*.aab
+*.ap_
+*.dex
+*.class
+*.hprof
+lint-results*.html
+lint-results*.xml
+
+# ==============================================================================
+# Local Configuration, API Keys & Signing Secrets
+# ==============================================================================
+local.properties
+.env
+.env.local
+.env.*.local
+!.env.example
+
+# Signing keystores (keep debug.keystore.base64 tracked for reproducible debug builds)
+debug.keystore
+*.keystore
+*.jks
+*.p12
+*.key
+!debug.keystore.base64
+
+# ==============================================================================
+# IDEs & Editors (Android Studio / IntelliJ / VS Code)
+# ==============================================================================
+.idea/
+*.iml
+*.iws
+*.ipr
+.navigation/
+.vscode/
+
+# ==============================================================================
+# OS & Temporary Files
+# ==============================================================================
+.DS_Store
+._*
+Thumbs.db
+Desktop.ini
+*.log
+*.tmp
+*.swp
+*.swo
+*~
