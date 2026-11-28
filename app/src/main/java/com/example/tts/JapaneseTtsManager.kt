@@ -83,15 +83,14 @@ class JapaneseTtsManager(
     private var discoveredSystemVoices: List<Voice> = emptyList()
     private var audioFocusRequest: AudioFocusRequest? = null
 
+    /** 大模型离线缓存数量内存快照，在 IO 线程刷新，避免主线程频繁 listFiles。 */
+    @Volatile
+    private var cachedClipCountSnapshot: Int = 0
+
     private val _speakingText = MutableStateFlow<String?>(null)
     val speakingText: StateFlow<String?> = _speakingText.asStateFlow()
 
-    private val _engineStatus = MutableStateFlow(
-        TtsEngineStatus(
-            bundledAudioCount = cloudClient.countBundledClips(),
-            cachedAudioCount = cloudClient.countCachedClips(),
-        ),
-    )
+    private val _engineStatus = MutableStateFlow(TtsEngineStatus())
     val engineStatus: StateFlow<TtsEngineStatus> = _engineStatus.asStateFlow()
 
     private val speechAudioAttributes: AudioAttributes = AudioAttributes.Builder()
@@ -102,6 +101,12 @@ class JapaneseTtsManager(
     init {
         initializeSystemEngine()
         publishStatus()
+        // 异步扫描 1,100+ 内置音频资产与磁盘缓存，彻底消除冷启动主线程 IO 阻塞
+        scope.launch {
+            val (_, cachedCount) = cloudClient.initializeAsync()
+            cachedClipCountSnapshot = cachedCount
+            publishStatus()
+        }
     }
 
     private fun initializeSystemEngine() {
@@ -218,6 +223,7 @@ class JapaneseTtsManager(
     fun clearAudioCache() {
         scope.launch {
             val removed = cloudClient.clearCache()
+            cachedClipCountSnapshot = withContext(Dispatchers.IO) { cloudClient.countCachedClips() }
             publishStatus()
             if (removed > 0) {
                 onStatusMessage("已清空 $removed 条大模型离线语音缓存")
@@ -238,6 +244,13 @@ class JapaneseTtsManager(
 
         stopCurrentPlaybackOnly()
         val naturalText = preprocessForNaturalProsody(rawKey)
+
+        // Priority #0：无论处于何种发音模式（含仅本机引擎），均优先命中 APK 内置离线真人语音包
+        val bundledAssetPath = cloudClient.findBundledAsset(naturalText)
+        if (bundledAssetPath != null) {
+            playBundledAsset(rawKey = rawKey, assetPath = bundledAssetPath)
+            return
+        }
 
         when (playbackMode) {
             TtsPlaybackMode.SYSTEM_ONLY -> {
@@ -269,13 +282,6 @@ class JapaneseTtsManager(
         naturalText: String,
         useGeminiFirst: Boolean,
     ) {
-        // 0. Priority #0: Pre-bundled offline human audio pack inside APK (`assets/audio/b_<hash>.m4a`)
-        val bundledAssetPath = cloudClient.findBundledAsset(naturalText)
-        if (bundledAssetPath != null) {
-            playBundledAsset(rawKey = rawKey, assetPath = bundledAssetPath)
-            return
-        }
-
         // 1. Instant persistent offline cache hit — STRICTLY for Gemini LLM natural speech clips
         val shouldCheckGeminiCacheOnline = useGeminiFirst || playbackMode == TtsPlaybackMode.AUTO
         if (shouldCheckGeminiCacheOnline || !isDeviceOnline) {
@@ -333,6 +339,9 @@ class JapaneseTtsManager(
             }
 
             if (clip != null) {
+                if (!clip.fromCache && !clip.isEphemeral) {
+                    cachedClipCountSnapshot = withContext(Dispatchers.IO) { cloudClient.countCachedClips() }
+                }
                 publishStatus()
                 playAudioClip(rawKey = rawKey, clip = clip)
             } else {
@@ -576,7 +585,7 @@ class JapaneseTtsManager(
                 ?: toVoiceOption(voice = voice, fallbackIndex = 1)
         }
         val bundledCount = cloudClient.countBundledClips()
-        val cachedCount = cloudClient.countCachedClips()
+        val cachedCount = cachedClipCountSnapshot
         val bundledPrefix = if (bundledCount > 0) "内置 $bundledCount 条真人语音 · " else ""
 
         val (engineLabel, voiceLabel) = when (playbackMode) {
@@ -600,8 +609,15 @@ class JapaneseTtsManager(
 
             TtsPlaybackMode.SYSTEM_ONLY -> {
                 val label = if (isUsingGoogleEngine) "Google 本机语音服务" else "本机系统语音引擎"
-                val vLabel = activeSystemOption?.let { "${it.displayName} · ${it.qualityBadge}" }
-                    ?: if (isSystemJapaneseAvailable) "本机默认日语" else "本机未装日语语音包（建议切云端模式）"
+                val baseVoiceLabel = activeSystemOption?.let { "${it.displayName} · ${it.qualityBadge}" }
+                    ?: if (isSystemJapaneseAvailable) "本机默认日语" else "本机未装日语语音包"
+                val vLabel = if (bundledCount > 0) {
+                    "优先内置 $bundledCount 条真人语音 · 未命中走$baseVoiceLabel"
+                } else if (isSystemJapaneseAvailable) {
+                    baseVoiceLabel
+                } else {
+                    "$baseVoiceLabel（建议切云端模式）"
+                }
                 label to vLabel
             }
         }

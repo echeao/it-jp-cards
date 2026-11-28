@@ -32,66 +32,25 @@ class GeminiApiClient {
             )
         }
 
-        val encodedModel = Uri.encode(modelName.trim())
-        val encodedKey = Uri.encode(trimmedKey)
-        val endpoint =
-            "https://generativelanguage.googleapis.com/v1beta/models/$encodedModel:generateContent?key=$encodedKey"
+        val payload = buildRequestPayload(
+            scenario = scenario,
+            batchCount = batchCount,
+            recentLearnedTerms = recentLearnedTerms.take(30),
+        )
 
-        var connection: HttpURLConnection? = null
-        try {
-            val url = URL(endpoint)
-            connection = (url.openConnection() as HttpURLConnection).apply {
-                requestMethod = "POST"
-                connectTimeout = CONNECT_TIMEOUT_MS
-                readTimeout = READ_TIMEOUT_MS
-                doInput = true
-                doOutput = true
-                setRequestProperty("Content-Type", "application/json; charset=utf-8")
-                setRequestProperty("Accept", "application/json")
-            }
-
-            val payload = buildRequestPayload(
-                scenario = scenario,
-                batchCount = batchCount,
-                recentLearnedTerms = recentLearnedTerms.take(30),
-            )
-
-            OutputStreamWriter(connection.outputStream, Charsets.UTF_8).use { writer ->
-                writer.write(payload.toString())
-                writer.flush()
-            }
-
-            val statusCode = connection.responseCode
-            val responseText = readStream(
-                if (statusCode in 200..299) connection.inputStream else connection.errorStream,
-            )
-
-            if (statusCode !in 200..299) {
-                val apiError = extractApiErrorMessage(responseText)
-                val friendlyError = when (statusCode) {
-                    400 -> "请求参数错误（400）：$apiError"
-                    401, 403 -> "API Key 无效或无权限（$statusCode）：$apiError"
-                    404 -> "所选模型「$modelName」不可用（404）：$apiError"
-                    429 -> "请求过于频繁或配额已用尽（429），请稍后再试"
-                    in 500..599 -> "Gemini 服务端暂时异常（$statusCode），请稍后重试"
-                    else -> "请求失败（HTTP $statusCode）：$apiError"
-                }
-                return@withContext Result.failure(IllegalStateException(friendlyError))
-            }
-
-            val parsedCards = CardJsonCodec.parseGeminiResponseBody(
+        executeGenerateContent(
+            apiKey = trimmedKey,
+            modelName = modelName,
+            payload = payload,
+            networkErrorMsg = "无法连接网络，请检查当前网络连接",
+            timeoutErrorMsg = "请求超时，请检查网络或减少单次生成张数后重试",
+            httpFallbackPrefix = "请求失败",
+            genericFallbackMsg = "生成卡片失败，请稍后重试",
+        ).mapCatching { responseText ->
+            CardJsonCodec.parseGeminiResponseBody(
                 responseBody = responseText,
                 defaultCategory = scenario.shortLabel,
             )
-            Result.success(parsedCards)
-        } catch (e: UnknownHostException) {
-            Result.failure(IllegalStateException("无法连接网络，请检查当前网络连接"))
-        } catch (e: SocketTimeoutException) {
-            Result.failure(IllegalStateException("请求超时，请检查网络或减少单次生成张数后重试"))
-        } catch (e: Exception) {
-            Result.failure(IllegalStateException(e.message ?: "生成卡片失败，请稍后重试"))
-        } finally {
-            connection?.disconnect()
         }
     }
 
@@ -120,67 +79,26 @@ class GeminiApiClient {
             )
         }
 
-        val encodedModel = Uri.encode(modelName.trim())
-        val encodedKey = Uri.encode(trimmedKey)
-        val endpoint =
-            "https://generativelanguage.googleapis.com/v1beta/models/$encodedModel:generateContent?key=$encodedKey"
+        val payload = buildSourceTextRequestPayload(
+            sourceText = cleanedSource.take(2_500),
+            scenario = scenario,
+            maxCards = maxCards.coerceIn(1, 5),
+            recentLearnedTerms = recentLearnedTerms.take(30),
+        )
 
-        var connection: HttpURLConnection? = null
-        try {
-            val url = URL(endpoint)
-            connection = (url.openConnection() as HttpURLConnection).apply {
-                requestMethod = "POST"
-                connectTimeout = CONNECT_TIMEOUT_MS
-                readTimeout = READ_TIMEOUT_MS
-                doInput = true
-                doOutput = true
-                setRequestProperty("Content-Type", "application/json; charset=utf-8")
-                setRequestProperty("Accept", "application/json")
-            }
-
-            val payload = buildSourceTextRequestPayload(
-                sourceText = cleanedSource.take(2_500),
-                scenario = scenario,
-                maxCards = maxCards.coerceIn(1, 5),
-                recentLearnedTerms = recentLearnedTerms.take(30),
-            )
-
-            OutputStreamWriter(connection.outputStream, Charsets.UTF_8).use { writer ->
-                writer.write(payload.toString())
-                writer.flush()
-            }
-
-            val statusCode = connection.responseCode
-            val responseText = readStream(
-                if (statusCode in 200..299) connection.inputStream else connection.errorStream,
-            )
-
-            if (statusCode !in 200..299) {
-                val apiError = extractApiErrorMessage(responseText)
-                val friendlyError = when (statusCode) {
-                    400 -> "请求参数错误（400）：$apiError"
-                    401, 403 -> "API Key 无效或无权限（$statusCode）：$apiError"
-                    404 -> "所选模型「$modelName」不可用（404）：$apiError"
-                    429 -> "请求过于频繁或配额已用尽（429），请稍后再试"
-                    in 500..599 -> "Gemini 服务端暂时异常（$statusCode），请稍后重试"
-                    else -> "解析失败（HTTP $statusCode）：$apiError"
-                }
-                return@withContext Result.failure(IllegalStateException(friendlyError))
-            }
-
-            val parsedCards = CardJsonCodec.parseGeminiResponseBody(
+        executeGenerateContent(
+            apiKey = trimmedKey,
+            modelName = modelName,
+            payload = payload,
+            networkErrorMsg = "无法连接网络，请检查网络连接后再解析原文",
+            timeoutErrorMsg = "解析超时，请缩短粘贴文本或稍后重试",
+            httpFallbackPrefix = "解析失败",
+            genericFallbackMsg = "解析原文失败，请稍后重试",
+        ).mapCatching { responseText ->
+            CardJsonCodec.parseGeminiResponseBody(
                 responseBody = responseText,
                 defaultCategory = if (scenario == StudyScenario.MIXED) "仕様書読解" else scenario.shortLabel,
             )
-            Result.success(parsedCards)
-        } catch (e: UnknownHostException) {
-            Result.failure(IllegalStateException("无法连接网络，请检查网络连接后再解析原文"))
-        } catch (e: SocketTimeoutException) {
-            Result.failure(IllegalStateException("解析超时，请缩短粘贴文本或稍后重试"))
-        } catch (e: Exception) {
-            Result.failure(IllegalStateException(e.message ?: "解析原文失败，请稍后重试"))
-        } finally {
-            connection?.disconnect()
         }
     }
 
@@ -385,13 +303,41 @@ class GeminiApiClient {
             )
         }
 
+        val payload = buildDailySummaryPayload(todayCards)
+
+        executeGenerateContent(
+            apiKey = trimmedKey,
+            modelName = modelName,
+            payload = payload,
+            networkErrorMsg = "无法连接网络，请检查网络连接后重试",
+            timeoutErrorMsg = "生成小结超时，请稍后重试",
+            httpFallbackPrefix = "生成小结失败",
+            genericFallbackMsg = "生成今日小结失败，请稍后重试",
+        ).mapCatching { responseText ->
+            parseDailySummaryResponse(responseText)
+        }
+    }
+
+    /**
+     * 统一的 Gemini REST `generateContent` 请求执行器：
+     * 通过 `x-goog-api-key` 请求头传递密钥（避免暴露在 URL Query 中），
+     * 并集中处理 HTTP 状态码映射、超时及网络异常。
+     */
+    private fun executeGenerateContent(
+        apiKey: String,
+        modelName: String,
+        payload: JSONObject,
+        networkErrorMsg: String,
+        timeoutErrorMsg: String,
+        httpFallbackPrefix: String,
+        genericFallbackMsg: String,
+    ): Result<String> {
         val encodedModel = Uri.encode(modelName.trim())
-        val encodedKey = Uri.encode(trimmedKey)
         val endpoint =
-            "https://generativelanguage.googleapis.com/v1beta/models/$encodedModel:generateContent?key=$encodedKey"
+            "https://generativelanguage.googleapis.com/v1beta/models/$encodedModel:generateContent"
 
         var connection: HttpURLConnection? = null
-        try {
+        return try {
             val url = URL(endpoint)
             connection = (url.openConnection() as HttpURLConnection).apply {
                 requestMethod = "POST"
@@ -401,9 +347,9 @@ class GeminiApiClient {
                 doOutput = true
                 setRequestProperty("Content-Type", "application/json; charset=utf-8")
                 setRequestProperty("Accept", "application/json")
+                setRequestProperty("x-goog-api-key", apiKey)
             }
 
-            val payload = buildDailySummaryPayload(todayCards)
             OutputStreamWriter(connection.outputStream, Charsets.UTF_8).use { writer ->
                 writer.write(payload.toString())
                 writer.flush()
@@ -417,22 +363,23 @@ class GeminiApiClient {
             if (statusCode !in 200..299) {
                 val apiError = extractApiErrorMessage(responseText)
                 val friendlyError = when (statusCode) {
+                    400 -> "请求参数错误（400）：$apiError"
                     401, 403 -> "API Key 无效或无权限（$statusCode）：$apiError"
                     404 -> "所选模型「$modelName」不可用（404）：$apiError"
-                    429 -> "请求过于频繁或配额已用尽（429），请稍后重试"
-                    else -> "生成小结失败（HTTP $statusCode）：$apiError"
+                    429 -> "请求过于频繁或配额已用尽（429），请稍后再试"
+                    in 500..599 -> "Gemini 服务端暂时异常（$statusCode），请稍后重试"
+                    else -> "$httpFallbackPrefix（HTTP $statusCode）：$apiError"
                 }
-                return@withContext Result.failure(IllegalStateException(friendlyError))
+                return Result.failure(IllegalStateException(friendlyError))
             }
 
-            val summary = parseDailySummaryResponse(responseText)
-            Result.success(summary)
+            Result.success(responseText)
         } catch (e: UnknownHostException) {
-            Result.failure(IllegalStateException("无法连接网络，请检查网络连接后重试"))
+            Result.failure(IllegalStateException(networkErrorMsg))
         } catch (e: SocketTimeoutException) {
-            Result.failure(IllegalStateException("生成小结超时，请稍后重试"))
+            Result.failure(IllegalStateException(timeoutErrorMsg))
         } catch (e: Exception) {
-            Result.failure(IllegalStateException(e.message ?: "生成今日小结失败，请稍后重试"))
+            Result.failure(IllegalStateException(e.message ?: genericFallbackMsg))
         } finally {
             connection?.disconnect()
         }

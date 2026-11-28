@@ -43,6 +43,8 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 data class SnackbarNotification(
@@ -107,42 +109,207 @@ data class StudyUiState(
     val deckStatusFilter: DeckStudyStatusFilter = DeckStudyStatusFilter.ALL,
     val deckScenarioFilter: StudyScenario = StudyScenario.MIXED,
     val previewingDeckKey: String? = null,
+    // 预计算的 7 日学习趋势、本周掌握数与连续学习天数（仅在 allCards 或 todayDate 变化时更新）
+    val lastSevenDaysStats: List<DailyLearningStat> = emptyList(),
+    val weeklyMasteredCount: Int = 0,
+    val weeklyStreakDays: Int = 0,
 ) {
     val totalOfflineAvailableCount: Int
         get() = prefetchQueueCount + availableCustomDeckCount + availableBuiltInCount
-    val todayCards: List<StudyCard>
-        get() = allCards.filter { it.createdDate == todayDate }
 
-    val todayMasteredCount: Int
-        get() = todayCards.count { it.isMastered }
+    val todayCards: List<StudyCard> by lazy(LazyThreadSafetyMode.PUBLICATION) {
+        allCards.filter { it.createdDate == todayDate }
+    }
+
+    val todayMasteredCount: Int by lazy(LazyThreadSafetyMode.PUBLICATION) {
+        todayCards.count { it.isMastered }
+    }
 
     val reviewingHistoryCard: StudyCard?
         get() = reviewingHistoryCardId?.let { id -> allCards.firstOrNull { it.id == id } }
 
-    val totalMasteredCount: Int
-        get() = allCards.count { it.isMastered }
+    val totalMasteredCount: Int by lazy(LazyThreadSafetyMode.PUBLICATION) {
+        allCards.count { it.isMastered }
+    }
 
-    val totalPendingCount: Int
-        get() = allCards.count { !it.isMastered }
+    val totalPendingCount: Int by lazy(LazyThreadSafetyMode.PUBLICATION) {
+        allCards.count { !it.isMastered }
+    }
 
-    val lastSevenDaysStats: List<DailyLearningStat>
-        get() {
+    val filteredHistoryCards: List<StudyCard> by lazy(LazyThreadSafetyMode.PUBLICATION) {
+        val query = historySearchQuery.trim().lowercase()
+        allCards.filter { card ->
+            val matchesFilter = when (historyFilter) {
+                HistoryFilter.ALL -> true
+                HistoryFilter.PENDING -> !card.isMastered
+                HistoryFilter.MASTERED -> card.isMastered
+            }
+            if (!matchesFilter) return@filter false
+            if (query.isEmpty()) return@filter true
+            card.targetTerm.lowercase().contains(query) ||
+                card.kanaReading.lowercase().contains(query) ||
+                card.meaningCn.lowercase().contains(query) ||
+                card.logicBreakdown.lowercase().contains(query) ||
+                card.exampleSentence.lowercase().contains(query) ||
+                card.category.lowercase().contains(query)
+        }
+    }
+
+    val favoriteCards: List<StudyCard> by lazy(LazyThreadSafetyMode.PUBLICATION) {
+        allCards.filter { it.isFavorite }
+    }
+
+    val favoriteMasteredCount: Int by lazy(LazyThreadSafetyMode.PUBLICATION) {
+        favoriteCards.count { it.isMastered }
+    }
+
+    val favoritePendingCount: Int by lazy(LazyThreadSafetyMode.PUBLICATION) {
+        favoriteCards.count { !it.isMastered }
+    }
+
+    val filteredFavoriteCards: List<StudyCard> by lazy(LazyThreadSafetyMode.PUBLICATION) {
+        val query = favoritesSearchQuery.trim().lowercase()
+        favoriteCards.filter { card ->
+            val matchesFilter = when (favoritesFilter) {
+                HistoryFilter.ALL -> true
+                HistoryFilter.PENDING -> !card.isMastered
+                HistoryFilter.MASTERED -> card.isMastered
+            }
+            if (!matchesFilter) return@filter false
+            if (query.isEmpty()) return@filter true
+            card.targetTerm.lowercase().contains(query) ||
+                card.kanaReading.lowercase().contains(query) ||
+                card.meaningCn.lowercase().contains(query) ||
+                card.logicBreakdown.lowercase().contains(query) ||
+                card.exampleSentence.lowercase().contains(query) ||
+                card.category.lowercase().contains(query)
+        }
+    }
+
+    val activeFavoriteReviewCards: List<StudyCard> by lazy(LazyThreadSafetyMode.PUBLICATION) {
+        if (favoriteReviewCardIds.isEmpty()) {
+            emptyList()
+        } else {
+            val byId = allCards.associateBy { it.id }
+            favoriteReviewCardIds.mapNotNull { byId[it] }
+        }
+    }
+
+    val isReviewingFavorites: Boolean
+        get() = activeFavoriteReviewCards.isNotEmpty()
+
+    val deckTotalCount: Int
+        get() = deckCatalogEntries.size
+
+    val deckLearnedCount: Int by lazy(LazyThreadSafetyMode.PUBLICATION) {
+        deckCatalogEntries.count { it.isLearned }
+    }
+
+    val deckUnlearnedCount: Int by lazy(LazyThreadSafetyMode.PUBLICATION) {
+        deckCatalogEntries.count { !it.isLearned }
+    }
+
+    val deckBuiltInCount: Int by lazy(LazyThreadSafetyMode.PUBLICATION) {
+        deckCatalogEntries.count { it.origin == DeckOrigin.BUILTIN }
+    }
+
+    val deckCustomCount: Int by lazy(LazyThreadSafetyMode.PUBLICATION) {
+        deckCatalogEntries.count { it.origin == DeckOrigin.CUSTOM }
+    }
+
+    val deckPrefetchCount: Int by lazy(LazyThreadSafetyMode.PUBLICATION) {
+        deckCatalogEntries.count { it.origin == DeckOrigin.PREFETCH }
+    }
+
+    val deckPersonalCount: Int by lazy(LazyThreadSafetyMode.PUBLICATION) {
+        deckCatalogEntries.count { it.origin == DeckOrigin.PERSONAL }
+    }
+
+    val previewingDeckEntry: DeckCatalogEntry?
+        get() = previewingDeckKey?.let { key -> deckCatalogEntries.firstOrNull { it.normalizedKey == key } }
+
+    val filteredDeckEntries: List<DeckCatalogEntry> by lazy(LazyThreadSafetyMode.PUBLICATION) {
+        val query = deckSearchQuery.trim().lowercase()
+        deckCatalogEntries.filter { entry ->
+            val matchesSource = when (deckSourceFilter) {
+                DeckSourceFilter.ALL -> true
+                DeckSourceFilter.BUILTIN -> entry.origin == DeckOrigin.BUILTIN
+                DeckSourceFilter.CUSTOM -> entry.origin == DeckOrigin.CUSTOM
+                DeckSourceFilter.PREFETCH -> entry.origin == DeckOrigin.PREFETCH
+                DeckSourceFilter.PERSONAL -> entry.origin == DeckOrigin.PERSONAL
+            }
+            if (!matchesSource) return@filter false
+
+            val matchesStatus = when (deckStatusFilter) {
+                DeckStudyStatusFilter.ALL -> true
+                DeckStudyStatusFilter.UNLEARNED -> !entry.isLearned
+                DeckStudyStatusFilter.LEARNED -> entry.isLearned
+            }
+            if (!matchesStatus) return@filter false
+
+            if (!OfflineCardRepository.matchesScenarioCategory(entry.card.category, deckScenarioFilter)) {
+                return@filter false
+            }
+
+            if (query.isEmpty()) return@filter true
+            val card = entry.card
+            card.targetTerm.lowercase().contains(query) ||
+                card.kanaReading.lowercase().contains(query) ||
+                card.meaningCn.lowercase().contains(query) ||
+                card.exampleSentence.lowercase().contains(query) ||
+                card.logicBreakdown.lowercase().contains(query) ||
+                card.category.lowercase().contains(query)
+        }
+    }
+
+    /**
+     * 基于当前卡片集合与今日日期重新计算 7 日趋势、本周掌握总量与连续学习天数。
+     */
+    fun withComputedWeeklyStats(): StudyUiState {
+        val stats = computeLastSevenDaysStats(allCards = allCards, todayDate = todayDate)
+        val masteredSum = stats.sumOf { it.masteredCount }
+        var streak = 0
+        // 连续天数从今天开始回溯；若今天尚未掌握卡片，则从昨天开始统计，避免当天清零体验挫败
+        val startIndex = if ((stats.lastOrNull()?.masteredCount ?: 0) > 0) {
+            stats.lastIndex
+        } else {
+            stats.lastIndex - 1
+        }
+        for (i in startIndex downTo 0) {
+            if (stats[i].masteredCount > 0) {
+                streak++
+            } else {
+                break
+            }
+        }
+        return copy(
+            lastSevenDaysStats = stats,
+            weeklyMasteredCount = masteredSum,
+            weeklyStreakDays = streak,
+        )
+    }
+
+    companion object {
+        private val WEEKDAY_LABELS = mapOf(
+            Calendar.SUNDAY to "日",
+            Calendar.MONDAY to "一",
+            Calendar.TUESDAY to "二",
+            Calendar.WEDNESDAY to "三",
+            Calendar.THURSDAY to "四",
+            Calendar.FRIDAY to "五",
+            Calendar.SATURDAY to "六",
+        )
+
+        private fun computeLastSevenDaysStats(
+            allCards: List<StudyCard>,
+            todayDate: String,
+        ): List<DailyLearningStat> {
             val groupedByDate = allCards.groupBy { it.createdDate }
             val dateFormat = SimpleDateFormat("yyyy-MM-dd", Locale.US)
             val shortDateFormat = SimpleDateFormat("MM/dd", Locale.US)
             val baseCalendar = Calendar.getInstance().apply {
                 runCatching { dateFormat.parse(todayDate) }.getOrNull()?.let { time = it }
             }
-            val weekdayLabels = mapOf(
-                Calendar.SUNDAY to "日",
-                Calendar.MONDAY to "一",
-                Calendar.TUESDAY to "二",
-                Calendar.WEDNESDAY to "三",
-                Calendar.THURSDAY to "四",
-                Calendar.FRIDAY to "五",
-                Calendar.SATURDAY to "六",
-            )
-
             return (-6..0).map { offset ->
                 val dayCal = (baseCalendar.clone() as Calendar).apply {
                     add(Calendar.DAY_OF_YEAR, offset)
@@ -153,7 +320,7 @@ data class StudyUiState(
                 val isToday = offset == 0
                 DailyLearningStat(
                     dateKey = dateKey,
-                    weekdayLabel = if (isToday) "今" else weekdayLabels[dayCal.get(Calendar.DAY_OF_WEEK)].orEmpty(),
+                    weekdayLabel = if (isToday) "今" else WEEKDAY_LABELS[dayCal.get(Calendar.DAY_OF_WEEK)].orEmpty(),
                     shortDate = shortDateFormat.format(dayCal.time),
                     totalCount = dayCards.size,
                     masteredCount = mastered,
@@ -161,147 +328,7 @@ data class StudyUiState(
                 )
             }
         }
-
-    val weeklyMasteredCount: Int
-        get() = lastSevenDaysStats.sumOf { it.masteredCount }
-
-    val weeklyStreakDays: Int
-        get() {
-            val stats = lastSevenDaysStats
-            var streak = 0
-            // Count consecutive days with at least 1 mastered card ending today (or yesterday if today hasn't started yet)
-            val startIndex = if (stats.lastOrNull()?.masteredCount ?: 0 > 0) {
-                stats.lastIndex
-            } else {
-                stats.lastIndex - 1
-            }
-            for (i in startIndex downTo 0) {
-                if (stats[i].masteredCount > 0) {
-                    streak++
-                } else {
-                    break
-                }
-            }
-            return streak
-        }
-
-    val filteredHistoryCards: List<StudyCard>
-        get() {
-            val query = historySearchQuery.trim().lowercase()
-            return allCards.filter { card ->
-                val matchesFilter = when (historyFilter) {
-                    HistoryFilter.ALL -> true
-                    HistoryFilter.PENDING -> !card.isMastered
-                    HistoryFilter.MASTERED -> card.isMastered
-                }
-                if (!matchesFilter) return@filter false
-                if (query.isEmpty()) return@filter true
-                card.targetTerm.lowercase().contains(query) ||
-                    card.kanaReading.lowercase().contains(query) ||
-                    card.meaningCn.lowercase().contains(query) ||
-                    card.logicBreakdown.lowercase().contains(query) ||
-                    card.exampleSentence.lowercase().contains(query) ||
-                    card.category.lowercase().contains(query)
-            }
-        }
-
-    val favoriteCards: List<StudyCard>
-        get() = allCards.filter { it.isFavorite }
-
-    val favoriteMasteredCount: Int
-        get() = favoriteCards.count { it.isMastered }
-
-    val favoritePendingCount: Int
-        get() = favoriteCards.count { !it.isMastered }
-
-    val filteredFavoriteCards: List<StudyCard>
-        get() {
-            val query = favoritesSearchQuery.trim().lowercase()
-            return favoriteCards.filter { card ->
-                val matchesFilter = when (favoritesFilter) {
-                    HistoryFilter.ALL -> true
-                    HistoryFilter.PENDING -> !card.isMastered
-                    HistoryFilter.MASTERED -> card.isMastered
-                }
-                if (!matchesFilter) return@filter false
-                if (query.isEmpty()) return@filter true
-                card.targetTerm.lowercase().contains(query) ||
-                    card.kanaReading.lowercase().contains(query) ||
-                    card.meaningCn.lowercase().contains(query) ||
-                    card.logicBreakdown.lowercase().contains(query) ||
-                    card.exampleSentence.lowercase().contains(query) ||
-                    card.category.lowercase().contains(query)
-            }
-        }
-
-    val activeFavoriteReviewCards: List<StudyCard>
-        get() {
-            if (favoriteReviewCardIds.isEmpty()) return emptyList()
-            val byId = allCards.associateBy { it.id }
-            return favoriteReviewCardIds.mapNotNull { byId[it] }
-        }
-
-    val isReviewingFavorites: Boolean
-        get() = activeFavoriteReviewCards.isNotEmpty()
-
-    val deckTotalCount: Int
-        get() = deckCatalogEntries.size
-
-    val deckLearnedCount: Int
-        get() = deckCatalogEntries.count { it.isLearned }
-
-    val deckUnlearnedCount: Int
-        get() = deckCatalogEntries.count { !it.isLearned }
-
-    val deckBuiltInCount: Int
-        get() = deckCatalogEntries.count { it.origin == DeckOrigin.BUILTIN }
-
-    val deckCustomCount: Int
-        get() = deckCatalogEntries.count { it.origin == DeckOrigin.CUSTOM }
-
-    val deckPrefetchCount: Int
-        get() = deckCatalogEntries.count { it.origin == DeckOrigin.PREFETCH }
-
-    val deckPersonalCount: Int
-        get() = deckCatalogEntries.count { it.origin == DeckOrigin.PERSONAL }
-
-    val previewingDeckEntry: DeckCatalogEntry?
-        get() = previewingDeckKey?.let { key -> deckCatalogEntries.firstOrNull { it.normalizedKey == key } }
-
-    val filteredDeckEntries: List<DeckCatalogEntry>
-        get() {
-            val query = deckSearchQuery.trim().lowercase()
-            return deckCatalogEntries.filter { entry ->
-                val matchesSource = when (deckSourceFilter) {
-                    DeckSourceFilter.ALL -> true
-                    DeckSourceFilter.BUILTIN -> entry.origin == DeckOrigin.BUILTIN
-                    DeckSourceFilter.CUSTOM -> entry.origin == DeckOrigin.CUSTOM
-                    DeckSourceFilter.PREFETCH -> entry.origin == DeckOrigin.PREFETCH
-                    DeckSourceFilter.PERSONAL -> entry.origin == DeckOrigin.PERSONAL
-                }
-                if (!matchesSource) return@filter false
-
-                val matchesStatus = when (deckStatusFilter) {
-                    DeckStudyStatusFilter.ALL -> true
-                    DeckStudyStatusFilter.UNLEARNED -> !entry.isLearned
-                    DeckStudyStatusFilter.LEARNED -> entry.isLearned
-                }
-                if (!matchesStatus) return@filter false
-
-                if (!OfflineCardRepository.matchesScenarioCategory(entry.card.category, deckScenarioFilter)) {
-                    return@filter false
-                }
-
-                if (query.isEmpty()) return@filter true
-                val card = entry.card
-                card.targetTerm.lowercase().contains(query) ||
-                    card.kanaReading.lowercase().contains(query) ||
-                    card.meaningCn.lowercase().contains(query) ||
-                    card.exampleSentence.lowercase().contains(query) ||
-                    card.logicBreakdown.lowercase().contains(query) ||
-                    card.category.lowercase().contains(query)
-            }
-        }
+    }
 }
 
 class StudyViewModel(application: Application) : AndroidViewModel(application) {
@@ -312,7 +339,10 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
     private val networkMonitor = NetworkMonitor(application)
     private val offlineRepository = OfflineCardRepository(application)
 
-    private val _uiState = MutableStateFlow(StudyUiState())
+    /** 串行化主卡片库合并与落盘操作，防止快速连续操作时旧快照覆写新状态。 */
+    private val cardPersistMutex = Mutex()
+
+    private val _uiState = MutableStateFlow(StudyUiState().withComputedWeeklyStats())
     val uiState: StateFlow<StudyUiState> = _uiState.asStateFlow()
 
     private val _snackbarEvents = MutableSharedFlow<SnackbarNotification>(extraBufferCapacity = 4)
@@ -399,7 +429,7 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
                     totalCustomDeckCount = customDeck.size,
                     availableBuiltInCount = builtInRemaining,
                     totalBuiltInDeckCount = builtInDeck.size,
-                )
+                ).withComputedWeeklyStats()
             }
         }
     }
@@ -523,9 +553,11 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
             )
 
             result.onSuccess { generatedCards ->
-                val updatedList = (generatedCards + _uiState.value.allCards)
-                    .sortedByDescending { it.createdAtMillis }
-                cardStorage.saveAllCards(updatedList)
+                val updatedList = cardPersistMutex.withLock {
+                    val latest = _uiState.value.allCards
+                    (generatedCards + latest).sortedByDescending { it.createdAtMillis }
+                        .also { cardStorage.saveAllCards(it) }
+                }
                 val customRemaining = offlineRepository.countAvailableCustomDeckCards(updatedList)
                 val builtInRemaining = offlineRepository.countAvailableBuiltInCards(updatedList)
                 _uiState.update {
@@ -538,7 +570,7 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
                         pagerJumpVersion = it.pagerJumpVersion + 1,
                         availableCustomDeckCount = customRemaining,
                         availableBuiltInCount = builtInRemaining,
-                    )
+                    ).withComputedWeeklyStats()
                 }
                 emitMessage("成功生成 ${generatedCards.size} 张新卡片")
             }.onFailure { error ->
@@ -595,17 +627,21 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
                 val stamped = extractedCards.map { card ->
                     if (autoStar) card.copy(isFavorite = true) else card
                 }
-                val (merged, addedCount) = mergeCardsWithoutDuplicates(
-                    existing = _uiState.value.allCards,
-                    incoming = stamped,
-                )
-                val finalList = if (addedCount > 0) {
-                    merged
-                } else {
-                    // If user pasted a term they already learned before, still allow adding their custom dissected card
-                    (stamped + _uiState.value.allCards).sortedByDescending { it.createdAtMillis }
+                val (finalList, addedCount) = cardPersistMutex.withLock {
+                    val latest = _uiState.value.allCards
+                    val (merged, added) = mergeCardsWithoutDuplicates(
+                        existing = latest,
+                        incoming = stamped,
+                    )
+                    val resolved = if (added > 0) {
+                        merged
+                    } else {
+                        // 若用户粘贴已学过的词条，仍允许额外入库本次语境定制卡片
+                        (stamped + latest).sortedByDescending { it.createdAtMillis }
+                    }
+                    cardStorage.saveAllCards(resolved)
+                    resolved to added
                 }
-                cardStorage.saveAllCards(finalList)
                 val customRemaining = offlineRepository.countAvailableCustomDeckCards(finalList)
                 val builtInRemaining = offlineRepository.countAvailableBuiltInCards(finalList)
                 val effectiveCount = if (addedCount > 0) addedCount else stamped.size
@@ -620,7 +656,7 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
                         pagerJumpVersion = it.pagerJumpVersion + 1,
                         availableCustomDeckCount = customRemaining,
                         availableBuiltInCount = builtInRemaining,
-                    )
+                    ).withComputedWeeklyStats()
                 }
                 val favHint = if (autoStar) "并已自动加入收藏夹" else ""
                 emitMessage("已从原文精准解析并入库 $effectiveCount 张新词卡$favHint")
@@ -637,14 +673,24 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
 
         val today = CardJsonCodec.todayDateString()
         viewModelScope.launch {
-            val currentQueue = offlineRepository.loadPrefetchQueue()
-            val drawResult = offlineRepository.drawOfflineCards(
-                scenario = state.selectedScenario,
-                batchCount = state.dailyBatchCount,
-                existingCards = state.allCards,
-                currentQueue = currentQueue,
-                todayDate = today,
-            )
+            val (drawResult, updatedList) = cardPersistMutex.withLock {
+                val latest = _uiState.value.allCards
+                val currentQueue = offlineRepository.loadPrefetchQueue()
+                val drawn = offlineRepository.drawOfflineCards(
+                    scenario = state.selectedScenario,
+                    batchCount = state.dailyBatchCount,
+                    existingCards = latest,
+                    currentQueue = currentQueue,
+                    todayDate = today,
+                )
+                val nextList = if (drawn.cards.isEmpty()) {
+                    latest
+                } else {
+                    (drawn.cards + latest).sortedByDescending { it.createdAtMillis }
+                        .also { cardStorage.saveAllCards(it) }
+                }
+                drawn to nextList
+            }
 
             if (drawResult.cards.isEmpty()) {
                 _uiState.update {
@@ -658,9 +704,6 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
                 return@launch
             }
 
-            val updatedList = (drawResult.cards + _uiState.value.allCards)
-                .sortedByDescending { it.createdAtMillis }
-            cardStorage.saveAllCards(updatedList)
             val customRemaining = offlineRepository.countAvailableCustomDeckCards(updatedList)
             val builtInRemaining = offlineRepository.countAvailableBuiltInCards(updatedList)
 
@@ -674,7 +717,7 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
                     prefetchQueueCount = drawResult.remainingPrefetchQueue.size,
                     availableCustomDeckCount = customRemaining,
                     availableBuiltInCount = builtInRemaining,
-                )
+                ).withComputedWeeklyStats()
             }
 
             val sourceParts = buildList {
@@ -802,14 +845,15 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
             } else {
                 state.allCards
             }
-            state.copy(
+            val updatedState = state.copy(
                 quizSelections = nextSelections,
                 allCards = nextCards,
             )
+            if (isCorrect && !card.isMastered) updatedState.withComputedWeeklyStats() else updatedState
         }
 
         if (isCorrect && !card.isMastered) {
-            persistCurrentCards()
+            persistCurrentCards(refreshOfflineCounts = false)
         }
     }
 
@@ -824,9 +868,9 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
             val nextCards = state.allCards.map { item ->
                 if (item.id == cardId) item.copy(isMastered = !item.isMastered) else item
             }
-            state.copy(allCards = nextCards)
+            state.copy(allCards = nextCards).withComputedWeeklyStats()
         }
-        persistCurrentCards()
+        persistCurrentCards(refreshOfflineCounts = false)
     }
 
     fun setCardMastered(cardId: String, mastered: Boolean) {
@@ -836,9 +880,9 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
                 val nextCards = state.allCards.map { item ->
                     if (item.id == cardId) item.copy(isMastered = mastered) else item
                 }
-                state.copy(allCards = nextCards)
+                state.copy(allCards = nextCards).withComputedWeeklyStats()
             }
-            persistCurrentCards()
+            persistCurrentCards(refreshOfflineCounts = false)
         }
         emitMessage(
             if (mastered) "「${card.targetTerm}」已标记为已掌握"
@@ -855,7 +899,7 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
             }
             state.copy(allCards = nextCards)
         }
-        persistCurrentCards()
+        persistCurrentCards(refreshOfflineCounts = false)
         if (nextFavorite) {
             emitMessage("已收藏「${target.targetTerm}」")
         } else if (allowUndoSnackbar) {
@@ -880,7 +924,7 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
             }
             state.copy(allCards = nextCards)
         }
-        persistCurrentCards()
+        persistCurrentCards(refreshOfflineCounts = false)
     }
 
     fun updateFavoritesSearchQuery(query: String) {
@@ -969,10 +1013,9 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
                 },
                 quizSelections = state.quizSelections - cardId,
                 isGeneratorExpanded = if (!hasTodayCards) true else state.isGeneratorExpanded,
-            )
+            ).withComputedWeeklyStats()
         }
-        persistCurrentCards()
-        refreshOfflineDeckRemainingCounts()
+        persistCurrentCards(refreshOfflineCounts = true)
         _snackbarEvents.tryEmit(
             SnackbarNotification(
                 message = "已删除「${target.targetTerm}」",
@@ -986,30 +1029,9 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
         _uiState.update { state ->
             if (state.allCards.any { it.id == card.id }) return@update state
             val restored = (state.allCards + card).sortedByDescending { it.createdAtMillis }
-            state.copy(allCards = restored)
+            state.copy(allCards = restored).withComputedWeeklyStats()
         }
-        persistCurrentCards()
-        refreshOfflineDeckRemainingCounts()
-    }
-
-    private fun refreshOfflineDeckRemainingCounts() {
-        val snapshot = _uiState.value.allCards
-        viewModelScope.launch {
-            val customRemaining = offlineRepository.countAvailableCustomDeckCards(snapshot)
-            val builtInRemaining = offlineRepository.countAvailableBuiltInCards(snapshot)
-            val updatedCatalog = if (_uiState.value.isDeckBrowserOpen) {
-                offlineRepository.buildUnifiedCatalog(snapshot)
-            } else {
-                _uiState.value.deckCatalogEntries
-            }
-            _uiState.update {
-                it.copy(
-                    availableCustomDeckCount = customRemaining,
-                    availableBuiltInCount = builtInRemaining,
-                    deckCatalogEntries = updatedCatalog,
-                )
-            }
-        }
+        persistCurrentCards(refreshOfflineCounts = true)
     }
 
     fun openDeckBrowser(
@@ -1096,28 +1118,39 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
         )
 
         viewModelScope.launch {
-            val updatedList = (listOf(stamped) + _uiState.value.allCards)
-                .sortedByDescending { it.createdAtMillis }
-            cardStorage.saveAllCards(updatedList)
+            val addedResult = cardPersistMutex.withLock {
+                val latest = _uiState.value.allCards
+                if (latest.any { normalizeTermKey(it.targetTerm) == normalizedKey }) {
+                    null
+                } else {
+                    val nextList = (listOf(stamped) + latest).sortedByDescending { it.createdAtMillis }
+                    cardStorage.saveAllCards(nextList)
+                    nextList
+                }
+            }
+            if (addedResult == null) {
+                emitMessage("「${entry.card.targetTerm}」已在你的学习库中")
+                return@launch
+            }
 
             if (entry.origin == DeckOrigin.PREFETCH) {
                 offlineRepository.removeCardFromPrefetchQueue(normalizedKey)
             }
 
             val queued = offlineRepository.loadPrefetchQueue()
-            val customRemaining = offlineRepository.countAvailableCustomDeckCards(updatedList)
-            val builtInRemaining = offlineRepository.countAvailableBuiltInCards(updatedList)
-            val catalog = offlineRepository.buildUnifiedCatalog(updatedList)
+            val customRemaining = offlineRepository.countAvailableCustomDeckCards(addedResult)
+            val builtInRemaining = offlineRepository.countAvailableBuiltInCards(addedResult)
+            val catalog = offlineRepository.buildUnifiedCatalog(addedResult)
 
             _uiState.update {
                 it.copy(
-                    allCards = updatedList,
+                    allCards = addedResult,
                     todayDate = today,
                     prefetchQueueCount = queued.size,
                     availableCustomDeckCount = customRemaining,
                     availableBuiltInCount = builtInRemaining,
                     deckCatalogEntries = catalog,
-                )
+                ).withComputedWeeklyStats()
             }
 
             val favSuffix = if (markFavorite) "并加入收藏夹" else ""
@@ -1205,14 +1238,16 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun importBackupFromUri(contentResolver: ContentResolver, uri: Uri) {
-        val existingSnapshot = _uiState.value.allCards
         viewModelScope.launch {
             val result = runCatching {
-                withContext(Dispatchers.IO) {
-                    val jsonText = contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)
+                val jsonText = withContext(Dispatchers.IO) {
+                    contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)
                         ?.use { it.readText() }
                         ?: throw IllegalStateException("无法读取所选文件")
-                    val (merged, summary) = cardStorage.mergeImportedJson(existingSnapshot, jsonText)
+                }
+                cardPersistMutex.withLock {
+                    val latest = _uiState.value.allCards
+                    val (merged, summary) = cardStorage.mergeImportedJson(latest, jsonText)
                     cardStorage.saveAllCards(merged)
                     merged to summary
                 }
@@ -1229,7 +1264,7 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
                         isGeneratorExpanded = if (hasTodayCards) false else state.isGeneratorExpanded,
                         availableCustomDeckCount = customRemaining,
                         availableBuiltInCount = builtInRemaining,
-                    )
+                    ).withComputedWeeklyStats()
                 }
                 emitMessage(
                     "导入完成：新增 ${summary.addedCount} 张，跳过重复 ${summary.skippedCount} 张（共 ${summary.totalAfterImport} 张）",
@@ -1241,19 +1276,24 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun loadSampleTestData() {
-        val existingSnapshot = _uiState.value.allCards
         val today = CardJsonCodec.todayDateString()
         viewModelScope.launch {
             val sampleCards = SampleTestDataProvider.buildSampleCards()
-            val (merged, addedCount) = mergeCardsWithoutDuplicates(
-                existing = existingSnapshot,
-                incoming = sampleCards,
-            )
+            val (merged, addedCount) = cardPersistMutex.withLock {
+                val latest = _uiState.value.allCards
+                val (next, added) = mergeCardsWithoutDuplicates(
+                    existing = latest,
+                    incoming = sampleCards,
+                )
+                if (added > 0) {
+                    cardStorage.saveAllCards(next)
+                }
+                next to added
+            }
             if (addedCount == 0) {
                 emitMessage("16 张测试词卡均已在本地列表中，可直接前往「今日卡片」与「历史复习」测试")
                 return@launch
             }
-            cardStorage.saveAllCards(merged)
             settingsStorage.markDemoDataSeeded()
             val customRemaining = offlineRepository.countAvailableCustomDeckCards(merged)
             val builtInRemaining = offlineRepository.countAvailableBuiltInCards(merged)
@@ -1269,7 +1309,7 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
                     availableBuiltInCount = builtInRemaining,
                     dailySummary = null,
                     dailySummaryFingerprint = "",
-                )
+                ).withComputedWeeklyStats()
             }
             emitMessage("已载入 $addedCount 张 IT 日语测试词卡（今日 $todayCount 张，历史共 ${merged.size} 张）")
         }
@@ -1277,7 +1317,9 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
 
     fun clearAllCards() {
         viewModelScope.launch {
-            cardStorage.saveAllCards(emptyList())
+            cardPersistMutex.withLock {
+                cardStorage.saveAllCards(emptyList())
+            }
             val customRemaining = offlineRepository.countAvailableCustomDeckCards(emptyList())
             val builtInRemaining = offlineRepository.countAvailableBuiltInCards(emptyList())
             _uiState.update { state ->
@@ -1293,7 +1335,7 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
                     dailySummaryFingerprint = "",
                     availableCustomDeckCount = customRemaining,
                     availableBuiltInCount = builtInRemaining,
-                )
+                ).withComputedWeeklyStats()
             }
             emitMessage("已清空全部本地卡片")
         }
@@ -1318,8 +1360,7 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
         return merged to toAdd.size
     }
 
-    private fun normalizeTermKey(term: String): String =
-        term.trim().replace(Regex("\\s+"), " ").lowercase()
+    private fun normalizeTermKey(term: String): String = CardJsonCodec.normalizeTermKey(term)
 
     fun openDailySummary() {
         val state = _uiState.value
@@ -1456,15 +1497,51 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
         emitMessage(message)
     }
 
-    private fun persistCurrentCards() {
-        val snapshot = _uiState.value.allCards
+    /**
+     * 当应用从后台切回前台时检查本地日期是否已跨过午夜 00:00，
+     * 若日期变化则刷新今日列表、7 日趋势统计并重置过期小结。
+     */
+    fun refreshTodayDateIfNeeded() {
+        val currentDate = CardJsonCodec.todayDateString()
+        val state = _uiState.value
+        if (state.todayDate == currentDate) return
+        val hasTodayCards = state.allCards.any { it.createdDate == currentDate }
+        _uiState.update { prev ->
+            prev.copy(
+                todayDate = currentDate,
+                isGeneratorExpanded = if (!hasTodayCards) true else prev.isGeneratorExpanded,
+                dailySummary = null,
+                dailySummaryError = null,
+                dailySummaryFingerprint = "",
+            ).withComputedWeeklyStats()
+        }
+    }
+
+    /**
+     * 在互斥锁内串行化持久化当前最新卡片列表，避免并发修改造成旧快照覆写新数据。
+     *
+     * @param refreshOfflineCounts 仅在发生卡片增删时重新统计离线词库剩余数；状态切换无需重算
+     */
+    private fun persistCurrentCards(refreshOfflineCounts: Boolean = false) {
         viewModelScope.launch {
-            runCatching { cardStorage.saveAllCards(snapshot) }
-                .onFailure { emitMessage("本地保存失败：${it.message}") }
-            val customRemaining = offlineRepository.countAvailableCustomDeckCards(snapshot)
-            val builtInRemaining = offlineRepository.countAvailableBuiltInCards(snapshot)
+            val savedSnapshot = cardPersistMutex.withLock {
+                val latest = _uiState.value.allCards
+                runCatching { cardStorage.saveAllCards(latest) }
+                    .onFailure { emitMessage("本地保存失败：${it.message}") }
+                latest
+            }
+            val customRemaining = if (refreshOfflineCounts) {
+                offlineRepository.countAvailableCustomDeckCards(savedSnapshot)
+            } else {
+                _uiState.value.availableCustomDeckCount
+            }
+            val builtInRemaining = if (refreshOfflineCounts) {
+                offlineRepository.countAvailableBuiltInCards(savedSnapshot)
+            } else {
+                _uiState.value.availableBuiltInCount
+            }
             val updatedCatalog = if (_uiState.value.isDeckBrowserOpen) {
-                offlineRepository.buildUnifiedCatalog(snapshot)
+                offlineRepository.buildUnifiedCatalog(savedSnapshot)
             } else {
                 _uiState.value.deckCatalogEntries
             }

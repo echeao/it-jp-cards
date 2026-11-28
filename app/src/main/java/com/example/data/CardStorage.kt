@@ -31,9 +31,7 @@ class CardStorage(context: Context) {
             val encoded = CardJsonCodec.encodeCardsToJson(cards)
             val tempFile = File(appContext.filesDir, "$CARDS_FILE_NAME.tmp")
             tempFile.writeText(encoded, Charsets.UTF_8)
-            if (cardsFile.exists()) {
-                cardsFile.delete()
-            }
+            // 直接使用 renameTo 原子覆盖目标文件，避免先 delete() 再重命名之间进程被杀导致丢数据
             if (!tempFile.renameTo(cardsFile)) {
                 cardsFile.writeText(encoded, Charsets.UTF_8)
                 tempFile.delete()
@@ -84,8 +82,7 @@ class CardStorage(context: Context) {
         return merged to summary
     }
 
-    private fun normalizeTerm(term: String): String =
-        term.trim().replace(Regex("\\s+"), " ").lowercase()
+    private fun normalizeTerm(term: String): String = CardJsonCodec.normalizeTermKey(term)
 
     private companion object {
         const val CARDS_FILE_NAME = "study_cards.json"

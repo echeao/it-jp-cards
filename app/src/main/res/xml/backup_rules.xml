@@ -6,8 +6,7 @@
    See https://developer.android.com/about/versions/12/backup-restore
 -->
 <full-backup-content>
-    <!--
-   <include domain="sharedpref" path="."/>
-   <exclude domain="sharedpref" path="device.xml"/>
--->
+    <!-- 备份常规偏好与学习记录，显式排除存放用户 Gemini API Key 的敏感偏好文件 -->
+    <include domain="sharedpref" path="." />
+    <exclude domain="sharedpref" path="it_jp_cards_secrets.xml" />
 </full-backup-content>

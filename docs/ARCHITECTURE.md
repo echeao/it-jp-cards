@@ -145,25 +145,25 @@ data class StudyCard(
 | `assets/audio/b_<32hex>.{m4a,ogg,mp3,wav}` | 全量 1,123 条（12.68 MB） | 方案 1 已全量打包的 `ja-JP-NanamiNeural` 28 kbps `.m4a` 离线真人音频目录；`CloudJapaneseTtsClient` 初始化时一次性索引，按 `SHA-256("bundled|" + preprocessForNaturalProsody(text))` 前 16 字节十六进制匹配，由 `JapaneseTtsManager` 通过 `AssetFileDescriptor` 零延迟优先播放 |
 | `SampleTestDataProvider.kt` | 16 张 | 跨近 7 日分布（今日 5 张 + 过去 6 天 11 张，含已掌握与待复习）；首次启动通过 `demo_data_seeded_v1` 自动静默注入一次，离线抽卡时自动按归一化词条避重 |
 
-### `SharedPreferences` 键清单（文件名：`it_jp_cards_prefs`）
+### `SharedPreferences` 键清单（默认文件：`it_jp_cards_prefs` / 敏感隔离文件：`it_jp_cards_secrets`）
 
-| Key | 类型 | 默认值 | 说明 |
-| --- | --- | --- | --- |
-| `gemini_api_key` | String | `""` | 用户自行配置的 Gemini API Key |
-| `gemini_model_name` | String | `gemini-3.5-flash-lite` | 当前所选 Gemini 模型 |
-| `show_kana` | Boolean | `true` | 全局假名显示开关 |
-| `daily_batch_count` | Int | `3` | 单次生成/抽取张数（1 / 3 / 5） |
-| `selected_scenario` | String | `MIXED` | 当前训练场景枚举名 |
-| `daily_reminder_enabled` | Boolean | `false` | 每日学习提醒开关 |
-| `daily_reminder_hour` | Int | `20` | 提醒小时（0..23） |
-| `daily_reminder_minute` | Int | `0` | 提醒分钟（0..59） |
-| `app_theme_mode` | String | `SYSTEM` | 主题模式（SYSTEM / LIGHT / DARK） |
-| `reading_font_scale` | String | `STANDARD` | 阅读字号（STANDARD 1.0x / LARGE 1.16x） |
-| `tts_speech_speed` | String | `NATURAL` | 日语朗读语速档位（SLOW 0.78× / NATURAL 0.92× / NATIVE 1.05×） |
-| `tts_preferred_voice_id` | String | `""` | 手动指定的本机系统日语音色 ID（为空表示自动优选最自然高清音色） |
-| `tts_playback_mode` | String | `AUTO` | 日语语音引擎方案（AUTO AI 真人优先 / CLOUD_FREE 免 Key 云端 / SYSTEM_ONLY 仅本机引擎） |
-| `gemini_tts_voice` | String | `KORE` | Gemini 原生真人日语音色（KORE / AOEDE / ZEPHYR / PUCK / CHARON） |
-| `demo_data_seeded_v1` | Boolean | `false` | 首次启动测试数据是否已注入标记 |
+| 所属文件 | Key | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- | --- |
+| `it_jp_cards_secrets` | `gemini_api_key` | String | `""` | 用户自行配置的 Gemini API Key（旧版自动从 `it_jp_cards_prefs` 无感迁移；已在 `backup_rules.xml` 与 `data_extraction_rules.xml` 显式排除云备份和设备迁移） |
+| `it_jp_cards_prefs` | `gemini_model_name` | String | `gemini-3.5-flash-lite` | 当前所选 Gemini 模型 |
+| `it_jp_cards_prefs` | `show_kana` | Boolean | `true` | 全局假名显示开关 |
+| `it_jp_cards_prefs` | `daily_batch_count` | Int | `3` | 单次生成/抽取张数（1 / 3 / 5） |
+| `it_jp_cards_prefs` | `selected_scenario` | String | `MIXED` | 当前训练场景枚举名 |
+| `it_jp_cards_prefs` | `daily_reminder_enabled` | Boolean | `false` | 每日学习提醒开关 |
+| `it_jp_cards_prefs` | `daily_reminder_hour` | Int | `20` | 提醒小时（0..23） |
+| `it_jp_cards_prefs` | `daily_reminder_minute` | Int | `0` | 提醒分钟（0..59） |
+| `it_jp_cards_prefs` | `app_theme_mode` | String | `SYSTEM` | 主题模式（SYSTEM / LIGHT / DARK） |
+| `it_jp_cards_prefs` | `reading_font_scale` | String | `STANDARD` | 阅读字号（STANDARD 1.0x / LARGE 1.16x） |
+| `it_jp_cards_prefs` | `tts_speech_speed` | String | `NATURAL` | 日语朗读语速档位（SLOW 0.78× / NATURAL 0.92× / NATIVE 1.05×） |
+| `it_jp_cards_prefs` | `tts_preferred_voice_id` | String | `""` | 手动指定的本机系统日语音色 ID（为空表示自动优选最自然高清音色） |
+| `it_jp_cards_prefs` | `tts_playback_mode` | String | `AUTO` | 日语语音引擎方案（AUTO AI 真人优先 / CLOUD_FREE 免 Key 云端 / SYSTEM_ONLY 仅本机引擎） |
+| `it_jp_cards_prefs` | `gemini_tts_voice` | String | `KORE` | Gemini 原生真人日语音色（KORE / AOEDE / ZEPHYR / PUCK / CHARON） |
+| `it_jp_cards_prefs` | `demo_data_seeded_v1` | Boolean | `false` | 首次启动测试数据是否已注入标记 |
 
 ---
 
@@ -171,8 +171,8 @@ data class StudyCard(
 
 ### Gemini REST 调用（`GeminiApiClient.kt`）
 
-- 端点：`https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={apiKey}`
-- 超时：连接 20s / 读取 60s。
+- 端点：`https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent`（通过请求头 `x-goog-api-key` 传递 API Key，不拼接在 URL Query 中）。
+- 超时：连接 20s / 读取 60s（统一经由 `executeGenerateContent()` 执行与错误映射）。
 - **结构化输出保证**：随机出题（`generateCards`）与粘贴原文精解（`generateCardsFromSourceText`）共用 `buildCardsResponseSchema()`，均设置 `generationConfig.responseMimeType = "application/json"` 及严格 `responseSchema`，并在解析层额外兼容 Markdown 代码块包裹剥离。
 - **粘贴原文精准解析（`generateCardsFromSourceText`）**：使用较低温度（`0.45`）确保忠实还原用户粘贴的真实式样书/PR/障害报告/Teams 聊天或单个生词，按设定张数（1/3/5）提炼核心词条、读音、工程语境例句、逻辑易错剖析与随堂自测，生成后直接并入主卡片库 `study_cards.json`（若勾选「自动加入收藏夹」，入库时直接标记 `isFavorite = true`）。
 - **自动避重**：每次随机生成、原文精解或预缓存时，提取最近已学词条传入 Prompt 避重名单。

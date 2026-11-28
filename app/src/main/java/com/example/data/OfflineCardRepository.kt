@@ -37,15 +37,23 @@ class OfflineCardRepository(context: Context) {
     @Volatile
     private var cachedBuiltInDeck: List<StudyCard>? = null
 
+    /** 受 ioMutex 保护的 AI 通勤缓冲池内存缓存，避免重复反序列化磁盘 JSON。 */
+    private var cachedPrefetchQueue: List<StudyCard>? = null
+
+    /** 受 ioMutex 保护的自建离线词库内存缓存，避免切换掌握/收藏时反复全量读取大词库。 */
+    private var cachedCustomDeck: List<StudyCard>? = null
+
     suspend fun loadPrefetchQueue(): List<StudyCard> = withContext(Dispatchers.IO) {
         ioMutex.withLock {
-            readCardsFileLocked(queueFile)
+            readPrefetchQueueLocked()
         }
     }
 
     suspend fun savePrefetchQueue(cards: List<StudyCard>) = withContext(Dispatchers.IO) {
         ioMutex.withLock {
-            writeCardsFileLocked(queueFile, cards)
+            val snapshot = cards.toList()
+            writeCardsFileLocked(queueFile, snapshot)
+            cachedPrefetchQueue = snapshot
         }
     }
 
@@ -70,7 +78,7 @@ class OfflineCardRepository(context: Context) {
 
     suspend fun loadCustomOfflineDeck(): List<StudyCard> = withContext(Dispatchers.IO) {
         ioMutex.withLock {
-            readCardsFileLocked(customDeckFile)
+            readCustomDeckLocked()
         }
     }
 
@@ -83,7 +91,7 @@ class OfflineCardRepository(context: Context) {
         val builtInTerms = loadBuiltInDeck().map { normalizeTerm(it.targetTerm) }.toSet()
 
         ioMutex.withLock {
-            val existingCustom = readCardsFileLocked(customDeckFile)
+            val existingCustom = readCustomDeckLocked()
             val seenTerms = (existingCustom.map { normalizeTerm(it.targetTerm) } + builtInTerms).toMutableSet()
 
             val toAdd = mutableListOf<StudyCard>()
@@ -100,6 +108,7 @@ class OfflineCardRepository(context: Context) {
 
             val merged = existingCustom + toAdd
             writeCardsFileLocked(customDeckFile, merged)
+            cachedCustomDeck = merged
 
             ImportSummary(
                 addedCount = toAdd.size,
@@ -112,15 +121,17 @@ class OfflineCardRepository(context: Context) {
     suspend fun clearCustomOfflineDeck() = withContext(Dispatchers.IO) {
         ioMutex.withLock {
             writeCardsFileLocked(customDeckFile, emptyList())
+            cachedCustomDeck = emptyList()
         }
     }
 
     suspend fun removeCardFromCustomDeck(normalizedKey: String): Boolean = withContext(Dispatchers.IO) {
         ioMutex.withLock {
-            val current = readCardsFileLocked(customDeckFile)
+            val current = readCustomDeckLocked()
             val updated = current.filterNot { normalizeTerm(it.targetTerm) == normalizedKey }
             if (updated.size != current.size) {
                 writeCardsFileLocked(customDeckFile, updated)
+                cachedCustomDeck = updated
                 true
             } else {
                 false
@@ -130,10 +141,11 @@ class OfflineCardRepository(context: Context) {
 
     suspend fun removeCardFromPrefetchQueue(normalizedKey: String): Boolean = withContext(Dispatchers.IO) {
         ioMutex.withLock {
-            val current = readCardsFileLocked(queueFile)
+            val current = readPrefetchQueueLocked()
             val updated = current.filterNot { normalizeTerm(it.targetTerm) == normalizedKey }
             if (updated.size != current.size) {
                 writeCardsFileLocked(queueFile, updated)
+                cachedPrefetchQueue = updated
                 true
             } else {
                 false
@@ -151,7 +163,7 @@ class OfflineCardRepository(context: Context) {
         }
 
         val (prefetchQueue, customDeck) = ioMutex.withLock {
-            readCardsFileLocked(queueFile) to readCardsFileLocked(customDeckFile)
+            readPrefetchQueueLocked() to readCustomDeckLocked()
         }
         val builtInDeck = loadBuiltInDeck()
 
@@ -361,6 +373,20 @@ class OfflineCardRepository(context: Context) {
         )
     }
 
+    /**
+     * 在 ioMutex 保护下读取 AI 缓冲池（优先命中内存缓存）。
+     */
+    private fun readPrefetchQueueLocked(): List<StudyCard> {
+        return cachedPrefetchQueue ?: readCardsFileLocked(queueFile).also { cachedPrefetchQueue = it }
+    }
+
+    /**
+     * 在 ioMutex 保护下读取自建离线词库（优先命中内存缓存）。
+     */
+    private fun readCustomDeckLocked(): List<StudyCard> {
+        return cachedCustomDeck ?: readCardsFileLocked(customDeckFile).also { cachedCustomDeck = it }
+    }
+
     private fun readCardsFileLocked(file: File): List<StudyCard> {
         if (!file.exists()) return emptyList()
         val raw = runCatching { file.readText(Charsets.UTF_8) }.getOrNull().orEmpty()
@@ -372,7 +398,7 @@ class OfflineCardRepository(context: Context) {
         val encoded = CardJsonCodec.encodeCardsToJson(cards)
         val tempFile = File(appContext.filesDir, "${file.name}.tmp")
         tempFile.writeText(encoded, Charsets.UTF_8)
-        if (file.exists()) file.delete()
+        // 直接使用 renameTo 原子替换目标文件，避免先 delete() 在异常掉电时丢失原文件
         if (!tempFile.renameTo(file)) {
             file.writeText(encoded, Charsets.UTF_8)
             tempFile.delete()
@@ -390,8 +416,7 @@ class OfflineCardRepository(context: Context) {
         private const val BUILTIN_ASSET_NAME = "offline_it_jp_deck.json"
         private const val BUILTIN_DECKS_DIR = "decks"
 
-        fun normalizeTermKey(term: String): String =
-            term.trim().replace(Regex("\\s+"), " ").lowercase()
+        fun normalizeTermKey(term: String): String = CardJsonCodec.normalizeTermKey(term)
 
         fun matchesScenarioCategory(category: String, scenario: StudyScenario): Boolean {
             if (scenario == StudyScenario.MIXED) return true

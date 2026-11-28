@@ -45,8 +45,13 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import com.example.model.AppTab
 import com.example.model.AppThemeMode
 import com.example.model.DeckSourceFilter
@@ -74,9 +79,12 @@ class MainActivity : ComponentActivity() {
 fun ItJapaneseCardsRoot(
     viewModel: StudyViewModel = viewModel(),
 ) {
-    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    // 仅订阅 themeMode 切片，避免搜索输入、朗读状态等局部变动触发根部主题与系统栏频繁重组
+    val themeMode by remember(viewModel) {
+        viewModel.uiState.map { it.themeMode }.distinctUntilChanged()
+    }.collectAsStateWithLifecycle(initialValue = AppThemeMode.SYSTEM)
     val systemDark = isSystemInDarkTheme()
-    val useDarkTheme = when (uiState.themeMode) {
+    val useDarkTheme = when (themeMode) {
         AppThemeMode.SYSTEM -> systemDark
         AppThemeMode.LIGHT -> false
         AppThemeMode.DARK -> true
@@ -137,6 +145,22 @@ fun ItJapaneseCardsApp(
     DisposableEffect(ttsManager) {
         onDispose {
             ttsManager.shutdown()
+        }
+    }
+
+    // 绑定宿主生命周期：回到前台检测是否跨越午夜零点；切入后台自动停止朗读并释放音频焦点
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner, ttsManager, viewModel) {
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_RESUME -> viewModel.refreshTodayDateIfNeeded()
+                Lifecycle.Event.ON_STOP -> ttsManager.stop()
+                else -> Unit
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
         }
     }
 

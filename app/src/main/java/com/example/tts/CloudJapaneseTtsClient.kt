@@ -47,15 +47,23 @@ class CloudJapaneseTtsClient(context: Context) {
     }
 
     /**
-     * In-memory index of pre-bundled offline human audio assets (`assets/audio/b_<32hex>.{m4a,ogg,mp3,wav}`),
-     * scanned once on initialization for O(1) zero-latency lookups.
+     * 预置离线真人音频资产索引（`assets/audio/b_<32hex>.{m4a,ogg,mp3,wav}`）。
+     * 由 initializeAsync() 在 IO 线程异步扫描初始化，避免冷启动阻塞主线程。
      */
-    private val bundledAssetByKey: Map<String, String> = scanBundledAudioAssets()
+    @Volatile
+    private var bundledAssetByKey: Map<String, String> = emptyMap()
 
-    init {
-        // Purge any legacy Google Free MP3 files so persistent cache strictly contains LLM natural speech
+    /**
+     * 在后台 IO 线程异步初始化内置音频索引、清理历史遗留免费缓存及临时流文件。
+     *
+     * @return Pair(内置离线音频条数, 大模型永久缓存条数)
+     */
+    suspend fun initializeAsync(): Pair<Int, Int> = withContext(Dispatchers.IO) {
+        bundledAssetByKey = scanBundledAudioAssets()
+        // 清理历史遗留的 Google 免费 MP3，保证持久化目录仅留存 Gemini 大模型语音
         purgeLegacyFreeCacheFiles()
         purgeEphemeralFiles()
+        bundledAssetByKey.size to countCachedClips()
     }
 
     fun countBundledClips(): Int = bundledAssetByKey.size
@@ -267,9 +275,8 @@ class CloudJapaneseTtsClient(context: Context) {
         voice: GeminiTtsVoice,
     ): ByteArray {
         val encodedModel = URLEncoder.encode(model, "UTF-8")
-        val encodedKey = URLEncoder.encode(apiKey, "UTF-8")
         val endpoint =
-            "https://generativelanguage.googleapis.com/v1beta/models/$encodedModel:generateContent?key=$encodedKey"
+            "https://generativelanguage.googleapis.com/v1beta/models/$encodedModel:generateContent"
 
         val prompt = buildString {
             append("以下の日本語を、日本のIT企業で働くネイティブスピーカーのように、")
@@ -312,6 +319,7 @@ class CloudJapaneseTtsClient(context: Context) {
             readTimeout = 28_000
             doOutput = true
             setRequestProperty("Content-Type", "application/json; charset=UTF-8")
+            setRequestProperty("x-goog-api-key", apiKey)
         }
 
         try {
@@ -402,7 +410,8 @@ class CloudJapaneseTtsClient(context: Context) {
         return null
     }
 
-    private fun splitForGoogleFreeTts(text: String, maxChunkChars: Int = 140): List<String> {
+    /** 按日语标点将长句智能切分为适合免 Key 云端 TTS 播报的短块（供单元测试直接验证）。 */
+    internal fun splitForGoogleFreeTts(text: String, maxChunkChars: Int = 140): List<String> {
         val trimmed = text.trim()
         if (trimmed.length <= maxChunkChars) return listOf(trimmed)
 
@@ -432,7 +441,8 @@ class CloudJapaneseTtsClient(context: Context) {
         return match?.groupValues?.getOrNull(1)?.toIntOrNull()?.coerceIn(8_000, 48_000) ?: 24_000
     }
 
-    private fun wrapPcm16MonoToWav(pcmData: ByteArray, sampleRate: Int): ByteArray {
+    /** 将单声道 16-bit PCM 裸流封装为标准 44 字节 RIFF/WAVE 音频（供单元测试直接验证）。 */
+    internal fun wrapPcm16MonoToWav(pcmData: ByteArray, sampleRate: Int): ByteArray {
         val channels = 1
         val bitsPerSample = 16
         val byteRate = sampleRate * channels * bitsPerSample / 8
@@ -472,7 +482,7 @@ class CloudJapaneseTtsClient(context: Context) {
         if (!cacheDir.exists()) cacheDir.mkdirs()
         val temp = File(cacheDir, "${target.name}.tmp")
         temp.writeBytes(bytes)
-        if (target.exists()) target.delete()
+        // 直接通过 renameTo 原子替换目标 WAV 文件，避免先 delete() 在异常时刻丢失缓存
         if (!temp.renameTo(target)) {
             target.writeBytes(bytes)
             temp.delete()

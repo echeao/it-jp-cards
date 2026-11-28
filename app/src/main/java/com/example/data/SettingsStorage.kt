@@ -30,8 +30,30 @@ data class AppSettings(
 
 class SettingsStorage(context: Context) {
 
+    /** 常规应用设置偏好文件（可随系统备份） */
     private val prefs: SharedPreferences =
         context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+
+    /** 敏感密钥专用偏好文件（已在 backup_rules / data_extraction_rules 中显式排除云备份） */
+    private val secretPrefs: SharedPreferences =
+        context.applicationContext.getSharedPreferences(SECRETS_PREFS_NAME, Context.MODE_PRIVATE)
+
+    init {
+        migrateLegacyApiKeyIfNeeded()
+    }
+
+    /**
+     * 无感将旧版存储在常规 prefs 中的 API Key 迁移至受保护的 secretPrefs，并清理旧键残留。
+     */
+    private fun migrateLegacyApiKeyIfNeeded() {
+        if (!prefs.contains(KEY_API_KEY)) return
+        val legacyKey = prefs.getString(KEY_API_KEY, "").orEmpty().trim()
+        val currentSecret = secretPrefs.getString(KEY_API_KEY, "").orEmpty().trim()
+        if (legacyKey.isNotEmpty() && currentSecret.isEmpty()) {
+            secretPrefs.edit().putString(KEY_API_KEY, legacyKey).apply()
+        }
+        prefs.edit().remove(KEY_API_KEY).apply()
+    }
 
     fun load(): AppSettings {
         val rawModel = prefs.getString(KEY_MODEL_NAME, GeminiModelOptions.DEFAULT_MODEL)
@@ -43,7 +65,7 @@ class SettingsStorage(context: Context) {
         val hour = prefs.getInt(KEY_REMINDER_HOUR, 20).coerceIn(0, 23)
         val minute = prefs.getInt(KEY_REMINDER_MINUTE, 0).coerceIn(0, 59)
         return AppSettings(
-            apiKey = prefs.getString(KEY_API_KEY, "").orEmpty(),
+            apiKey = secretPrefs.getString(KEY_API_KEY, "").orEmpty(),
             modelName = rawModel,
             showKana = prefs.getBoolean(KEY_SHOW_KANA, true),
             dailyBatchCount = rawBatch,
@@ -64,9 +86,12 @@ class SettingsStorage(context: Context) {
     fun saveApiConfig(apiKey: String, modelName: String) {
         val normalizedModel = modelName.takeIf { it in GeminiModelOptions.supportedModels }
             ?: GeminiModelOptions.DEFAULT_MODEL
-        prefs.edit()
+        secretPrefs.edit()
             .putString(KEY_API_KEY, apiKey.trim())
+            .apply()
+        prefs.edit()
             .putString(KEY_MODEL_NAME, normalizedModel)
+            .remove(KEY_API_KEY)
             .apply()
     }
 
@@ -125,6 +150,7 @@ class SettingsStorage(context: Context) {
 
     private companion object {
         const val PREFS_NAME = "it_jp_cards_prefs"
+        const val SECRETS_PREFS_NAME = "it_jp_cards_secrets"
         const val KEY_API_KEY = "gemini_api_key"
         const val KEY_MODEL_NAME = "gemini_model_name"
         const val KEY_SHOW_KANA = "show_kana"

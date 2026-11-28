@@ -5,15 +5,11 @@
 -->
 <data-extraction-rules>
     <cloud-backup>
-        <!-- TODO: Use <include> and <exclude> to control what is backed up.
-        <include .../>
-        <exclude .../>
-        -->
+        <!-- 禁止将存放用户 Gemini API Key 的敏感偏好文件纳入云端备份 -->
+        <exclude domain="sharedpref" path="it_jp_cards_secrets.xml" />
     </cloud-backup>
-    <!--
     <device-transfer>
-        <include .../>
-        <exclude .../>
+        <!-- 设备间迁移同样排除敏感密钥，由用户在目标设备自行重新配置 -->
+        <exclude domain="sharedpref" path="it_jp_cards_secrets.xml" />
     </device-transfer>
-    -->
 </data-extraction-rules>

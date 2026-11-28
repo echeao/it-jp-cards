@@ -18,6 +18,19 @@ object CardJsonCodec {
 
     private const val BACKUP_SCHEMA_VERSION = 1
 
+    /** 预编译连续空白字符正则，避免高频归一化时重复编译。 */
+    private val WHITESPACE_REGEX = Regex("\\s+")
+
+    /**
+     * 统一归一化日语词条文本（去除首尾空白、折叠内部连续空白并转小写），
+     * 供主卡片库、离线词库去重及全库目录检索共同使用。
+     *
+     * @param term 原始词条文本
+     * @return 归一化后的词条主键
+     */
+    fun normalizeTermKey(term: String): String =
+        term.trim().replace(WHITESPACE_REGEX, " ").lowercase()
+
     fun todayDateString(nowMillis: Long = System.currentTimeMillis()): String {
         return SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date(nowMillis))
     }
