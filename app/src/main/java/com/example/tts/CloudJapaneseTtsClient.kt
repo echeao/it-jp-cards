@@ -3,6 +3,7 @@ package com.example.tts
 import android.content.Context
 import android.util.Base64
 import com.example.model.GeminiTtsVoice
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
@@ -53,17 +54,35 @@ class CloudJapaneseTtsClient(context: Context) {
     @Volatile
     private var bundledAssetByKey: Map<String, String> = emptyMap()
 
+    @Volatile
+    var isInitialized: Boolean = false
+        private set
+
+    private val initDeferred = CompletableDeferred<Unit>()
+
     /**
      * 在后台 IO 线程异步初始化内置音频索引、清理历史遗留免费缓存及临时流文件。
      *
      * @return Pair(内置离线音频条数, 大模型永久缓存条数)
      */
     suspend fun initializeAsync(): Pair<Int, Int> = withContext(Dispatchers.IO) {
-        bundledAssetByKey = scanBundledAudioAssets()
-        // 清理历史遗留的 Google 免费 MP3，保证持久化目录仅留存 Gemini 大模型语音
-        purgeLegacyFreeCacheFiles()
-        purgeEphemeralFiles()
-        bundledAssetByKey.size to countCachedClips()
+        try {
+            bundledAssetByKey = scanBundledAudioAssets()
+            // 清理历史遗留的 Google 免费 MP3，保证持久化目录仅留存 Gemini 大模型语音
+            purgeLegacyFreeCacheFiles()
+            purgeEphemeralFiles()
+            bundledAssetByKey.size to countCachedClips()
+        } finally {
+            isInitialized = true
+            initDeferred.complete(Unit)
+        }
+    }
+
+    /** 挂起等待内置离线音频索引初始化完成（若已完成则立即返回）。 */
+    suspend fun awaitInitialized() {
+        if (!isInitialized) {
+            initDeferred.await()
+        }
     }
 
     fun countBundledClips(): Int = bundledAssetByKey.size

@@ -142,6 +142,21 @@ fun ItJapaneseCardsApp(
         )
     }
 
+    // 本机无日语系统语音包时，若历史配置停留在「仅本机引擎」则自动切换至云端优先，避免界面与播报出现不可用状态
+    LaunchedEffect(
+        ttsStatus.isSystemTtsChecked,
+        ttsStatus.isSystemJapaneseAvailable,
+        uiState.ttsPlaybackMode,
+    ) {
+        if (
+            ttsStatus.isSystemTtsChecked &&
+            !ttsStatus.isSystemJapaneseAvailable &&
+            uiState.ttsPlaybackMode == com.example.model.TtsPlaybackMode.SYSTEM_ONLY
+        ) {
+            viewModel.selectTtsPlaybackMode(com.example.model.TtsPlaybackMode.AUTO)
+        }
+    }
+
     DisposableEffect(ttsManager) {
         onDispose {
             ttsManager.shutdown()

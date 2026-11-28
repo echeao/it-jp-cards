@@ -1,0 +1,476 @@
+package com.example.viewmodel
+
+import com.example.data.CardJsonCodec
+import com.example.model.AppTab
+import com.example.model.AppThemeMode
+import com.example.model.DailyLearningStat
+import com.example.model.DailySummaryResult
+import com.example.model.DeckCatalogEntry
+import com.example.model.DeckOrigin
+import com.example.model.DeckSourceFilter
+import com.example.model.DeckStudyStatusFilter
+import com.example.model.GeminiModelOptions
+import com.example.model.GeminiTtsVoice
+import com.example.model.HistoryFilter
+import com.example.model.ReadingFontScale
+import com.example.model.StudyCard
+import com.example.model.StudyScenario
+import com.example.model.TtsPlaybackMode
+import com.example.model.TtsSpeechSpeed
+
+data class SnackbarNotification(
+    val message: String,
+    val actionLabel: String? = null,
+    val undoDeletedCard: StudyCard? = null,
+    val undoUnfavoriteCardId: String? = null,
+)
+
+/**
+ * 按输入依赖分桶的不可变衍生缓存。
+ * 每次状态更新仅重算输入发生变化的桶；无关字段（如粘贴文本框、趋势折叠开关等）变更时，
+ * 直接复用原集合引用，避免高频输入触发全量列表重过滤与无意义重组。
+ */
+class StudyDerivedMemo internal constructor(
+    internal val todayBucket: TodayBucket? = null,
+    internal val historyBucket: HistoryBucket? = null,
+    internal val favoritesBucket: FavoritesBucket? = null,
+    internal val filteredFavoritesBucket: FilteredFavoritesBucket? = null,
+    internal val favoriteReviewBucket: FavoriteReviewBucket? = null,
+    internal val deckTotalsBucket: DeckTotalsBucket? = null,
+    internal val filteredDeckBucket: FilteredDeckBucket? = null,
+) {
+    /** 缓存桶不参与状态值语义比较，避免相同状态因缓存填充差异影响等价性判断。 */
+    override fun equals(other: Any?): Boolean = other is StudyDerivedMemo
+
+    override fun hashCode(): Int = 0
+    internal class TodayBucket(
+        val allCardsRef: List<StudyCard>,
+        val todayDate: String,
+        val todayCards: List<StudyCard>,
+        val todayMasteredCount: Int,
+        val totalMasteredCount: Int,
+        val totalPendingCount: Int,
+    ) {
+        fun matches(allCards: List<StudyCard>, date: String): Boolean =
+            allCardsRef === allCards && todayDate == date
+    }
+
+    internal class HistoryBucket(
+        val allCardsRef: List<StudyCard>,
+        val query: String,
+        val filter: HistoryFilter,
+        val filteredCards: List<StudyCard>,
+    ) {
+        fun matches(allCards: List<StudyCard>, q: String, f: HistoryFilter): Boolean =
+            allCardsRef === allCards && query == q && filter == f
+    }
+
+    internal class FavoritesBucket(
+        val allCardsRef: List<StudyCard>,
+        val favoriteCards: List<StudyCard>,
+        val favoriteMasteredCount: Int,
+        val favoritePendingCount: Int,
+    ) {
+        fun matches(allCards: List<StudyCard>): Boolean = allCardsRef === allCards
+    }
+
+    internal class FilteredFavoritesBucket(
+        val favoriteCardsRef: List<StudyCard>,
+        val query: String,
+        val filter: HistoryFilter,
+        val filteredCards: List<StudyCard>,
+    ) {
+        fun matches(favorites: List<StudyCard>, q: String, f: HistoryFilter): Boolean =
+            favoriteCardsRef === favorites && query == q && filter == f
+    }
+
+    internal class FavoriteReviewBucket(
+        val allCardsRef: List<StudyCard>,
+        val reviewIdsRef: List<String>,
+        val activeReviewCards: List<StudyCard>,
+    ) {
+        fun matches(allCards: List<StudyCard>, reviewIds: List<String>): Boolean =
+            allCardsRef === allCards && reviewIdsRef === reviewIds
+    }
+
+    internal class DeckTotalsBucket(
+        val entriesRef: List<DeckCatalogEntry>,
+        val learnedCount: Int,
+        val unlearnedCount: Int,
+        val builtInCount: Int,
+        val customCount: Int,
+        val prefetchCount: Int,
+        val personalCount: Int,
+    ) {
+        fun matches(entries: List<DeckCatalogEntry>): Boolean = entriesRef === entries
+    }
+
+    internal class FilteredDeckBucket(
+        val entriesRef: List<DeckCatalogEntry>,
+        val query: String,
+        val sourceFilter: DeckSourceFilter,
+        val statusFilter: DeckStudyStatusFilter,
+        val scenarioFilter: StudyScenario,
+        val filteredEntries: List<DeckCatalogEntry>,
+    ) {
+        fun matches(
+            entries: List<DeckCatalogEntry>,
+            q: String,
+            source: DeckSourceFilter,
+            status: DeckStudyStatusFilter,
+            scenario: StudyScenario,
+        ): Boolean =
+            entriesRef === entries &&
+                query == q &&
+                sourceFilter == source &&
+                statusFilter == status &&
+                scenarioFilter == scenario
+    }
+
+    companion object {
+        val EMPTY = StudyDerivedMemo()
+    }
+}
+
+data class StudyUiState(
+    val isLoadingInitial: Boolean = true,
+    val currentTab: AppTab = AppTab.TODAY,
+    val allCards: List<StudyCard> = emptyList(),
+    val todayDate: String = CardJsonCodec.todayDateString(),
+    val showKana: Boolean = true,
+    val selectedScenario: StudyScenario = StudyScenario.MIXED,
+    val dailyBatchCount: Int = 3,
+    val apiKey: String = "",
+    val modelName: String = GeminiModelOptions.DEFAULT_MODEL,
+    val isGeneratorExpanded: Boolean = true,
+    val isGenerating: Boolean = false,
+    val reviewingHistoryCardId: String? = null,
+    val quizSelections: Map<String, Int> = emptyMap(),
+    val historySearchQuery: String = "",
+    val historyFilter: HistoryFilter = HistoryFilter.ALL,
+    val favoritesSearchQuery: String = "",
+    val favoritesFilter: HistoryFilter = HistoryFilter.ALL,
+    val favoriteReviewCardIds: List<String> = emptyList(),
+    val favoriteReviewInitialIndex: Int = 0,
+    val pagerJumpVersion: Int = 0,
+    val isSummaryDialogVisible: Boolean = false,
+    val isGeneratingSummary: Boolean = false,
+    val dailySummary: DailySummaryResult? = null,
+    val dailySummaryError: String? = null,
+    val dailySummaryFingerprint: String = "",
+    val reminderEnabled: Boolean = false,
+    val reminderHour: Int = 20,
+    val reminderMinute: Int = 0,
+    val themeMode: AppThemeMode = AppThemeMode.SYSTEM,
+    val fontScale: ReadingFontScale = ReadingFontScale.STANDARD,
+    val ttsSpeechSpeed: TtsSpeechSpeed = TtsSpeechSpeed.NATURAL,
+    val ttsPreferredVoiceId: String = "",
+    val ttsPlaybackMode: TtsPlaybackMode = TtsPlaybackMode.AUTO,
+    val geminiTtsVoice: GeminiTtsVoice = GeminiTtsVoice.KORE,
+    val isTrendExpanded: Boolean = false,
+    val isQuickSwipeMarkEnabled: Boolean = true,
+    val isOnline: Boolean = true,
+    val prefetchQueueCount: Int = 0,
+    val availableCustomDeckCount: Int = 0,
+    val totalCustomDeckCount: Int = 0,
+    val availableBuiltInCount: Int = 0,
+    val totalBuiltInDeckCount: Int = 0,
+    val isPrefetchingOffline: Boolean = false,
+    val pasteSourceText: String = "",
+    val autoFavoritePastedCards: Boolean = true,
+    val pasteModeRequestVersion: Int = 0,
+    val isDeckBrowserOpen: Boolean = false,
+    val isDeckCatalogLoading: Boolean = false,
+    val deckCatalogEntries: List<DeckCatalogEntry> = emptyList(),
+    val deckSearchQuery: String = "",
+    val deckSourceFilter: DeckSourceFilter = DeckSourceFilter.ALL,
+    val deckStatusFilter: DeckStudyStatusFilter = DeckStudyStatusFilter.ALL,
+    val deckScenarioFilter: StudyScenario = StudyScenario.MIXED,
+    val previewingDeckKey: String? = null,
+    // 预计算的 7 日学习趋势、本周掌握数与连续学习天数（仅在 allCards 或 todayDate 变化时更新）
+    val lastSevenDaysStats: List<DailyLearningStat> = emptyList(),
+    val weeklyMasteredCount: Int = 0,
+    val weeklyStreakDays: Int = 0,
+    val derivedMemo: StudyDerivedMemo = StudyDerivedMemo.EMPTY,
+) {
+    val totalOfflineAvailableCount: Int
+        get() = prefetchQueueCount + availableCustomDeckCount + availableBuiltInCount
+
+    val todayCards: List<StudyCard>
+        get() = derivedMemo.todayBucket?.takeIf { it.matches(allCards, todayDate) }?.todayCards
+            ?: allCards.filter { it.createdDate == todayDate }
+
+    val todayMasteredCount: Int
+        get() = derivedMemo.todayBucket?.takeIf { it.matches(allCards, todayDate) }?.todayMasteredCount
+            ?: todayCards.count { it.isMastered }
+
+    val reviewingHistoryCard: StudyCard?
+        get() = reviewingHistoryCardId?.let { id -> allCards.firstOrNull { it.id == id } }
+
+    val totalMasteredCount: Int
+        get() = derivedMemo.todayBucket?.takeIf { it.matches(allCards, todayDate) }?.totalMasteredCount
+            ?: allCards.count { it.isMastered }
+
+    val totalPendingCount: Int
+        get() = derivedMemo.todayBucket?.takeIf { it.matches(allCards, todayDate) }?.totalPendingCount
+            ?: allCards.count { !it.isMastered }
+
+    val filteredHistoryCards: List<StudyCard>
+        get() = derivedMemo.historyBucket
+            ?.takeIf { it.matches(allCards, historySearchQuery, historyFilter) }
+            ?.filteredCards
+            ?: StudyCardOperations.filterStudyCards(allCards, historySearchQuery, historyFilter)
+
+    val favoriteCards: List<StudyCard>
+        get() = derivedMemo.favoritesBucket?.takeIf { it.matches(allCards) }?.favoriteCards
+            ?: allCards.filter { it.isFavorite }
+
+    val favoriteMasteredCount: Int
+        get() = derivedMemo.favoritesBucket?.takeIf { it.matches(allCards) }?.favoriteMasteredCount
+            ?: favoriteCards.count { it.isMastered }
+
+    val favoritePendingCount: Int
+        get() = derivedMemo.favoritesBucket?.takeIf { it.matches(allCards) }?.favoritePendingCount
+            ?: favoriteCards.count { !it.isMastered }
+
+    val filteredFavoriteCards: List<StudyCard>
+        get() {
+            val favs = favoriteCards
+            return derivedMemo.filteredFavoritesBucket
+                ?.takeIf { it.matches(favs, favoritesSearchQuery, favoritesFilter) }
+                ?.filteredCards
+                ?: StudyCardOperations.filterStudyCards(favs, favoritesSearchQuery, favoritesFilter)
+        }
+
+    val activeFavoriteReviewCards: List<StudyCard>
+        get() = derivedMemo.favoriteReviewBucket
+            ?.takeIf { it.matches(allCards, favoriteReviewCardIds) }
+            ?.activeReviewCards
+            ?: StudyCardOperations.resolveFavoriteReviewCards(allCards, favoriteReviewCardIds)
+
+    val isReviewingFavorites: Boolean
+        get() = activeFavoriteReviewCards.isNotEmpty()
+
+    val deckTotalCount: Int
+        get() = deckCatalogEntries.size
+
+    val deckLearnedCount: Int
+        get() = derivedMemo.deckTotalsBucket?.takeIf { it.matches(deckCatalogEntries) }?.learnedCount
+            ?: deckCatalogEntries.count { it.isLearned }
+
+    val deckUnlearnedCount: Int
+        get() = derivedMemo.deckTotalsBucket?.takeIf { it.matches(deckCatalogEntries) }?.unlearnedCount
+            ?: deckCatalogEntries.count { !it.isLearned }
+
+    val deckBuiltInCount: Int
+        get() = derivedMemo.deckTotalsBucket?.takeIf { it.matches(deckCatalogEntries) }?.builtInCount
+            ?: deckCatalogEntries.count { it.origin == DeckOrigin.BUILTIN }
+
+    val deckCustomCount: Int
+        get() = derivedMemo.deckTotalsBucket?.takeIf { it.matches(deckCatalogEntries) }?.customCount
+            ?: deckCatalogEntries.count { it.origin == DeckOrigin.CUSTOM }
+
+    val deckPrefetchCount: Int
+        get() = derivedMemo.deckTotalsBucket?.takeIf { it.matches(deckCatalogEntries) }?.prefetchCount
+            ?: deckCatalogEntries.count { it.origin == DeckOrigin.PREFETCH }
+
+    val deckPersonalCount: Int
+        get() = derivedMemo.deckTotalsBucket?.takeIf { it.matches(deckCatalogEntries) }?.personalCount
+            ?: deckCatalogEntries.count { it.origin == DeckOrigin.PERSONAL }
+
+    val previewingDeckEntry: DeckCatalogEntry?
+        get() = previewingDeckKey?.let { key -> deckCatalogEntries.firstOrNull { it.normalizedKey == key } }
+
+    val filteredDeckEntries: List<DeckCatalogEntry>
+        get() = derivedMemo.filteredDeckBucket
+            ?.takeIf {
+                it.matches(
+                    entries = deckCatalogEntries,
+                    q = deckSearchQuery,
+                    source = deckSourceFilter,
+                    status = deckStatusFilter,
+                    scenario = deckScenarioFilter,
+                )
+            }
+            ?.filteredEntries
+            ?: StudyCardOperations.filterDeckEntries(
+                entries = deckCatalogEntries,
+                rawQuery = deckSearchQuery,
+                sourceFilter = deckSourceFilter,
+                statusFilter = deckStatusFilter,
+                scenarioFilter = deckScenarioFilter,
+            )
+
+    /**
+     * 基于当前卡片集合与今日日期重新计算 7 日趋势、本周掌握总量与连续学习天数。
+     */
+    fun withComputedWeeklyStats(): StudyUiState {
+        val snapshot = StudyCardOperations.computeWeeklyStats(allCards = allCards, todayDate = todayDate)
+        return copy(
+            lastSevenDaysStats = snapshot.lastSevenDaysStats,
+            weeklyMasteredCount = snapshot.weeklyMasteredCount,
+            weeklyStreakDays = snapshot.weeklyStreakDays,
+        )
+    }
+
+    /**
+     * 仅重建输入依赖发生变化的缓存桶，无关字段更新时零开销复用全部集合引用。
+     */
+    internal fun withRefreshedMemo(): StudyUiState {
+        val prev = derivedMemo
+
+        val nextToday = if (prev.todayBucket?.matches(allCards, todayDate) == true) {
+            prev.todayBucket
+        } else {
+            val todayList = allCards.filter { it.createdDate == todayDate }
+            var totalMastered = 0
+            for (card in allCards) {
+                if (card.isMastered) totalMastered++
+            }
+            StudyDerivedMemo.TodayBucket(
+                allCardsRef = allCards,
+                todayDate = todayDate,
+                todayCards = todayList,
+                todayMasteredCount = todayList.count { it.isMastered },
+                totalMasteredCount = totalMastered,
+                totalPendingCount = allCards.size - totalMastered,
+            )
+        }
+
+        val nextHistory = if (prev.historyBucket?.matches(allCards, historySearchQuery, historyFilter) == true) {
+            prev.historyBucket
+        } else {
+            StudyDerivedMemo.HistoryBucket(
+                allCardsRef = allCards,
+                query = historySearchQuery,
+                filter = historyFilter,
+                filteredCards = StudyCardOperations.filterStudyCards(allCards, historySearchQuery, historyFilter),
+            )
+        }
+
+        val nextFavorites = if (prev.favoritesBucket?.matches(allCards) == true) {
+            prev.favoritesBucket
+        } else {
+            val favs = allCards.filter { it.isFavorite }
+            val favMastered = favs.count { it.isMastered }
+            StudyDerivedMemo.FavoritesBucket(
+                allCardsRef = allCards,
+                favoriteCards = favs,
+                favoriteMasteredCount = favMastered,
+                favoritePendingCount = favs.size - favMastered,
+            )
+        }
+
+        val nextFilteredFavorites = if (
+            prev.filteredFavoritesBucket?.matches(
+                favorites = nextFavorites.favoriteCards,
+                q = favoritesSearchQuery,
+                f = favoritesFilter,
+            ) == true
+        ) {
+            prev.filteredFavoritesBucket
+        } else {
+            StudyDerivedMemo.FilteredFavoritesBucket(
+                favoriteCardsRef = nextFavorites.favoriteCards,
+                query = favoritesSearchQuery,
+                filter = favoritesFilter,
+                filteredCards = StudyCardOperations.filterStudyCards(
+                    cards = nextFavorites.favoriteCards,
+                    rawQuery = favoritesSearchQuery,
+                    filter = favoritesFilter,
+                ),
+            )
+        }
+
+        val nextFavoriteReview = if (
+            prev.favoriteReviewBucket?.matches(allCards, favoriteReviewCardIds) == true
+        ) {
+            prev.favoriteReviewBucket
+        } else {
+            StudyDerivedMemo.FavoriteReviewBucket(
+                allCardsRef = allCards,
+                reviewIdsRef = favoriteReviewCardIds,
+                activeReviewCards = StudyCardOperations.resolveFavoriteReviewCards(allCards, favoriteReviewCardIds),
+            )
+        }
+
+        val nextDeckTotals = if (prev.deckTotalsBucket?.matches(deckCatalogEntries) == true) {
+            prev.deckTotalsBucket
+        } else {
+            var learned = 0
+            var builtIn = 0
+            var custom = 0
+            var prefetch = 0
+            var personal = 0
+            for (entry in deckCatalogEntries) {
+                if (entry.isLearned) learned++
+                when (entry.origin) {
+                    DeckOrigin.BUILTIN -> builtIn++
+                    DeckOrigin.CUSTOM -> custom++
+                    DeckOrigin.PREFETCH -> prefetch++
+                    DeckOrigin.PERSONAL -> personal++
+                }
+            }
+            StudyDerivedMemo.DeckTotalsBucket(
+                entriesRef = deckCatalogEntries,
+                learnedCount = learned,
+                unlearnedCount = deckCatalogEntries.size - learned,
+                builtInCount = builtIn,
+                customCount = custom,
+                prefetchCount = prefetch,
+                personalCount = personal,
+            )
+        }
+
+        val nextFilteredDeck = if (
+            prev.filteredDeckBucket?.matches(
+                entries = deckCatalogEntries,
+                q = deckSearchQuery,
+                source = deckSourceFilter,
+                status = deckStatusFilter,
+                scenario = deckScenarioFilter,
+            ) == true
+        ) {
+            prev.filteredDeckBucket
+        } else {
+            StudyDerivedMemo.FilteredDeckBucket(
+                entriesRef = deckCatalogEntries,
+                query = deckSearchQuery,
+                sourceFilter = deckSourceFilter,
+                statusFilter = deckStatusFilter,
+                scenarioFilter = deckScenarioFilter,
+                filteredEntries = StudyCardOperations.filterDeckEntries(
+                    entries = deckCatalogEntries,
+                    rawQuery = deckSearchQuery,
+                    sourceFilter = deckSourceFilter,
+                    statusFilter = deckStatusFilter,
+                    scenarioFilter = deckScenarioFilter,
+                ),
+            )
+        }
+
+        if (
+            nextToday === prev.todayBucket &&
+            nextHistory === prev.historyBucket &&
+            nextFavorites === prev.favoritesBucket &&
+            nextFilteredFavorites === prev.filteredFavoritesBucket &&
+            nextFavoriteReview === prev.favoriteReviewBucket &&
+            nextDeckTotals === prev.deckTotalsBucket &&
+            nextFilteredDeck === prev.filteredDeckBucket
+        ) {
+            return this
+        }
+
+        return copy(
+            derivedMemo = StudyDerivedMemo(
+                todayBucket = nextToday,
+                historyBucket = nextHistory,
+                favoritesBucket = nextFavorites,
+                filteredFavoritesBucket = nextFilteredFavorites,
+                favoriteReviewBucket = nextFavoriteReview,
+                deckTotalsBucket = nextDeckTotals,
+                filteredDeckBucket = nextFilteredDeck,
+            ),
+        )
+    }
+}

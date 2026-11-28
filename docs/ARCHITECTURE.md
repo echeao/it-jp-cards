@@ -21,13 +21,16 @@ app/src/main/
 │   ├── drawable/                        # HyperOS 4 图标、空状态插画、通知小图标
 │   ├── font/                            # 本地字体：plus_jakarta_sans.ttf, jetbrains_mono.ttf
 │   ├── mipmap-*/                        # 自适应启动器图标各分辨率资源
-│   └── values/                          # strings.xml, themes.xml
+│   ├── values/                          # strings.xml, themes.xml
+│   └── xml/                             # backup_rules.xml & data_extraction_rules.xml（备份主卡片库并严格排除敏感密钥）
 └── java/com/example/
     ├── MainActivity.kt                  # 单 Activity 入口、Edge-to-Edge、主题/状态栏联动、无顶栏 Scaffold、零残影底栏穿透过渡、TTS 生命周期、BackHandler
     ├── model/
     │   └── StudyModels.kt               # 全应用不可变数据模型与枚举（StudyCard, CardQuiz, StudyScenario 等）
     ├── viewmodel/
-    │   └── StudyViewModel.kt            # 核心状态容器（StudyUiState + Snackbar SharedFlow），驱动全部业务流
+    │   ├── StudyViewModel.kt            # 核心状态容器（cardPersistMutex 原子合并落盘 + Snackbar SharedFlow），驱动全部业务流
+    │   ├── StudyUiState.kt              # 不可变状态定义与 7 桶键值校验衍生缓存 StudyDerivedMemo
+    │   └── StudyCardOperations.kt       # 卡片合并去重、搜索筛选、收藏专注复习快照与 7 日趋势纯函数
     ├── data/
     │   ├── CardJsonCodec.kt             # StudyCard 与 JSON 的双向编解码及 Gemini 响应容错解析
     │   ├── CardStorage.kt               # 主卡片库持久化（filesDir/study_cards.json 原子写）与导入去重合并
@@ -37,8 +40,9 @@ app/src/main/
     │   ├── GeminiApiClient.kt           # 零三方依赖的 Gemini REST 客户端（随机出题制卡、粘贴原文精解制卡 & 生成今日小结）
     │   └── NetworkMonitor.kt            # ConnectivityManager 实时网络状态监测（StateFlow<Boolean>）
     ├── tts/
-    │   ├── CloudJapaneseTtsClient.kt    # 内置离线音频资产 O(1) 索引（assets/audio/b_<hash>.m4a）+ Gemini 大模型真人 WAV 永久离线缓存（filesDir/tts_audio_cache/gm_*.wav）+ Google 免 Key 云端实时流式播放（cacheDir 临时文件，播完即删绝不缓存）
-    │   └── JapaneseTtsManager.kt        # 五级混合日语播报引擎（APK 内置离线语音包 → 大模型离线缓存 → Gemini 真人语音 → Google 免 Key 实时流 → 本机系统 TTS），支持 MediaPlayer 原生变速与 AudioFocus 闪避
+    │   ├── CloudJapaneseTtsClient.kt    # 内置离线音频资产 O(1) 索引（含 CompletableDeferred 冷启动同步）+ Gemini 大模型真人 WAV 永久离线缓存 + Google 免 Key 实时流
+    │   ├── JapaneseTtsManager.kt        # 五级混合日语播报引擎（APK 内置离线语音包 → 大模型离线缓存 → Gemini 真人语音 → Google 免 Key 实时流 → 本机系统 TTS），无本机日语包时自动将 SYSTEM_ONLY 回退至云端管线，支持 MediaPlayer 原生变速与 AudioFocus 闪避
+    │   └── SystemVoiceSelector.kt       # 本机系统日语音色发现、打分优选、韵律停顿预处理与结构化状态模型 TtsEngineStatus（含 isSystemJapaneseAvailable、fallbackEngineBadge、lastPlayedSourceLabel）
     ├── reminder/
     │   ├── DailyReminderScheduler.kt    # AlarmManager 每日定时调度（兼容 Android 12+ 精确/非精确降级）
     │   ├── DailyReminderReceiver.kt     # 定时触发通知并自动续订次日闹钟
@@ -52,13 +56,19 @@ app/src/main/
         │   ├── ScenarioStyle.kt         # 四大 IT 场景语义色彩映射（自动适配深浅色）
         │   └── AppMotion.kt             # 全应用统一流转动画 Token、缓动曲线与 ContentTransform
         ├── screens/
-        │   ├── TodayCardsScreen.kt      # 「今日卡片」主屏（悬浮离线条/复习条/悬浮控制条含假名切换/生成面板含查词库入口/骨架屏/Pager/底栏）
-        │   ├── FavoritesScreen.kt       # 「收藏夹」屏（微光概览头/搜索与状态筛选/星标词卡列表/内置 HorizontalPager 专注复习模式）
+        │   ├── TodayCardsScreen.kt      # 「今日卡片」主屏（悬浮离线条/复习条/悬浮控制条含假名切换/骨架屏/Pager/底栏）
+        │   ├── TodayGeneratorPanel.kt   # 今日页双模式抽卡与「粘贴原文精解」折叠面板（含查词库快捷入口）
+        │   ├── FavoritesScreen.kt       # 「收藏夹」屏（微光概览头/搜索与状态筛选/星标词卡列表）
+        │   ├── FavoritesReviewView.kt   # 收藏夹内置 HorizontalPager + SwipeableMarkCard 专注复习模式
         │   ├── HistoryScreen.kt         # 「历史复习」屏（搜索/状态筛选 + 行内假名切换/搜全库入口/星标与删除/平滑位移卡片列表）
-        │   ├── DeckBrowserScreen.kt     # 全屏二级页「词库总览与检索」（跨四源聚合检索/多维筛选/离线朗读/闪卡预览/一键加入今日与 AI 精解闭环）
-        │   └── SettingsScreen.kt        # 「设置 / 备份」屏（工作台概览/可折叠 API 配置/外观/语音/提醒/离线大词库直达浏览/数据备份与示例词库）
+        │   ├── DeckBrowserScreen.kt     # 全屏二级页「词库总览与检索」（搜索筛选栏/跨源列表/单卡完整预览与加入今日）
+        │   ├── DeckBrowserItems.kt      # 词库浏览器概览卡、词条列表项、空态（含直达 AI 精解）与来源徽标原语
+        │   ├── SettingsScreen.kt        # 「设置 / 备份」主屏编排（SAF/通知权限启动器、状态协调与分组装配）
+        │   ├── SettingsTtsAndApiSections.kt      # 设置页：可折叠 Gemini API 配置、主题与字号、神经网络/混合 TTS 分组
+        │   └── SettingsDataAndReminderSections.kt# 设置页：每日学习提醒与选时弹窗、离线词库库存与导入、JSON 备份与危险操作弹窗宿主
         └── components/
-            ├── FlashcardView.kt         # 双段式编辑感核心闪卡组件（顶部词条固定区含星标收藏与朗读 + 底部滚动区 + 随堂自测）
+            ├── FlashcardView.kt         # 双段式编辑感核心闪卡容器（顶部词条固定区 + 底部 weight(1f) 独立滚动区）
+            ├── FlashcardSections.kt     # 闪卡子区块（顶部词条区、职场例句、逻辑易错剖析、随堂三选一自测、底部掌握操作）
             ├── SwipeableMarkCard.kt     # 无冲突水平划卡物理包装器（右滑已掌握 / 左滑待复习）
             ├── KanaTogglePill.kt        # 紧凑圆点式全局假名切换胶囊（复用于今日控制条、历史复习条与历史筛选栏）
             ├── SettingsComponents.kt    # 设置页高级感基础原语（微光工作台概览卡、细描边分组卡、内缩分割线、操作行、胶囊分段器）
@@ -79,7 +89,9 @@ scripts/
 - **单一真相源**：`StudyViewModel` 继承自 `AndroidViewModel`，对外暴露两个流：
   - `uiState: StateFlow<StudyUiState>`：在 `MainActivity` 使用 `collectAsStateWithLifecycle()` 收集并向下透传。
   - `snackbarEvents: SharedFlow<SnackbarNotification>`：一次性提示事件（支持删除卡片后的「撤销」回调 `restoreDeletedCard` 与在收藏列表中取消收藏后的「撤销」回调 `restoreFavorite`）。
-- **核心派生计算属性**（定义在 `StudyUiState` 内部）：
+- **并发持久化一致性**：所有会修改 `allCards` 的异步操作（冷启动、AI 制卡、粘贴原文精解、离线抽卡、词库加今日、JSON 导入、示例载入、清空全部）均在 `cardPersistMutex.withLock` 内先执行原子 `updateStateAndGet` 合并，再调用 `cardStorage.saveAllCards(committed.allCards)` 落盘，彻底杜绝异步写入期间用户并发收藏/掌握操作被旧快照覆盖。
+- **核心派生计算与分桶缓存（`StudyUiState.kt` & `StudyDerivedMemo`）**：
+  - `StudyUiState` 通过 7 桶不可变缓存（`TodayBucket`、`HistoryBucket`、`FavoritesBucket`、`FilteredFavoritesBucket`、`FavoriteReviewBucket`、`DeckTotalsBucket`、`FilteredDeckBucket`）按输入对象引用（`===`）与筛选值精确校验；无关字段（如粘贴文本框、趋势展开开关）变更时直接复用既有 `List` 引用，零重复过滤。
   - `todayCards`：筛选 `createdDate == todayDate` 的卡片。
   - `reviewingHistoryCard`：通过 `reviewingHistoryCardId` 定位当前在今日页「历史复习模式」中展示的历史卡片（不修改其原始时间戳或排序）。
   - `favoriteCards`、`filteredFavoriteCards`、`activeFavoriteReviewCards`、`isReviewingFavorites`：筛选 `isFavorite == true` 的收藏词卡，支持搜索/状态过滤以及以 ID 快照驱动的收藏夹专享复习队列（复习途中切换收藏/掌握状态不会导致 Pager 异常跳页）。
@@ -142,14 +154,14 @@ data class StudyCard(
 | 来源 | 张数 | 说明 |
 | --- | --- | --- |
 | `assets/offline_it_jp_deck.json` + `assets/decks/*.json` | 549 张（20 + 40 + 489） | 内置精选 IT 日语离线库，`OfflineCardRepository.loadBuiltInDeck()` 自动扫描合并 `assets/decks/` 下全部 JSON 并按归一化 `targetTerm` 去重 |
-| `assets/audio/b_<32hex>.{m4a,ogg,mp3,wav}` | 全量 1,123 条（12.68 MB） | 方案 1 已全量打包的 `ja-JP-NanamiNeural` 28 kbps `.m4a` 离线真人音频目录；`CloudJapaneseTtsClient` 初始化时一次性索引，按 `SHA-256("bundled|" + preprocessForNaturalProsody(text))` 前 16 字节十六进制匹配，由 `JapaneseTtsManager` 通过 `AssetFileDescriptor` 零延迟优先播放 |
+| `assets/audio/b_<32hex>.{m4a,ogg,mp3,wav}` | 全量 1,123 条（12.68 MB） | 方案 1 已全量打包的 `ja-JP-NanamiNeural` 28 kbps `.m4a` 离线真人音频目录；`CloudJapaneseTtsClient` 初始化时在 IO 线程一次性索引并通过 `awaitInitialized()` 对冷启动首播同步，按 `SHA-256("bundled|" + preprocessForNaturalProsody(text))` 前 16 字节十六进制匹配，由 `JapaneseTtsManager` 通过 `AssetFileDescriptor` 零延迟优先播放 |
 | `SampleTestDataProvider.kt` | 16 张 | 跨近 7 日分布（今日 5 张 + 过去 6 天 11 张，含已掌握与待复习）；首次启动通过 `demo_data_seeded_v1` 自动静默注入一次，离线抽卡时自动按归一化词条避重 |
 
 ### `SharedPreferences` 键清单（默认文件：`it_jp_cards_prefs` / 敏感隔离文件：`it_jp_cards_secrets`）
 
 | 所属文件 | Key | 类型 | 默认值 | 说明 |
 | --- | --- | --- | --- | --- |
-| `it_jp_cards_secrets` | `gemini_api_key` | String | `""` | 用户自行配置的 Gemini API Key（旧版自动从 `it_jp_cards_prefs` 无感迁移；已在 `backup_rules.xml` 与 `data_extraction_rules.xml` 显式排除云备份和设备迁移） |
+| `it_jp_cards_secrets` | `gemini_api_key` | String | `""` | 用户自行配置的 Gemini API Key（旧版自动从 `it_jp_cards_prefs` 无感迁移；已在 `backup_rules.xml` 与 `data_extraction_rules.xml` 显式排除云备份和设备迁移，同时两份规则均保留 `study_cards.json` 备份包含） |
 | `it_jp_cards_prefs` | `gemini_model_name` | String | `gemini-3.5-flash-lite` | 当前所选 Gemini 模型 |
 | `it_jp_cards_prefs` | `show_kana` | Boolean | `true` | 全局假名显示开关 |
 | `it_jp_cards_prefs` | `daily_batch_count` | Int | `3` | 单次生成/抽取张数（1 / 3 / 5） |

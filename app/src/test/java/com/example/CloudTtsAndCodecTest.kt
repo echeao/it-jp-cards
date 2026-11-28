@@ -76,4 +76,104 @@ class CloudTtsAndCodecTest {
         assertTrue("旧常规 prefs 中不应再保留敏感密钥", !legacyPrefs.contains("gemini_api_key"))
         assertEquals("AIza-legacy-demo-key", secretPrefs.getString("gemini_api_key", null))
     }
+
+    @Test
+    fun `cloudTtsClient awaitInitialized resolves cleanly after initializeAsync`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val client = CloudJapaneseTtsClient(context)
+        assertTrue("初始化前 isInitialized 应为 false", !client.isInitialized)
+
+        kotlinx.coroutines.runBlocking {
+            client.initializeAsync()
+            client.awaitInitialized()
+        }
+
+        assertTrue("awaitInitialized 返回后 isInitialized 应为 true", client.isInitialized)
+    }
+
+    @Test
+    fun `bundled offline audio pack indexes existing assets and resolves by md5 key`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val client = CloudJapaneseTtsClient(context)
+
+        kotlinx.coroutines.runBlocking {
+            client.initializeAsync()
+        }
+
+        val bundledCount = client.countBundledClips()
+        assertTrue("APK assets/audio 中应扫描到内置离线语音包", bundledCount > 0)
+
+        // 校验资产目录中已收录的内置音频能被 findBundledAsset 精确命中
+        val bundledFiles = context.assets.list("audio").orEmpty().filter { it.endsWith(".m4a") }.toSet()
+        assertEquals(bundledFiles.size, bundledCount)
+
+        val auditionKey = com.example.tts.SystemVoiceSelector.preprocessForNaturalProsody(
+            com.example.tts.JapaneseTtsManager.SAMPLE_IT_JAPANESE_SENTENCE,
+        )
+        val builtInDeck = kotlinx.coroutines.runBlocking {
+            com.example.data.OfflineCardRepository(context).loadBuiltInDeck()
+        }
+        val builtInCandidates = buildList {
+            add(auditionKey)
+            com.example.data.SampleTestDataProvider.buildSampleCards().forEach { card ->
+                add(com.example.tts.SystemVoiceSelector.preprocessForNaturalProsody(card.targetTerm))
+                add(com.example.tts.SystemVoiceSelector.preprocessForNaturalProsody(card.exampleSentence))
+            }
+            builtInDeck.forEach { card ->
+                add(com.example.tts.SystemVoiceSelector.preprocessForNaturalProsody(card.targetTerm))
+                add(com.example.tts.SystemVoiceSelector.preprocessForNaturalProsody(card.exampleSentence))
+            }
+        }
+        val hitCount = builtInCandidates.count { client.findBundledAsset(it) != null }
+        assertTrue("内置词条/例句中应能命中已打包的离线音频文件", hitCount > 0)
+    }
+
+    @Test
+    fun `ttsManager exposes clear active engine status and auto-falls back when local Japanese TTS is absent`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val manager = com.example.tts.JapaneseTtsManager(
+            context = context,
+            onStatusMessage = {},
+        )
+        try {
+            // 1. 本机无日语系统语音 + 无 API Key + 旧配置 SYSTEM_ONLY -> 自动回退为免 Key 云端，而非系统不可用
+            manager.updatePreferences(
+                speed = com.example.model.TtsSpeechSpeed.NATURAL,
+                systemVoiceId = "",
+                mode = com.example.model.TtsPlaybackMode.SYSTEM_ONLY,
+                geminiTtsVoice = com.example.model.GeminiTtsVoice.KORE,
+                apiKey = "",
+                isOnline = true,
+            )
+            val noKeyStatus = manager.engineStatus.value
+            assertTrue("即使手机无日语系统 TTS，整体发音仍应保持可用", noKeyStatus.isJapaneseAvailable)
+            assertTrue("默认测试环境无本机日语系统 TTS", !noKeyStatus.isSystemJapaneseAvailable)
+            assertEquals("免 Key 云端", noKeyStatus.fallbackEngineBadge)
+
+            // 2. 配置 Gemini API Key 后 -> 补充引擎清晰切换为对应 Gemini 音色
+            manager.updatePreferences(
+                speed = com.example.model.TtsSpeechSpeed.NATURAL,
+                systemVoiceId = "",
+                mode = com.example.model.TtsPlaybackMode.AUTO,
+                geminiTtsVoice = com.example.model.GeminiTtsVoice.PUCK,
+                apiKey = "AIza-test-key",
+                isOnline = true,
+            )
+            val geminiStatus = manager.engineStatus.value
+            assertEquals("Gemini · Puck", geminiStatus.fallbackEngineBadge)
+
+            // 3. 手动切至免 Key 云端 -> 即使已填 API Key 也清晰显示免 Key 云端生效
+            manager.updatePreferences(
+                speed = com.example.model.TtsSpeechSpeed.NATURAL,
+                systemVoiceId = "",
+                mode = com.example.model.TtsPlaybackMode.CLOUD_FREE,
+                geminiTtsVoice = com.example.model.GeminiTtsVoice.PUCK,
+                apiKey = "AIza-test-key",
+                isOnline = true,
+            )
+            assertEquals("免 Key 云端", manager.engineStatus.value.fallbackEngineBadge)
+        } finally {
+            manager.shutdown()
+        }
+    }
 }
