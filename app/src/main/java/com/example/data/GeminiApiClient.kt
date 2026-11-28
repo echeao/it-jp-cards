@@ -95,6 +95,95 @@ class GeminiApiClient {
         }
     }
 
+    /**
+     * Precision analysis of user-pasted real workplace Japanese text (仕様書, PR comments,
+     * incident reports, Teams/Slack messages, or raw terms) to extract structured flashcards.
+     */
+    suspend fun generateCardsFromSourceText(
+        apiKey: String,
+        modelName: String,
+        sourceText: String,
+        scenario: StudyScenario,
+        maxCards: Int,
+        recentLearnedTerms: List<String>,
+    ): Result<List<StudyCard>> = withContext(Dispatchers.IO) {
+        val trimmedKey = apiKey.trim()
+        if (trimmedKey.isEmpty()) {
+            return@withContext Result.failure(
+                IllegalArgumentException("请先在「设置 / 备份」页面填写并保存 Gemini API Key"),
+            )
+        }
+        val cleanedSource = sourceText.trim()
+        if (cleanedSource.isEmpty()) {
+            return@withContext Result.failure(
+                IllegalArgumentException("请先粘贴日语原文、工作消息或待解析的词条"),
+            )
+        }
+
+        val encodedModel = Uri.encode(modelName.trim())
+        val encodedKey = Uri.encode(trimmedKey)
+        val endpoint =
+            "https://generativelanguage.googleapis.com/v1beta/models/$encodedModel:generateContent?key=$encodedKey"
+
+        var connection: HttpURLConnection? = null
+        try {
+            val url = URL(endpoint)
+            connection = (url.openConnection() as HttpURLConnection).apply {
+                requestMethod = "POST"
+                connectTimeout = CONNECT_TIMEOUT_MS
+                readTimeout = READ_TIMEOUT_MS
+                doInput = true
+                doOutput = true
+                setRequestProperty("Content-Type", "application/json; charset=utf-8")
+                setRequestProperty("Accept", "application/json")
+            }
+
+            val payload = buildSourceTextRequestPayload(
+                sourceText = cleanedSource.take(2_500),
+                scenario = scenario,
+                maxCards = maxCards.coerceIn(1, 5),
+                recentLearnedTerms = recentLearnedTerms.take(30),
+            )
+
+            OutputStreamWriter(connection.outputStream, Charsets.UTF_8).use { writer ->
+                writer.write(payload.toString())
+                writer.flush()
+            }
+
+            val statusCode = connection.responseCode
+            val responseText = readStream(
+                if (statusCode in 200..299) connection.inputStream else connection.errorStream,
+            )
+
+            if (statusCode !in 200..299) {
+                val apiError = extractApiErrorMessage(responseText)
+                val friendlyError = when (statusCode) {
+                    400 -> "请求参数错误（400）：$apiError"
+                    401, 403 -> "API Key 无效或无权限（$statusCode）：$apiError"
+                    404 -> "所选模型「$modelName」不可用（404）：$apiError"
+                    429 -> "请求过于频繁或配额已用尽（429），请稍后再试"
+                    in 500..599 -> "Gemini 服务端暂时异常（$statusCode），请稍后重试"
+                    else -> "解析失败（HTTP $statusCode）：$apiError"
+                }
+                return@withContext Result.failure(IllegalStateException(friendlyError))
+            }
+
+            val parsedCards = CardJsonCodec.parseGeminiResponseBody(
+                responseBody = responseText,
+                defaultCategory = if (scenario == StudyScenario.MIXED) "仕様書読解" else scenario.shortLabel,
+            )
+            Result.success(parsedCards)
+        } catch (e: UnknownHostException) {
+            Result.failure(IllegalStateException("无法连接网络，请检查网络连接后再解析原文"))
+        } catch (e: SocketTimeoutException) {
+            Result.failure(IllegalStateException("解析超时，请缩短粘贴文本或稍后重试"))
+        } catch (e: Exception) {
+            Result.failure(IllegalStateException(e.message ?: "解析原文失败，请稍后重试"))
+        } finally {
+            connection?.disconnect()
+        }
+    }
+
     internal fun buildRequestPayload(
         scenario: StudyScenario,
         batchCount: Int,
@@ -127,6 +216,86 @@ class GeminiApiClient {
             4. 严格输出符合 responseSchema 的合法 JSON 对象，顶层键为 "cards"，数组长度必须精确为 $batchCount。
         """.trimIndent()
 
+        val generationConfig = JSONObject().apply {
+            put("responseMimeType", "application/json")
+            put("responseSchema", buildCardsResponseSchema())
+            put("temperature", 0.7)
+        }
+
+        val contents = JSONArray().put(
+            JSONObject().apply {
+                put("role", "user")
+                put("parts", JSONArray().put(JSONObject().put("text", prompt)))
+            },
+        )
+
+        return JSONObject().apply {
+            put("contents", contents)
+            put("generationConfig", generationConfig)
+        }
+    }
+
+    internal fun buildSourceTextRequestPayload(
+        sourceText: String,
+        scenario: StudyScenario,
+        maxCards: Int,
+        recentLearnedTerms: List<String>,
+    ): JSONObject {
+        val avoidListText = if (recentLearnedTerms.isEmpty()) {
+            "暂无"
+        } else {
+            recentLearnedTerms.joinToString(separator = "、")
+        }
+        val categoryHint = if (scenario == StudyScenario.MIXED) {
+            "请根据原文语境自动归类为以下标签之一：仕様書読解、コードコメント・設計書、障害報告・原因分析、Teams 仕様確認。"
+        } else {
+            "category 优先归类为「${scenario.shortLabel}」（若原文明显属于其他四大场景也可如实标注）。"
+        }
+
+        val prompt = """
+            你是一位深耕日本 IT 现场的资深双语技术导师。用户从实际工作中粘贴了一段日语文本（可能是仕様書条款、代码注释、PR 评审、障害报告、Teams/Slack 沟通消息，或 1~3 个生词），请你做精准的实战拆解并生成学习卡片。
+
+            【用户粘贴的原文】
+            $sourceText
+
+            【精准解析与制卡要求】
+            1. 提取数量：最多提取 $maxCards 张最具实战学习价值的新词条/句型卡片。
+               - 如果原文只是单个词条或极短词组，请聚焦精准生成 1 张高深度卡片，切勿凑数编造无关词条。
+               - 如果原文是较长段落，请优先挑出华人工程师最容易误判逻辑边界、自他动词、技术术语或职场委婉表达的 1~$maxCards 个核心点。
+            2. 避重参考（除非用户原文明确只查该词，否则尽量避开近期已学词条）：$avoidListText
+            3. 场景分类：$categoryHint
+            4. 每张卡片的精细标准：
+               - target_term：从原文精准提取的核心日语词条、技术术语或句型结构。
+               - kana_reading：准确的纯假名读音（便于 TTS 朗读）。
+               - meaning_cn：结合原文语境的精准中文技术/职场释义。
+               - example_sentence：优先直接摘取或微调精炼用户粘贴原文中的真实句子（确保包含 target_term）；若用户仅输入单词，则构造 1 句真实日本 IT 现场例句。
+               - example_kana：example_sentence 的完整假名读音。
+               - example_translation：example_sentence 的准确中文翻译。
+               - logic_breakdown：紧扣用户粘贴的上下文深度剖析含义、逻辑边界、职场潜台词或开发踩坑点（60~150字，高信噪比）。
+               - quiz：1 道围绕该词条实战辨析的三选一题目，correct_index 随机分布于 0/1/2，并附清晰 explanation。
+            5. 严格输出符合 responseSchema 的合法 JSON 对象，顶层键为 "cards"。
+        """.trimIndent()
+
+        val generationConfig = JSONObject().apply {
+            put("responseMimeType", "application/json")
+            put("responseSchema", buildCardsResponseSchema())
+            put("temperature", 0.45)
+        }
+
+        val contents = JSONArray().put(
+            JSONObject().apply {
+                put("role", "user")
+                put("parts", JSONArray().put(JSONObject().put("text", prompt)))
+            },
+        )
+
+        return JSONObject().apply {
+            put("contents", contents)
+            put("generationConfig", generationConfig)
+        }
+    }
+
+    private fun buildCardsResponseSchema(): JSONObject {
         val quizSchema = JSONObject().apply {
             put("type", "OBJECT")
             put(
@@ -181,7 +350,7 @@ class GeminiApiClient {
             )
         }
 
-        val responseSchema = JSONObject().apply {
+        return JSONObject().apply {
             put("type", "OBJECT")
             put(
                 "properties",
@@ -196,24 +365,6 @@ class GeminiApiClient {
                 },
             )
             put("required", JSONArray(listOf("cards")))
-        }
-
-        val generationConfig = JSONObject().apply {
-            put("responseMimeType", "application/json")
-            put("responseSchema", responseSchema)
-            put("temperature", 0.7)
-        }
-
-        val contents = JSONArray().put(
-            JSONObject().apply {
-                put("role", "user")
-                put("parts", JSONArray().put(JSONObject().put("text", prompt)))
-            },
-        )
-
-        return JSONObject().apply {
-            put("contents", contents)
-            put("generationConfig", generationConfig)
         }
     }
 

@@ -46,6 +46,8 @@ import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.Lightbulb
 import androidx.compose.material.icons.rounded.Quiz
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material.icons.rounded.StarOutline
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
@@ -88,6 +90,7 @@ import com.example.model.ReadingFontScale
 import com.example.model.StudyCard
 import com.example.ui.theme.AppMotion
 import com.example.ui.theme.JetBrainsMonoFontFamily
+import com.example.ui.theme.favoriteColorTokens
 import com.example.ui.theme.scenarioColorTokensFor
 import kotlinx.coroutines.launch
 
@@ -102,6 +105,7 @@ fun FlashcardView(
     onSelectQuizOption: (Int) -> Unit,
     onResetQuiz: () -> Unit,
     onToggleMastered: () -> Unit,
+    onToggleFavorite: () -> Unit,
     modifier: Modifier = Modifier,
     showSwipeHint: Boolean = false,
 ) {
@@ -246,62 +250,83 @@ fun FlashcardView(
                             }
                         }
 
-                        Box(contentAlignment = Alignment.CenterEnd) {
-                            androidx.compose.animation.AnimatedVisibility(
-                                visible = card.isMastered,
-                                enter = fadeIn() + scaleIn(
-                                    initialScale = 0.72f,
-                                    animationSpec = spring(
-                                        dampingRatio = Spring.DampingRatioMediumBouncy,
-                                        stiffness = Spring.StiffnessMedium,
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Box(contentAlignment = Alignment.CenterEnd) {
+                                androidx.compose.animation.AnimatedVisibility(
+                                    visible = card.isMastered,
+                                    enter = fadeIn() + scaleIn(
+                                        initialScale = 0.72f,
+                                        animationSpec = spring(
+                                            dampingRatio = Spring.DampingRatioMediumBouncy,
+                                            stiffness = Spring.StiffnessMedium,
+                                        ),
                                     ),
-                                ),
-                                exit = fadeOut() + scaleOut(targetScale = 0.85f),
-                            ) {
-                                Surface(
-                                    shape = RoundedCornerShape(50),
-                                    color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.88f),
-                                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                                    border = BorderStroke(
-                                        width = 1.dp,
-                                        color = MaterialTheme.colorScheme.secondary.copy(alpha = 0.22f),
-                                    ),
-                                    modifier = Modifier.testTag("card_mastered_badge"),
+                                    exit = fadeOut() + scaleOut(targetScale = 0.85f),
                                 ) {
-                                    Row(
-                                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                    Surface(
+                                        shape = RoundedCornerShape(50),
+                                        color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.88f),
+                                        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                                        border = BorderStroke(
+                                            width = 1.dp,
+                                            color = MaterialTheme.colorScheme.secondary.copy(alpha = 0.22f),
+                                        ),
+                                        modifier = Modifier.testTag("card_mastered_badge"),
                                     ) {
-                                        Icon(
-                                            imageVector = Icons.Rounded.CheckCircle,
-                                            contentDescription = null,
-                                            modifier = Modifier.size(13.dp),
-                                        )
-                                        Text(
-                                            text = "已掌握",
-                                            style = MaterialTheme.typography.labelSmall.copy(
-                                                fontWeight = FontWeight.SemiBold,
-                                            ),
-                                        )
+                                        Row(
+                                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.CheckCircle,
+                                                contentDescription = null,
+                                                modifier = Modifier.size(13.dp),
+                                            )
+                                            Text(
+                                                text = "已掌握",
+                                                style = MaterialTheme.typography.labelSmall.copy(
+                                                    fontWeight = FontWeight.SemiBold,
+                                                ),
+                                            )
+                                        }
                                     }
+                                }
+
+                                androidx.compose.animation.AnimatedVisibility(
+                                    visible = !card.isMastered,
+                                    enter = fadeIn(tween(AppMotion.DURATION_FAST, easing = AppMotion.EmphasizedDecelerate)),
+                                    exit = fadeOut(tween(120, easing = AppMotion.EmphasizedAccelerate)),
+                                ) {
+                                    Text(
+                                        text = card.createdDate.replace("-", "·"),
+                                        style = MaterialTheme.typography.labelSmall.copy(
+                                            fontFamily = JetBrainsMonoFontFamily,
+                                            letterSpacing = 0.6.sp,
+                                        ),
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f),
+                                    )
                                 }
                             }
 
-                            androidx.compose.animation.AnimatedVisibility(
-                                visible = !card.isMastered,
-                                enter = fadeIn(tween(AppMotion.DURATION_FAST, easing = AppMotion.EmphasizedDecelerate)),
-                                exit = fadeOut(tween(120, easing = AppMotion.EmphasizedAccelerate)),
-                            ) {
-                                Text(
-                                    text = card.createdDate.replace("-", "·"),
-                                    style = MaterialTheme.typography.labelSmall.copy(
-                                        fontFamily = JetBrainsMonoFontFamily,
-                                        letterSpacing = 0.6.sp,
-                                    ),
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f),
-                                )
-                            }
+                            FavoriteStarButton(
+                                isFavorite = card.isFavorite,
+                                compact = isCompactHeight,
+                                onClick = {
+                                    haptic.performHapticFeedback(
+                                        if (card.isFavorite) {
+                                            HapticFeedbackType.TextHandleMove
+                                        } else {
+                                            HapticFeedbackType.LongPress
+                                        },
+                                    )
+                                    onToggleFavorite()
+                                },
+                                modifier = Modifier.testTag("favorite_star_button"),
+                            )
                         }
                     }
 
@@ -1048,6 +1073,84 @@ private fun TtsSpeakerButton(
             contentDescription = if (isSpeaking) "停止朗读" else contentDescription,
             modifier = Modifier.size(if (compact) 18.dp else 20.dp),
         )
+    }
+}
+
+@Composable
+private fun FavoriteStarButton(
+    isFavorite: Boolean,
+    compact: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val favoriteColors = favoriteColorTokens()
+    val surfaceColor = MaterialTheme.colorScheme.surface
+    val isDarkSurface = surfaceColor.luminance() < 0.5f
+    val outlineVariant = MaterialTheme.colorScheme.outlineVariant
+
+    val colorSpec = tween<Color>(
+        durationMillis = AppMotion.DURATION_FAST,
+        easing = AppMotion.StandardEasing,
+    )
+    val containerColor by animateColorAsState(
+        targetValue = if (isFavorite) {
+            favoriteColors.container.copy(alpha = if (isDarkSurface) 0.85f else 0.92f)
+        } else {
+            surfaceColor.copy(alpha = if (isDarkSurface) 0.62f else 0.84f)
+        },
+        animationSpec = colorSpec,
+        label = "favorite_star_bg",
+    )
+    val contentColor by animateColorAsState(
+        targetValue = if (isFavorite) {
+            favoriteColors.accent
+        } else {
+            MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.78f)
+        },
+        animationSpec = colorSpec,
+        label = "favorite_star_tint",
+    )
+    val borderColor by animateColorAsState(
+        targetValue = if (isFavorite) {
+            favoriteColors.accent.copy(alpha = if (isDarkSurface) 0.38f else 0.32f)
+        } else {
+            outlineVariant.copy(alpha = if (isDarkSurface) 0.45f else 0.60f)
+        },
+        animationSpec = colorSpec,
+        label = "favorite_star_border",
+    )
+
+    val visualSize = if (compact) 32.dp else 36.dp
+
+    IconButton(
+        onClick = onClick,
+        colors = IconButtonDefaults.filledTonalIconButtonColors(
+            containerColor = containerColor,
+            contentColor = contentColor,
+        ),
+        modifier = modifier
+            .minimumInteractiveComponentSize()
+            .size(visualSize)
+            .border(width = 1.dp, color = borderColor, shape = CircleShape),
+    ) {
+        AnimatedContent(
+            targetState = isFavorite,
+            transitionSpec = {
+                (fadeIn(tween(140)) + scaleIn(
+                    initialScale = 0.62f,
+                    animationSpec = AppMotion.snappySpring(),
+                )) togetherWith (fadeOut(tween(110)) + scaleOut(targetScale = 0.78f))
+            },
+            label = "favorite_star_icon_morph",
+        ) { starred ->
+            Icon(
+                imageVector = if (starred) Icons.Rounded.Star else Icons.Rounded.StarOutline,
+                contentDescription = stringResource(
+                    if (starred) R.string.cd_remove_favorite else R.string.cd_add_favorite,
+                ),
+                modifier = Modifier.size(if (compact) 17.dp else 19.dp),
+            )
+        }
     }
 }
 

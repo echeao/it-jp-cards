@@ -71,6 +71,7 @@ data class StudyCard(
     val logicBreakdown: String,
     val quiz: CardQuiz,
     val isMastered: Boolean = false,
+    val isFavorite: Boolean = false,
 )
 
 enum class HistoryFilter(val label: String) {
@@ -81,6 +82,7 @@ enum class HistoryFilter(val label: String) {
 
 enum class AppTab(val route: String) {
     TODAY("today_cards"),
+    FAVORITES("favorites_list"),
     HISTORY("history_review"),
     SETTINGS("settings_backup"),
 }
@@ -131,3 +133,86 @@ enum class ReadingFontScale(val label: String, val multiplier: Float) {
             entries.firstOrNull { it.name == name } ?: STANDARD
     }
 }
+
+enum class TtsSpeechSpeed(
+    val label: String,
+    val rate: Float,
+    val rateBadge: String,
+) {
+    SLOW("慢速精听", 0.78f, "0.78×"),
+    NATURAL("自然语感", 0.92f, "0.92×"),
+    NATIVE("职场原速", 1.05f, "1.05×");
+
+    companion object {
+        fun fromNameOrDefault(name: String?): TtsSpeechSpeed =
+            entries.firstOrNull { it.name == name } ?: NATURAL
+    }
+}
+
+data class JapaneseVoiceOption(
+    val id: String,
+    val displayName: String,
+    val qualityBadge: String,
+    val isNetworkVoice: Boolean,
+)
+
+enum class TtsPlaybackMode(val label: String) {
+    AUTO("AI 真人优先"),
+    CLOUD_FREE("免 Key 云端"),
+    SYSTEM_ONLY("仅本机引擎");
+
+    companion object {
+        fun fromNameOrDefault(name: String?): TtsPlaybackMode =
+            entries.firstOrNull { it.name == name } ?: AUTO
+    }
+}
+
+enum class GeminiTtsVoice(
+    val voiceName: String,
+    val displayName: String,
+) {
+    KORE("Kore", "Kore · 清晰自然女声（推荐）"),
+    AOEDE("Aoede", "Aoede · 温和知性女声"),
+    ZEPHYR("Zephyr", "Zephyr · 轻快通透女声"),
+    PUCK("Puck", "Puck · 自然职场男声"),
+    CHARON("Charon", "Charon · 沉稳低音男声");
+
+    companion object {
+        fun fromNameOrDefault(name: String?): GeminiTtsVoice =
+            entries.firstOrNull { it.name == name || it.voiceName.equals(name, ignoreCase = true) } ?: KORE
+    }
+}
+
+enum class DeckOrigin(val label: String) {
+    BUILTIN("内置库"),
+    CUSTOM("自建库"),
+    PREFETCH("缓冲池"),
+    PERSONAL("自主入库"),
+}
+
+enum class DeckSourceFilter(val label: String) {
+    ALL("全部词库"),
+    BUILTIN("内置词库"),
+    CUSTOM("自建导入"),
+    PREFETCH("AI 缓冲池"),
+    PERSONAL("自主入库"),
+}
+
+enum class DeckStudyStatusFilter(val label: String) {
+    ALL("全部状态"),
+    UNLEARNED("未抽学"),
+    LEARNED("已学过"),
+}
+
+data class DeckCatalogEntry(
+    val normalizedKey: String,
+    val card: StudyCard,
+    val origin: DeckOrigin,
+    val learnedCardId: String?,
+    val isMastered: Boolean,
+    val isFavorite: Boolean,
+) {
+    val isLearned: Boolean
+        get() = learnedCardId != null
+}
+

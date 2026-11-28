@@ -14,9 +14,11 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.History
+import androidx.compose.material.icons.outlined.StarBorder
 import androidx.compose.material.icons.outlined.Style
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.Style
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.Icon
@@ -47,7 +49,10 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.model.AppTab
 import com.example.model.AppThemeMode
+import com.example.model.DeckSourceFilter
 import com.example.tts.JapaneseTtsManager
+import com.example.ui.screens.DeckBrowserScreen
+import com.example.ui.screens.FavoritesScreen
 import com.example.ui.screens.HistoryScreen
 import com.example.ui.screens.SettingsScreen
 import com.example.ui.screens.TodayCardsScreen
@@ -109,6 +114,25 @@ fun ItJapaneseCardsApp(
         )
     }
     val speakingText by ttsManager.speakingText.collectAsStateWithLifecycle()
+    val ttsStatus by ttsManager.engineStatus.collectAsStateWithLifecycle()
+
+    LaunchedEffect(
+        uiState.ttsSpeechSpeed,
+        uiState.ttsPreferredVoiceId,
+        uiState.ttsPlaybackMode,
+        uiState.geminiTtsVoice,
+        uiState.apiKey,
+        uiState.isOnline,
+    ) {
+        ttsManager.updatePreferences(
+            speed = uiState.ttsSpeechSpeed,
+            systemVoiceId = uiState.ttsPreferredVoiceId,
+            mode = uiState.ttsPlaybackMode,
+            geminiTtsVoice = uiState.geminiTtsVoice,
+            apiKey = uiState.apiKey,
+            isOnline = uiState.isOnline,
+        )
+    }
 
     DisposableEffect(ttsManager) {
         onDispose {
@@ -118,28 +142,56 @@ fun ItJapaneseCardsApp(
 
     LaunchedEffect(Unit) {
         viewModel.snackbarEvents.collect { event ->
+            val hasUndo = event.undoDeletedCard != null || event.undoUnfavoriteCardId != null
             val result = snackbarHostState.showSnackbar(
                 message = event.message,
                 actionLabel = event.actionLabel,
                 withDismissAction = true,
-                duration = if (event.undoDeletedCard != null) {
+                duration = if (hasUndo) {
                     SnackbarDuration.Long
                 } else {
                     SnackbarDuration.Short
                 },
             )
-            if (result == SnackbarResult.ActionPerformed && event.undoDeletedCard != null) {
-                viewModel.restoreDeletedCard(event.undoDeletedCard)
+            if (result == SnackbarResult.ActionPerformed) {
+                if (event.undoDeletedCard != null) {
+                    viewModel.restoreDeletedCard(event.undoDeletedCard)
+                } else if (event.undoUnfavoriteCardId != null) {
+                    viewModel.restoreFavorite(event.undoUnfavoriteCardId)
+                }
             }
         }
     }
 
-    // Handle back navigation gracefully for history review mode and secondary tabs
-    BackHandler(enabled = uiState.reviewingHistoryCardId != null || uiState.currentTab != AppTab.TODAY) {
-        if (uiState.reviewingHistoryCardId != null) {
-            viewModel.exitHistoryReview()
-        } else {
-            viewModel.selectTab(AppTab.TODAY)
+    // Handle back navigation gracefully for deck browser, review modes, and secondary tabs
+    BackHandler(
+        enabled = uiState.isDeckBrowserOpen ||
+            uiState.reviewingHistoryCardId != null ||
+            uiState.isReviewingFavorites ||
+            uiState.currentTab != AppTab.TODAY,
+    ) {
+        when {
+            uiState.isDeckBrowserOpen && uiState.previewingDeckKey != null -> {
+                viewModel.closeDeckEntryPreview()
+            }
+            uiState.isDeckBrowserOpen -> {
+                viewModel.closeDeckBrowser()
+            }
+            uiState.currentTab == AppTab.FAVORITES && uiState.isReviewingFavorites -> {
+                viewModel.exitFavoritesReview()
+            }
+            uiState.currentTab == AppTab.TODAY && uiState.reviewingHistoryCardId != null -> {
+                viewModel.exitHistoryReview()
+            }
+            uiState.currentTab != AppTab.TODAY -> {
+                viewModel.selectTab(AppTab.TODAY)
+            }
+            uiState.reviewingHistoryCardId != null -> {
+                viewModel.exitHistoryReview()
+            }
+            else -> {
+                viewModel.exitFavoritesReview()
+            }
         }
     }
 
@@ -148,10 +200,11 @@ fun ItJapaneseCardsApp(
         containerColor = MaterialTheme.colorScheme.background,
         snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
         bottomBar = {
-            NavigationBar(
-                containerColor = MaterialTheme.colorScheme.surface,
-                tonalElevation = 3.dp,
-            ) {
+            if (!uiState.isDeckBrowserOpen) {
+                NavigationBar(
+                    containerColor = MaterialTheme.colorScheme.surface,
+                    tonalElevation = 3.dp,
+                ) {
                 NavigationBarItem(
                     selected = uiState.currentTab == AppTab.TODAY,
                     onClick = { viewModel.selectTab(AppTab.TODAY) },
@@ -167,6 +220,22 @@ fun ItJapaneseCardsApp(
                     },
                     label = { Text(stringResource(R.string.tab_today)) },
                     modifier = Modifier.testTag("nav_tab_today"),
+                )
+                NavigationBarItem(
+                    selected = uiState.currentTab == AppTab.FAVORITES,
+                    onClick = { viewModel.selectTab(AppTab.FAVORITES) },
+                    icon = {
+                        Icon(
+                            imageVector = if (uiState.currentTab == AppTab.FAVORITES) {
+                                Icons.Rounded.Star
+                            } else {
+                                Icons.Outlined.StarBorder
+                            },
+                            contentDescription = null,
+                        )
+                    },
+                    label = { Text(stringResource(R.string.tab_favorites)) },
+                    modifier = Modifier.testTag("nav_tab_favorites"),
                 )
                 NavigationBarItem(
                     selected = uiState.currentTab == AppTab.HISTORY,
@@ -201,6 +270,7 @@ fun ItJapaneseCardsApp(
                     modifier = Modifier.testTag("nav_tab_settings"),
                 )
             }
+            }
         },
     ) { innerPadding ->
         val contentModifier = Modifier
@@ -209,15 +279,47 @@ fun ItJapaneseCardsApp(
             .clipToBounds()
 
         AnimatedContent(
-            targetState = uiState.currentTab,
-            transitionSpec = {
-                AppMotion.tabSlideTransform(
-                    isMovingForward = targetState.ordinal >= initialState.ordinal,
-                )
-            },
+            targetState = uiState.isDeckBrowserOpen,
+            transitionSpec = { AppMotion.stateRevealTransform() },
             modifier = contentModifier,
-            label = "main_tab_transition",
-        ) { activeTab ->
+            label = "deck_browser_root_transition",
+        ) { isDeckBrowserOpen ->
+            if (isDeckBrowserOpen) {
+                DeckBrowserScreen(
+                    uiState = uiState,
+                    speakingText = speakingText,
+                    onBack = viewModel::closeDeckBrowser,
+                    onToggleGlobalKana = viewModel::toggleGlobalKana,
+                    onSearchQueryChange = viewModel::updateDeckSearchQuery,
+                    onSelectSourceFilter = viewModel::selectDeckSourceFilter,
+                    onSelectStatusFilter = viewModel::selectDeckStatusFilter,
+                    onSelectScenarioFilter = viewModel::selectDeckScenarioFilter,
+                    onResetFilters = viewModel::resetDeckBrowserFilters,
+                    onOpenEntryPreview = viewModel::openDeckEntryPreview,
+                    onCloseEntryPreview = viewModel::closeDeckEntryPreview,
+                    onSpeakJapanese = ttsManager::speakOrToggle,
+                    onAddEntryToToday = viewModel::addDeckEntryToToday,
+                    onRemoveUnlearnedEntry = viewModel::removeUnlearnedDeckEntry,
+                    onSelectQuizOption = viewModel::selectQuizOption,
+                    onResetQuiz = viewModel::resetQuizSelection,
+                    onToggleMastered = viewModel::toggleMastered,
+                    onToggleFavorite = { cardId -> viewModel.toggleFavorite(cardId) },
+                    onJumpToAiPasteWithTerm = viewModel::jumpToAiPasteWithTerm,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            } else {
+                AnimatedContent(
+                    targetState = uiState.currentTab,
+                    transitionSpec = {
+                        AppMotion.tabSlideTransform(
+                            isMovingForward = targetState.ordinal >= initialState.ordinal,
+                        )
+                    },
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .clipToBounds(),
+                    label = "main_tab_transition",
+                ) { activeTab ->
             Box(
                 modifier = Modifier
                     .fillMaxSize()
@@ -234,15 +336,20 @@ fun ItJapaneseCardsApp(
                         onToggleQuickSwipeMark = viewModel::toggleQuickSwipeMark,
                         onSelectScenario = viewModel::selectScenario,
                         onSelectBatchCount = viewModel::selectBatchCount,
+                        onUpdatePasteSourceText = viewModel::updatePasteSourceText,
+                        onSetAutoFavoritePastedCards = viewModel::setAutoFavoritePastedCards,
                         onGenerateCards = viewModel::generateTodayCards,
+                        onExtractCardsFromPastedText = viewModel::generateCardsFromPastedText,
                         onDrawOfflineCards = viewModel::drawOfflineCards,
                         onSpeakJapanese = ttsManager::speakOrToggle,
                         onSelectQuizOption = viewModel::selectQuizOption,
                         onResetQuiz = viewModel::resetQuizSelection,
                         onToggleMastered = viewModel::toggleMastered,
                         onSetCardMastered = viewModel::setCardMastered,
+                        onToggleFavorite = { cardId -> viewModel.toggleFavorite(cardId) },
                         onExitHistoryReview = viewModel::exitHistoryReview,
                         onGoToSettings = { viewModel.selectTab(AppTab.SETTINGS) },
+                        onOpenDeckBrowser = { viewModel.openDeckBrowser(DeckSourceFilter.ALL) },
                         onOpenDailySummary = viewModel::openDailySummary,
                         onRefreshDailySummary = viewModel::refreshDailySummary,
                         onDismissDailySummary = viewModel::dismissDailySummary,
@@ -250,14 +357,50 @@ fun ItJapaneseCardsApp(
                     )
                 }
 
+                AppTab.FAVORITES -> {
+                    FavoritesScreen(
+                        uiState = uiState,
+                        speakingText = speakingText,
+                        onToggleGlobalKana = viewModel::toggleGlobalKana,
+                        onToggleQuickSwipeMark = viewModel::toggleQuickSwipeMark,
+                        onSearchQueryChange = viewModel::updateFavoritesSearchQuery,
+                        onSelectFilter = viewModel::selectFavoritesFilter,
+                        onResetFilters = viewModel::resetFavoritesFilters,
+                        onStartReview = viewModel::startFavoritesReview,
+                        onExitReview = viewModel::exitFavoritesReview,
+                        onSpeakJapanese = ttsManager::speakOrToggle,
+                        onSelectQuizOption = viewModel::selectQuizOption,
+                        onResetQuiz = viewModel::resetQuizSelection,
+                        onToggleMastered = viewModel::toggleMastered,
+                        onSetCardMastered = viewModel::setCardMastered,
+                        onToggleFavoriteFromList = { cardId ->
+                            viewModel.toggleFavorite(cardId, allowUndoSnackbar = true)
+                        },
+                        onToggleFavoriteInReview = { cardId ->
+                            viewModel.toggleFavorite(cardId, allowUndoSnackbar = false)
+                        },
+                        onGoToToday = { viewModel.selectTab(AppTab.TODAY) },
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
+
                 AppTab.HISTORY -> {
                     HistoryScreen(
                         uiState = uiState,
+                        speakingText = speakingText,
                         onToggleGlobalKana = viewModel::toggleGlobalKana,
                         onSearchQueryChange = viewModel::updateHistorySearchQuery,
                         onSelectFilter = viewModel::selectHistoryFilter,
                         onCardClick = viewModel::openHistoryCardForReview,
+                        onSpeakJapanese = ttsManager::speakOrToggle,
+                        onToggleFavorite = { cardId -> viewModel.toggleFavorite(cardId) },
                         onDeleteCard = viewModel::deleteCard,
+                        onOpenDeckBrowserWithQuery = { query ->
+                            viewModel.openDeckBrowser(
+                                initialSource = DeckSourceFilter.ALL,
+                                initialQuery = query,
+                            )
+                        },
                         modifier = Modifier.fillMaxSize(),
                     )
                 }
@@ -265,9 +408,22 @@ fun ItJapaneseCardsApp(
                 AppTab.SETTINGS -> {
                     SettingsScreen(
                         uiState = uiState,
+                        ttsStatus = ttsStatus,
+                        speakingText = speakingText,
                         onSaveApiConfig = viewModel::saveApiSettings,
                         onSelectThemeMode = viewModel::selectThemeMode,
                         onSelectFontScale = viewModel::selectFontScale,
+                        onSelectTtsSpeechSpeed = viewModel::selectTtsSpeechSpeed,
+                        onSelectTtsPreferredVoice = viewModel::selectTtsPreferredVoice,
+                        onSelectTtsPlaybackMode = viewModel::selectTtsPlaybackMode,
+                        onSelectGeminiTtsVoice = viewModel::selectGeminiTtsVoice,
+                        onTestTtsVoice = ttsManager::speakSampleSentence,
+                        onClearTtsAudioCache = ttsManager::clearAudioCache,
+                        onOpenSystemTtsSettings = {
+                            if (!JapaneseTtsManager.openSystemTtsSettings(context)) {
+                                viewModel.notifyMessage("无法直接打开系统语音设置，请在系统设置中搜索「文字转语音」")
+                            }
+                        },
                         onSetReminderEnabled = viewModel::setReminderEnabled,
                         onSetReminderTime = viewModel::setReminderTime,
                         onSendTestReminder = viewModel::sendTestReminderNotification,
@@ -276,6 +432,11 @@ fun ItJapaneseCardsApp(
                         },
                         onPrefetchOfflineCards = { viewModel.prefetchOfflineCards(5) },
                         onClearPrefetchQueue = viewModel::clearPrefetchQueue,
+                        onOpenDeckBrowser = { source -> viewModel.openDeckBrowser(source) },
+                        onImportOfflineDeckUri = { uri ->
+                            viewModel.importCustomOfflineDeckFromUri(context.contentResolver, uri)
+                        },
+                        onClearCustomOfflineDeck = viewModel::clearCustomOfflineDeck,
                         onExportBackupUri = { uri ->
                             viewModel.exportBackupToUri(context.contentResolver, uri)
                         },
@@ -288,6 +449,8 @@ fun ItJapaneseCardsApp(
                     )
                 }
             }
+            }
+                }
             }
         }
     }

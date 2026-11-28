@@ -172,6 +172,7 @@ object CardJsonCodec {
         val createdAt = obj.optLong("created_at_millis", obj.optLong("createdAtMillis", 0L))
             .takeIf { it > 0L } ?: defaultCreatedAt
         val isMastered = obj.optBoolean("is_mastered", obj.optBoolean("isMastered", false))
+        val isFavorite = obj.optBoolean("is_favorite", obj.optBoolean("isFavorite", false))
 
         return StudyCard(
             id = id,
@@ -187,6 +188,7 @@ object CardJsonCodec {
             logicBreakdown = logicBreakdown,
             quiz = quiz,
             isMastered = isMastered,
+            isFavorite = isFavorite,
         )
     }
 
@@ -297,6 +299,7 @@ object CardJsonCodec {
             put("logic_breakdown", card.logicBreakdown)
             put("quiz", quizObj)
             put("is_mastered", card.isMastered)
+            put("is_favorite", card.isFavorite)
         }
     }
 

@@ -4,8 +4,11 @@ import android.content.Context
 import android.content.SharedPreferences
 import com.example.model.AppThemeMode
 import com.example.model.GeminiModelOptions
+import com.example.model.GeminiTtsVoice
 import com.example.model.ReadingFontScale
 import com.example.model.StudyScenario
+import com.example.model.TtsPlaybackMode
+import com.example.model.TtsSpeechSpeed
 
 data class AppSettings(
     val apiKey: String = "",
@@ -18,6 +21,10 @@ data class AppSettings(
     val reminderMinute: Int = 0,
     val themeMode: AppThemeMode = AppThemeMode.SYSTEM,
     val fontScale: ReadingFontScale = ReadingFontScale.STANDARD,
+    val ttsSpeechSpeed: TtsSpeechSpeed = TtsSpeechSpeed.NATURAL,
+    val ttsPreferredVoiceId: String = "",
+    val ttsPlaybackMode: TtsPlaybackMode = TtsPlaybackMode.AUTO,
+    val geminiTtsVoice: GeminiTtsVoice = GeminiTtsVoice.KORE,
     val demoDataSeeded: Boolean = false,
 )
 
@@ -46,6 +53,10 @@ class SettingsStorage(context: Context) {
             reminderMinute = minute,
             themeMode = AppThemeMode.fromNameOrDefault(prefs.getString(KEY_THEME_MODE, null)),
             fontScale = ReadingFontScale.fromNameOrDefault(prefs.getString(KEY_FONT_SCALE, null)),
+            ttsSpeechSpeed = TtsSpeechSpeed.fromNameOrDefault(prefs.getString(KEY_TTS_SPEED, null)),
+            ttsPreferredVoiceId = prefs.getString(KEY_TTS_VOICE_ID, "").orEmpty(),
+            ttsPlaybackMode = TtsPlaybackMode.fromNameOrDefault(prefs.getString(KEY_TTS_PLAYBACK_MODE, null)),
+            geminiTtsVoice = GeminiTtsVoice.fromNameOrDefault(prefs.getString(KEY_GEMINI_TTS_VOICE, null)),
             demoDataSeeded = prefs.getBoolean(KEY_DEMO_DATA_SEEDED, false),
         )
     }
@@ -92,6 +103,22 @@ class SettingsStorage(context: Context) {
         prefs.edit().putString(KEY_FONT_SCALE, scale.name).apply()
     }
 
+    fun saveTtsSpeechSpeed(speed: TtsSpeechSpeed) {
+        prefs.edit().putString(KEY_TTS_SPEED, speed.name).apply()
+    }
+
+    fun saveTtsPreferredVoiceId(voiceId: String) {
+        prefs.edit().putString(KEY_TTS_VOICE_ID, voiceId.trim()).apply()
+    }
+
+    fun saveTtsPlaybackMode(mode: TtsPlaybackMode) {
+        prefs.edit().putString(KEY_TTS_PLAYBACK_MODE, mode.name).apply()
+    }
+
+    fun saveGeminiTtsVoice(voice: GeminiTtsVoice) {
+        prefs.edit().putString(KEY_GEMINI_TTS_VOICE, voice.name).apply()
+    }
+
     fun markDemoDataSeeded() {
         prefs.edit().putBoolean(KEY_DEMO_DATA_SEEDED, true).apply()
     }
@@ -108,6 +135,10 @@ class SettingsStorage(context: Context) {
         const val KEY_REMINDER_MINUTE = "daily_reminder_minute"
         const val KEY_THEME_MODE = "app_theme_mode"
         const val KEY_FONT_SCALE = "reading_font_scale"
+        const val KEY_TTS_SPEED = "tts_speech_speed"
+        const val KEY_TTS_VOICE_ID = "tts_preferred_voice_id"
+        const val KEY_TTS_PLAYBACK_MODE = "tts_playback_mode"
+        const val KEY_GEMINI_TTS_VOICE = "gemini_tts_voice"
         const val KEY_DEMO_DATA_SEEDED = "demo_data_seeded_v1"
     }
 }

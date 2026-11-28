@@ -30,6 +30,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.AccessTime
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.DeleteOutline
@@ -38,15 +39,21 @@ import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.FileDownload
 import androidx.compose.material.icons.rounded.FileUpload
 import androidx.compose.material.icons.rounded.FormatSize
+import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Key
+import androidx.compose.material.icons.rounded.LibraryAdd
+import androidx.compose.material.icons.rounded.LibraryBooks
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.NotificationsNone
 import androidx.compose.material.icons.rounded.OfflineBolt
 import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.RecordVoiceOver
 import androidx.compose.material.icons.rounded.Save
 import androidx.compose.material.icons.rounded.Science
 import androidx.compose.material.icons.rounded.Send
+import androidx.compose.material.icons.rounded.SettingsVoice
+import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.AlertDialog
@@ -91,10 +98,18 @@ import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.data.CardJsonCodec
 import com.example.model.AppThemeMode
+import com.example.model.DeckSourceFilter
 import com.example.model.GeminiModelOptions
+import com.example.model.GeminiTtsVoice
 import com.example.model.ReadingFontScale
+import com.example.model.TtsPlaybackMode
+import com.example.model.TtsSpeechSpeed
 import com.example.reminder.DailyReminderScheduler
 import com.example.reminder.ReminderNotificationHelper
+import com.example.tts.JapaneseTtsManager
+import com.example.tts.TtsEngineStatus
+import com.example.ui.components.DangerLevel
+import com.example.ui.components.DangerousActionConfirmDialog
 import com.example.ui.components.SettingsActionRow
 import com.example.ui.components.SettingsGroupCard
 import com.example.ui.components.SettingsIconBadge
@@ -111,19 +126,39 @@ private enum class PendingNotificationAction {
     SEND_TEST,
 }
 
+private enum class SettingsDangerDialog {
+    CLEAR_ALL_CARDS,
+    CLEAR_CUSTOM_DECK,
+    CLEAR_PREFETCH_QUEUE,
+    CLEAR_TTS_CACHE,
+    CLEAR_API_KEY,
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsScreen(
     uiState: StudyUiState,
+    ttsStatus: TtsEngineStatus,
+    speakingText: String?,
     onSaveApiConfig: (apiKey: String, modelName: String) -> Unit,
     onSelectThemeMode: (AppThemeMode) -> Unit,
     onSelectFontScale: (ReadingFontScale) -> Unit,
+    onSelectTtsSpeechSpeed: (TtsSpeechSpeed) -> Unit,
+    onSelectTtsPreferredVoice: (String) -> Unit,
+    onSelectTtsPlaybackMode: (TtsPlaybackMode) -> Unit,
+    onSelectGeminiTtsVoice: (GeminiTtsVoice) -> Unit,
+    onTestTtsVoice: () -> Unit,
+    onClearTtsAudioCache: () -> Unit,
+    onOpenSystemTtsSettings: () -> Unit,
     onSetReminderEnabled: (Boolean) -> Unit,
     onSetReminderTime: (hour: Int, minute: Int) -> Unit,
     onSendTestReminder: () -> Unit,
     onNotificationPermissionDenied: () -> Unit,
     onPrefetchOfflineCards: () -> Unit,
     onClearPrefetchQueue: () -> Unit,
+    onOpenDeckBrowser: (DeckSourceFilter) -> Unit,
+    onImportOfflineDeckUri: (Uri) -> Unit,
+    onClearCustomOfflineDeck: () -> Unit,
     onExportBackupUri: (Uri) -> Unit,
     onImportBackupUri: (Uri) -> Unit,
     onLoadSampleTestData: () -> Unit,
@@ -136,8 +171,10 @@ fun SettingsScreen(
     var showApiKey by rememberSaveable { mutableStateOf(false) }
     var isApiEditorExpanded by rememberSaveable { mutableStateOf(uiState.apiKey.isBlank()) }
     var modelDropdownExpanded by remember { mutableStateOf(false) }
+    var voiceDropdownExpanded by remember { mutableStateOf(false) }
+    var geminiVoiceDropdownExpanded by remember { mutableStateOf(false) }
     var showTimePickerDialog by rememberSaveable { mutableStateOf(false) }
-    var showClearCardsDialog by rememberSaveable { mutableStateOf(false) }
+    var activeDangerDialog by rememberSaveable { mutableStateOf<SettingsDangerDialog?>(null) }
     var pendingNotificationAction by remember { mutableStateOf<PendingNotificationAction?>(null) }
 
     LaunchedEffect(uiState.apiKey, uiState.modelName) {
@@ -174,6 +211,14 @@ fun SettingsScreen(
     ) { uri ->
         if (uri != null) {
             onImportBackupUri(uri)
+        }
+    }
+
+    val importOfflineDeckLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument(),
+    ) { uri ->
+        if (uri != null) {
+            onImportOfflineDeckUri(uri)
         }
     }
 
@@ -215,7 +260,7 @@ fun SettingsScreen(
             SettingsOverviewHeader(
                 totalCards = uiState.allCards.size,
                 masteredCards = uiState.totalMasteredCount,
-                prefetchCount = uiState.prefetchQueueCount,
+                prefetchCount = uiState.totalOfflineAvailableCount,
                 isOnline = uiState.isOnline,
                 isApiConfigured = uiState.apiKey.isNotBlank(),
             )
@@ -369,9 +414,14 @@ fun SettingsScreen(
 
                             Button(
                                 onClick = {
-                                    onSaveApiConfig(apiKeyDraft, modelDraft)
-                                    if (apiKeyDraft.isNotBlank()) {
-                                        isApiEditorExpanded = false
+                                    val trimmedDraft = apiKeyDraft.trim()
+                                    if (uiState.apiKey.isNotBlank() && trimmedDraft.isEmpty()) {
+                                        activeDangerDialog = SettingsDangerDialog.CLEAR_API_KEY
+                                    } else {
+                                        onSaveApiConfig(trimmedDraft, modelDraft)
+                                        if (trimmedDraft.isNotBlank()) {
+                                            isApiEditorExpanded = false
+                                        }
                                     }
                                 },
                                 shape = RoundedCornerShape(12.dp),
@@ -500,6 +550,345 @@ fun SettingsScreen(
                 }
             }
 
+            // 3.5. Hybrid Cloud & Native Japanese TTS Group (works even on Chinese-only ROMs)
+            val isTestingSample = speakingText == JapaneseTtsManager.SAMPLE_IT_JAPANESE_SENTENCE
+            val selectedSystemVoiceDisplay = if (uiState.ttsPreferredVoiceId.isBlank()) {
+                "智能优选（${ttsStatus.activeVoiceLabel}）"
+            } else {
+                ttsStatus.availableVoices
+                    .firstOrNull { it.id == uiState.ttsPreferredVoiceId }
+                    ?.let { "${it.displayName} · ${it.qualityBadge}" }
+                    ?: ttsStatus.activeVoiceLabel
+            }
+
+            SettingsSectionHeader(
+                title = "日语语音与语感",
+                trailing = "NEURAL TTS",
+            )
+            SettingsGroupCard(
+                modifier = Modifier.testTag("tts_settings_card"),
+            ) {
+                // Active Engine Status + Live Sample Audition
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    SettingsIconBadge(
+                        icon = Icons.Rounded.RecordVoiceOver,
+                        tint = MaterialTheme.colorScheme.primary,
+                        containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f),
+                    )
+
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                    ) {
+                        Text(
+                            text = ttsStatus.engineLabel,
+                            style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium),
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                        Text(
+                            text = ttsStatus.activeVoiceLabel,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+
+                    FilledTonalButton(
+                        onClick = onTestTtsVoice,
+                        shape = RoundedCornerShape(10.dp),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .height(36.dp)
+                            .testTag("test_tts_voice_button"),
+                    ) {
+                        Icon(
+                            imageVector = if (isTestingSample) Icons.Rounded.GraphicEq else Icons.AutoMirrored.Rounded.VolumeUp,
+                            contentDescription = stringResource(R.string.cd_test_tts_voice),
+                            modifier = Modifier.size(16.dp),
+                        )
+                        Spacer(modifier = Modifier.width(5.dp))
+                        Text(
+                            text = if (isTestingSample) "停止" else "试听",
+                            style = MaterialTheme.typography.labelMedium,
+                            maxLines = 1,
+                            softWrap = false,
+                        )
+                    }
+                }
+
+                SettingsInsetDivider(insetStart = false)
+
+                // Voice Engine Mode Selector (Cloud AI Human / Free Cloud / System Native)
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(
+                            text = "发音引擎方案",
+                            style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium),
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                        val ttsModeSubtitle = when (uiState.ttsPlaybackMode) {
+                            TtsPlaybackMode.AUTO -> if (uiState.apiKey.isNotBlank()) {
+                                "优先调用 Gemini 大模型真人发音并永久离线缓存，断网也能秒播"
+                            } else {
+                                "未配 Key 时暂走免 Key 云端实时朗读（不缓存）；配置 Key 后自动启用大模型真人缓存"
+                            }
+                            TtsPlaybackMode.CLOUD_FREE -> "免 Key 在线实时朗读标准东京音（仅在线播报，不占用本机离线缓存）"
+                            TtsPlaybackMode.SYSTEM_ONLY -> "仅使用本机系统语音引擎（离线可用，需手机已安装日语语音包）"
+                        }
+                        Text(
+                            text = ttsModeSubtitle,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+
+                    StationerySegmentedControl(
+                        options = TtsPlaybackMode.entries,
+                        selectedOption = uiState.ttsPlaybackMode,
+                        labelFor = { it.label },
+                        tagFor = { "tts_mode_${it.name.lowercase()}" },
+                        onSelect = onSelectTtsPlaybackMode,
+                        modifier = Modifier.testTag("tts_mode_segmented"),
+                    )
+
+                    if (uiState.ttsPlaybackMode == TtsPlaybackMode.AUTO) {
+                        ExposedDropdownMenuBox(
+                            expanded = geminiVoiceDropdownExpanded,
+                            onExpandedChange = { geminiVoiceDropdownExpanded = !geminiVoiceDropdownExpanded },
+                        ) {
+                            OutlinedTextField(
+                                value = uiState.geminiTtsVoice.displayName,
+                                onValueChange = {},
+                                readOnly = true,
+                                label = { Text("Gemini 真人音色（已配 Key 时启用）") },
+                                shape = RoundedCornerShape(14.dp),
+                                trailingIcon = {
+                                    ExposedDropdownMenuDefaults.TrailingIcon(
+                                        expanded = geminiVoiceDropdownExpanded,
+                                    )
+                                },
+                                singleLine = true,
+                                modifier = Modifier
+                                    .menuAnchor(MenuAnchorType.PrimaryNotEditable)
+                                    .fillMaxWidth()
+                                    .testTag("gemini_tts_voice_dropdown"),
+                            )
+                            ExposedDropdownMenu(
+                                expanded = geminiVoiceDropdownExpanded,
+                                onDismissRequest = { geminiVoiceDropdownExpanded = false },
+                            ) {
+                                GeminiTtsVoice.entries.forEach { voice ->
+                                    DropdownMenuItem(
+                                        text = {
+                                            Text(
+                                                text = voice.displayName,
+                                                style = MaterialTheme.typography.bodyMedium,
+                                            )
+                                        },
+                                        onClick = {
+                                            onSelectGeminiTtsVoice(voice)
+                                            geminiVoiceDropdownExpanded = false
+                                        },
+                                    )
+                                }
+                            }
+                        }
+
+                        if (uiState.apiKey.isBlank()) {
+                            Text(
+                                text = "提示：尚未填写 Gemini API Key，当前会自动回退至免 Key 云端实时朗读且不进行本地缓存。",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.outline,
+                            )
+                        }
+                    }
+                }
+
+                SettingsInsetDivider(insetStart = false)
+
+                // Natural Speech Speed Preset Selector
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            SettingsIconBadge(
+                                icon = Icons.Rounded.Speed,
+                                tint = MaterialTheme.colorScheme.secondary,
+                                containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.7f),
+                            )
+                            Column {
+                                Text(
+                                    text = "朗读语速",
+                                    style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium),
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                )
+                                Text(
+                                    text = "保留原生音高重音，贴近真人节奏",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+
+                        Surface(
+                            shape = RoundedCornerShape(8.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainerLow,
+                        ) {
+                            Text(
+                                text = uiState.ttsSpeechSpeed.rateBadge,
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontFamily = JetBrainsMonoFontFamily,
+                                ),
+                                color = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                            )
+                        }
+                    }
+
+                    StationerySegmentedControl(
+                        options = TtsSpeechSpeed.entries,
+                        selectedOption = uiState.ttsSpeechSpeed,
+                        labelFor = { it.label },
+                        tagFor = { "tts_speed_${it.name.lowercase()}" },
+                        onSelect = onSelectTtsSpeechSpeed,
+                        modifier = Modifier.testTag("tts_speed_segmented"),
+                    )
+                }
+
+                if (uiState.ttsPlaybackMode == TtsPlaybackMode.SYSTEM_ONLY && ttsStatus.availableVoices.isNotEmpty()) {
+                    SettingsInsetDivider(insetStart = false)
+
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        ExposedDropdownMenuBox(
+                            expanded = voiceDropdownExpanded,
+                            onExpandedChange = { voiceDropdownExpanded = !voiceDropdownExpanded },
+                        ) {
+                            OutlinedTextField(
+                                value = selectedSystemVoiceDisplay,
+                                onValueChange = {},
+                                readOnly = true,
+                                label = { Text("本机系统日语音色") },
+                                shape = RoundedCornerShape(14.dp),
+                                trailingIcon = {
+                                    ExposedDropdownMenuDefaults.TrailingIcon(
+                                        expanded = voiceDropdownExpanded,
+                                    )
+                                },
+                                singleLine = true,
+                                modifier = Modifier
+                                    .menuAnchor(MenuAnchorType.PrimaryNotEditable)
+                                    .fillMaxWidth()
+                                    .testTag("tts_voice_dropdown"),
+                            )
+                            ExposedDropdownMenu(
+                                expanded = voiceDropdownExpanded,
+                                onDismissRequest = { voiceDropdownExpanded = false },
+                            ) {
+                                DropdownMenuItem(
+                                    text = {
+                                        Text(
+                                            text = "智能优选（自动选用最自然高清音色）",
+                                            style = MaterialTheme.typography.bodyMedium,
+                                        )
+                                    },
+                                    onClick = {
+                                        onSelectTtsPreferredVoice("")
+                                        voiceDropdownExpanded = false
+                                    },
+                                )
+                                ttsStatus.availableVoices.forEach { voice ->
+                                    DropdownMenuItem(
+                                        text = {
+                                            Text(
+                                                text = "${voice.displayName} · ${voice.qualityBadge}",
+                                                style = MaterialTheme.typography.bodyMedium,
+                                            )
+                                        },
+                                        onClick = {
+                                            onSelectTtsPreferredVoice(voice.id)
+                                            voiceDropdownExpanded = false
+                                        },
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                if (ttsStatus.bundledAudioCount > 0) {
+                    SettingsInsetDivider()
+                    SettingsActionRow(
+                        icon = Icons.Rounded.OfflineBolt,
+                        iconTint = MaterialTheme.colorScheme.secondary,
+                        iconContainerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.7f),
+                        title = "已内置离线真人语音包",
+                        subtitle = "随安装包自带 ${ttsStatus.bundledAudioCount} 条压缩真人日语发音，断网零延迟秒播",
+                        showChevron = false,
+                        modifier = Modifier.testTag("bundled_audio_pack_status"),
+                    )
+                }
+
+                AnimatedVisibility(
+                    visible = ttsStatus.cachedAudioCount > 0,
+                    enter = fadeIn(tween(AppMotion.DURATION_FAST)) +
+                        expandVertically(tween(AppMotion.DURATION_MEDIUM, easing = AppMotion.EmphasizedDecelerate)),
+                    exit = fadeOut(tween(140)) +
+                        shrinkVertically(tween(AppMotion.DURATION_FAST, easing = AppMotion.EmphasizedAccelerate)),
+                ) {
+                    Column {
+                        SettingsInsetDivider()
+                        SettingsActionRow(
+                            icon = Icons.Rounded.DeleteSweep,
+                            iconTint = MaterialTheme.colorScheme.tertiary,
+                            iconContainerColor = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.65f),
+                            title = "清空大模型离线语音缓存",
+                            subtitle = "已永久缓存 ${ttsStatus.cachedAudioCount} 条大模型真人发音（免 Key 语音不缓存）",
+                            onClick = { activeDangerDialog = SettingsDangerDialog.CLEAR_TTS_CACHE },
+                            modifier = Modifier.testTag("clear_tts_cache_button"),
+                        )
+                    }
+                }
+
+                SettingsInsetDivider()
+
+                SettingsActionRow(
+                    icon = Icons.Rounded.SettingsVoice,
+                    iconTint = MaterialTheme.colorScheme.tertiary,
+                    iconContainerColor = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.65f),
+                    title = "本机系统语音设置（可选）",
+                    subtitle = "若仅用云端真人模式则无需配置本机日语语音包",
+                    onClick = onOpenSystemTtsSettings,
+                    modifier = Modifier.testTag("open_tts_system_settings_button"),
+                )
+            }
+
             // 4. Daily Study Rhythm Group
             SettingsSectionHeader(
                 title = "学习节律",
@@ -594,10 +983,10 @@ fun SettingsScreen(
                 }
             }
 
-            // 5. Offline Commute Prefetch Group
+            // 5. Offline Large Deck & Commute Prefetch Group
             SettingsSectionHeader(
-                title = "离线与通勤缓冲",
-                trailing = "OFFLINE POOL",
+                title = "离线大词库与通勤缓冲",
+                trailing = "OFFLINE DECK",
             )
             SettingsGroupCard(
                 modifier = Modifier.testTag("offline_prefetch_card"),
@@ -624,12 +1013,12 @@ fun SettingsScreen(
                             verticalArrangement = Arrangement.spacedBy(2.dp),
                         ) {
                             Text(
-                                text = "通勤离线缓冲池",
+                                text = "本地离线词库池",
                                 style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium),
                                 color = MaterialTheme.colorScheme.onSurface,
                             )
                             Text(
-                                text = "断网优先从缓冲池秒级抽卡，不足时以内置库补齐",
+                                text = "已内置 ${uiState.totalBuiltInDeckCount} 张 IT 日语词库，日常优先零流量抽卡（缓冲池 → 自建库 → 内置库）",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -674,63 +1063,110 @@ fun SettingsScreen(
                         }
                     }
 
-                    // Compact dual inventory bar
+                    // 3-column offline inventory metrics bar (tappable to jump straight into Deck Browser)
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         Surface(
+                            onClick = { onOpenDeckBrowser(DeckSourceFilter.BUILTIN) },
                             shape = RoundedCornerShape(10.dp),
                             color = MaterialTheme.colorScheme.surfaceContainerLow,
-                            modifier = Modifier.weight(1f),
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("builtin_inventory_tile"),
                         ) {
-                            Row(
+                            Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(horizontal = 12.dp, vertical = 8.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically,
+                                    .padding(horizontal = 8.dp, vertical = 8.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(2.dp),
                             ) {
                                 Text(
-                                    text = "AI 缓冲池",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    text = "${uiState.availableBuiltInCount}",
+                                    style = MaterialTheme.typography.titleMedium.copy(
+                                        fontFamily = JetBrainsMonoFontFamily,
+                                        fontWeight = FontWeight.SemiBold,
+                                    ),
+                                    color = MaterialTheme.colorScheme.secondary,
+                                    modifier = Modifier.testTag("builtin_remaining_count_text"),
                                 )
                                 Text(
-                                    text = "${uiState.prefetchQueueCount} 张",
-                                    style = MaterialTheme.typography.labelLarge.copy(
-                                        fontFamily = JetBrainsMonoFontFamily,
-                                    ),
-                                    color = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.testTag("prefetch_queue_count_text"),
+                                    text = "内置待学/${uiState.totalBuiltInDeckCount}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
                                 )
                             }
                         }
 
                         Surface(
+                            onClick = { onOpenDeckBrowser(DeckSourceFilter.CUSTOM) },
                             shape = RoundedCornerShape(10.dp),
                             color = MaterialTheme.colorScheme.surfaceContainerLow,
-                            modifier = Modifier.weight(1f),
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("custom_inventory_tile"),
                         ) {
-                            Row(
+                            Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(horizontal = 12.dp, vertical = 8.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically,
+                                    .padding(horizontal = 8.dp, vertical = 8.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(2.dp),
                             ) {
                                 Text(
-                                    text = "内置精选剩余",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    text = "${uiState.availableCustomDeckCount}",
+                                    style = MaterialTheme.typography.titleMedium.copy(
+                                        fontFamily = JetBrainsMonoFontFamily,
+                                        fontWeight = FontWeight.SemiBold,
+                                    ),
+                                    color = MaterialTheme.colorScheme.tertiary,
+                                    modifier = Modifier.testTag("custom_deck_remaining_count_text"),
                                 )
                                 Text(
-                                    text = "${uiState.availableBuiltInCount} 张",
-                                    style = MaterialTheme.typography.labelLarge.copy(
+                                    text = if (uiState.totalCustomDeckCount > 0) {
+                                        "自建待学/${uiState.totalCustomDeckCount}"
+                                    } else {
+                                        "自建导入库"
+                                    },
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                )
+                            }
+                        }
+
+                        Surface(
+                            onClick = { onOpenDeckBrowser(DeckSourceFilter.PREFETCH) },
+                            shape = RoundedCornerShape(10.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainerLow,
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("prefetch_inventory_tile"),
+                        ) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 8.dp, vertical = 8.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(2.dp),
+                            ) {
+                                Text(
+                                    text = "${uiState.prefetchQueueCount}",
+                                    style = MaterialTheme.typography.titleMedium.copy(
                                         fontFamily = JetBrainsMonoFontFamily,
+                                        fontWeight = FontWeight.SemiBold,
                                     ),
-                                    color = MaterialTheme.colorScheme.secondary,
-                                    modifier = Modifier.testTag("builtin_remaining_count_text"),
+                                    color = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.testTag("prefetch_queue_count_text"),
+                                )
+                                Text(
+                                    text = "AI 缓冲池",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
                                 )
                             }
                         }
@@ -739,12 +1175,64 @@ fun SettingsScreen(
                     if (!uiState.isOnline || uiState.apiKey.isBlank()) {
                         Text(
                             text = if (!uiState.isOnline) {
-                                "当前处于离线状态，联网后可预缓存 AI 卡片。"
+                                "当前处于离线状态，仍可随时抽取内置 ${uiState.totalBuiltInDeckCount} 张词库或导入本地 JSON 词库包。"
                             } else {
-                                "请先在上方配置 Gemini API Key 以启用 AI 离线预缓存。"
+                                "无需 API Key 即可使用内置 ${uiState.totalBuiltInDeckCount} 张词库；配置 Key 后可解锁 AI 预缓存、原文解析与大模型真人发音缓存。"
                             },
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.outline,
+                        )
+                    }
+                }
+
+                SettingsInsetDivider()
+
+                SettingsActionRow(
+                    icon = Icons.Rounded.LibraryBooks,
+                    iconTint = MaterialTheme.colorScheme.primary,
+                    iconContainerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f),
+                    title = "浏览与检索全部词库",
+                    subtitle = "查看内置 ${uiState.totalBuiltInDeckCount} 词与自建/缓冲池，随时查重、试听或加入今日学习",
+                    onClick = { onOpenDeckBrowser(DeckSourceFilter.ALL) },
+                    modifier = Modifier.testTag("open_deck_browser_button"),
+                )
+
+                SettingsInsetDivider()
+
+                SettingsActionRow(
+                    icon = Icons.Rounded.LibraryAdd,
+                    iconTint = MaterialTheme.colorScheme.tertiary,
+                    iconContainerColor = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.65f),
+                    title = "导入扩展离线词库（JSON）",
+                    subtitle = if (uiState.totalCustomDeckCount > 0) {
+                        "已导入 ${uiState.totalCustomDeckCount} 张（待学 ${uiState.availableCustomDeckCount} 张），不污染已学历史"
+                    } else {
+                        "已内置 ${uiState.totalBuiltInDeckCount} 张词卡；还可继续导入自定义 JSON 词库扩充待学池"
+                    },
+                    onClick = {
+                        importOfflineDeckLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
+                    },
+                    modifier = Modifier.testTag("import_offline_deck_button"),
+                )
+
+                AnimatedVisibility(
+                    visible = uiState.totalCustomDeckCount > 0,
+                    enter = fadeIn(tween(AppMotion.DURATION_FAST)) +
+                        expandVertically(tween(AppMotion.DURATION_MEDIUM, easing = AppMotion.EmphasizedDecelerate)),
+                    exit = fadeOut(tween(140)) +
+                        shrinkVertically(tween(AppMotion.DURATION_FAST, easing = AppMotion.EmphasizedAccelerate)),
+                ) {
+                    Column {
+                        SettingsInsetDivider()
+                        SettingsActionRow(
+                            icon = Icons.Rounded.DeleteSweep,
+                            iconTint = MaterialTheme.colorScheme.error,
+                            iconContainerColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.65f),
+                            title = "清空自建离线词库",
+                            titleColor = MaterialTheme.colorScheme.error,
+                            subtitle = "移除已导入的 ${uiState.totalCustomDeckCount} 张自建待学词卡（不影响已学历史）",
+                            onClick = { activeDangerDialog = SettingsDangerDialog.CLEAR_CUSTOM_DECK },
+                            modifier = Modifier.testTag("clear_custom_deck_button"),
                         )
                     }
                 }
@@ -760,11 +1248,11 @@ fun SettingsScreen(
                         SettingsInsetDivider()
                         SettingsActionRow(
                             icon = Icons.Rounded.DeleteSweep,
-                            iconTint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            iconContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                            iconTint = MaterialTheme.colorScheme.tertiary,
+                            iconContainerColor = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.65f),
                             title = "清空通勤缓冲池",
-                            subtitle = "移除待抽取的 ${uiState.prefetchQueueCount} 张预缓存卡片",
-                            onClick = onClearPrefetchQueue,
+                            subtitle = "移除待抽取的 ${uiState.prefetchQueueCount} 张 AI 预缓存卡片",
+                            onClick = { activeDangerDialog = SettingsDangerDialog.CLEAR_PREFETCH_QUEUE },
                             modifier = Modifier.testTag("clear_prefetch_queue_button"),
                         )
                     }
@@ -784,7 +1272,7 @@ fun SettingsScreen(
                     iconTint = MaterialTheme.colorScheme.secondary,
                     iconContainerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.7f),
                     title = "导出 JSON 备份",
-                    subtitle = "备份全部 ${uiState.allCards.size} 张卡片（含掌握状态）",
+                    subtitle = "备份全部 ${uiState.allCards.size} 张卡片（含掌握状态与收藏）",
                     onClick = {
                         val dateStamp = CardJsonCodec.todayDateString().replace("-", "")
                         exportLauncher.launch("it_jp_cards_backup_$dateStamp.json")
@@ -833,8 +1321,8 @@ fun SettingsScreen(
                             iconContainerColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.65f),
                             title = "清空全部本地卡片",
                             titleColor = MaterialTheme.colorScheme.error,
-                            subtitle = "删除当前本地保存的 ${uiState.allCards.size} 张词卡",
-                            onClick = { showClearCardsDialog = true },
+                            subtitle = "永久删除当前本地保存的 ${uiState.allCards.size} 张词卡",
+                            onClick = { activeDangerDialog = SettingsDangerDialog.CLEAR_ALL_CARDS },
                             modifier = Modifier.testTag("clear_all_cards_button"),
                         )
                     }
@@ -869,34 +1357,113 @@ fun SettingsScreen(
         )
     }
 
-    if (showClearCardsDialog) {
-        AlertDialog(
-            onDismissRequest = { showClearCardsDialog = false },
-            modifier = Modifier.testTag("clear_all_cards_dialog"),
-            title = { Text("清空全部本地卡片？") },
-            text = {
-                Text("将删除当前本地保存的 ${uiState.allCards.size} 张学习卡片（建议先导出 JSON 备份）。清空后可随时重新一键载入示例词卡。")
-            },
-            dismissButton = {
-                TextButton(onClick = { showClearCardsDialog = false }) {
-                    Text("取消")
-                }
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        showClearCardsDialog = false
-                        onClearAllCards()
-                    },
-                    modifier = Modifier.testTag("confirm_clear_all_cards_button"),
-                ) {
-                    Text(
-                        text = "确认清空",
-                        color = MaterialTheme.colorScheme.error,
-                    )
-                }
-            },
-        )
+    when (activeDangerDialog) {
+        SettingsDangerDialog.CLEAR_ALL_CARDS -> {
+            DangerousActionConfirmDialog(
+                dangerLevel = DangerLevel.CRITICAL,
+                title = "清空全部本地卡片？",
+                description = "将永久移除本地学习记录与复习进度，此操作无法撤销。建议操作前先点击上方「导出 JSON 备份」。",
+                impactPoints = listOf(
+                    "永久删除全部 ${uiState.allCards.size} 张已学词卡（含 ${uiState.totalMasteredCount} 张已掌握、${uiState.favoriteCards.size} 张收藏）",
+                    "7 日学习趋势记录将被重置归零",
+                    "内置 ${uiState.totalBuiltInDeckCount} 张离线词库与自建词库不受影响，可重新抽取",
+                ),
+                acknowledgeText = "我已确认永久删除全部 ${uiState.allCards.size} 张卡片且无法恢复",
+                confirmLabel = "确认清空",
+                dialogTestTag = "clear_all_cards_dialog",
+                confirmButtonTestTag = "confirm_clear_all_cards_button",
+                onConfirm = {
+                    activeDangerDialog = null
+                    onClearAllCards()
+                },
+                onDismiss = { activeDangerDialog = null },
+            )
+        }
+
+        SettingsDangerDialog.CLEAR_CUSTOM_DECK -> {
+            DangerousActionConfirmDialog(
+                dangerLevel = DangerLevel.CRITICAL,
+                title = "清空自建离线词库？",
+                description = "将删除通过 JSON 导入的外部离线词库池，清空后需重新选择文件导入。",
+                impactPoints = listOf(
+                    "移除 ${uiState.totalCustomDeckCount} 张自建待学词卡（其中未学 ${uiState.availableCustomDeckCount} 张）",
+                    "已抽到主列表的历史卡片与内置 ${uiState.totalBuiltInDeckCount} 张词库不受影响",
+                ),
+                confirmLabel = "确认清空",
+                dialogTestTag = "clear_custom_deck_dialog",
+                confirmButtonTestTag = "confirm_clear_custom_deck_button",
+                onConfirm = {
+                    activeDangerDialog = null
+                    onClearCustomOfflineDeck()
+                },
+                onDismiss = { activeDangerDialog = null },
+            )
+        }
+
+        SettingsDangerDialog.CLEAR_PREFETCH_QUEUE -> {
+            DangerousActionConfirmDialog(
+                dangerLevel = DangerLevel.CAUTION,
+                title = "清空 AI 通勤缓冲池？",
+                description = "将清空已联网预拉取的待学 AI 卡片，重新预缓存会再次消耗 Gemini API 配额。",
+                impactPoints = listOf(
+                    "移除 ${uiState.prefetchQueueCount} 张待抽取的 AI 预缓存卡片",
+                    "不影响已学历史卡片与本地内置离线词库",
+                ),
+                confirmLabel = "确认清空",
+                dialogTestTag = "clear_prefetch_queue_dialog",
+                confirmButtonTestTag = "confirm_clear_prefetch_queue_button",
+                onConfirm = {
+                    activeDangerDialog = null
+                    onClearPrefetchQueue()
+                },
+                onDismiss = { activeDangerDialog = null },
+            )
+        }
+
+        SettingsDangerDialog.CLEAR_TTS_CACHE -> {
+            DangerousActionConfirmDialog(
+                dangerLevel = DangerLevel.CAUTION,
+                title = "清空大模型离线语音缓存？",
+                description = "将删除已保存到本机磁盘的 Gemini 真人日语音频，释放存储空间。",
+                impactPoints = listOf(
+                    "删除 ${ttsStatus.cachedAudioCount} 条已缓存的大模型真人日语 WAV 音频",
+                    "清空后再次朗读这些词条需联网并重新调用 Gemini TTS 生成",
+                ),
+                confirmLabel = "确认清空",
+                dialogTestTag = "clear_tts_cache_dialog",
+                confirmButtonTestTag = "confirm_clear_tts_cache_button",
+                onConfirm = {
+                    activeDangerDialog = null
+                    onClearTtsAudioCache()
+                },
+                onDismiss = { activeDangerDialog = null },
+            )
+        }
+
+        SettingsDangerDialog.CLEAR_API_KEY -> {
+            DangerousActionConfirmDialog(
+                dangerLevel = DangerLevel.CAUTION,
+                title = "清除已保存的 API Key？",
+                description = "输入框当前为空，确认后将移除本机已保存的 Gemini API Key。",
+                impactPoints = listOf(
+                    "「粘贴原文精解」、AI 预缓存与 Gemini 真人语音将暂停使用",
+                    "本地内置 ${uiState.totalBuiltInDeckCount} 张离线词库与免 Key 云端语音仍可正常使用",
+                ),
+                confirmLabel = "确认清除",
+                dialogTestTag = "clear_api_key_dialog",
+                confirmButtonTestTag = "confirm_clear_api_key_button",
+                onConfirm = {
+                    activeDangerDialog = null
+                    onSaveApiConfig("", modelDraft)
+                },
+                onDismiss = {
+                    activeDangerDialog = null
+                    apiKeyDraft = uiState.apiKey
+                },
+            )
+        }
+
+        null -> Unit
     }
 }
 

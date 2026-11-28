@@ -1,6 +1,6 @@
 {
   "name": "IT 日语随身卡",
-  "description": "面向在日华人软件工程师的轻量级碎片化工作日语训练与随身闪卡应用，支持 Gemini 结构化生成、假名全局开关、原生日语语音朗读、随堂自测与 JSON 备份恢复。",
+  "description": "面向在日软件工程师的离线优先 IT 职场日语随身闪卡应用：内置 549 词库与 1,123 条离线神经日语真人语音，支持全库检索预览、粘贴原文 AI 精解（BYOK）、收藏复习、随堂自测与 JSON 备份恢复。",
   "requestFramePermissions": [],
   "majorCapabilities": [
     "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"

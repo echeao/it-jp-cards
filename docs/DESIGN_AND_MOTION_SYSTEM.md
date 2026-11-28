@@ -30,6 +30,7 @@
 | コード / 設計 / 注释 | Cool Teal-Emerald（冷青绿） | `#0F766E` | `#5EEAD4` |
 | Teams / 確認 / Slack | Refined Amber-Ochre（琥珀金） | `#D97706` | `#FBBF24` |
 | 仕様書読解 / 默认 | Deep Indigo（深靛蓝） | `primary` | `primary` |
+| 收藏夹 / 星标（`favoriteColorTokens()`） | Warm Amber-Gold（暖琥珀金） | `#D97706`（底 `#FEF3C7`） | `#FBBF24`（底 `#47330B`） |
 
 ### 字体与字号缩放（`ui/theme/Type.kt`）
 
@@ -47,13 +48,16 @@
 - `MainActivity` 的 `Scaffold` **不设常驻全局 `TopAppBar`**，状态栏安全区由 `Scaffold` 的 `innerPadding` 统一承接，底色与全应用和纸/午夜背景自然融合，为全部页面释放约 **64dp** 垂直视口高度。
 - 全局假名开关抽象为紧凑的 `KanaTogglePill`（34dp 视觉胶囊 + 动态发光圆点 + 语义化无障碍开关 + `testTag("global_kana_toggle")`），按场景就近挂载：
   - **今日卡片**：悬浮控制条右侧（紧邻 `划卡/滑页` 与 `生成`）。
-  - **历史单卡复习模式**：顶部深色复习条右侧（`onInverseSurface = true`）。
-  - **历史复习页**：搜索框下方筛选 Chip 行最右侧（筛选行支持横向防溢出滚动）。
+  - **历史单卡复习模式 / 收藏夹专享复习模式**：顶部深色复习条右侧（`onInverseSurface = true`）。
+  - **收藏夹列表 / 历史复习页**：搜索框下方筛选 Chip 行最右侧（筛选行支持横向防溢出滚动）。
 
 ### 今日卡片页视口最大化（`TodayCardsScreen.kt`）
 
 为确保中/小屏设备也能舒展阅读卡片，主屏上下外围 Chrome 保持极简：
-- **顶部悬浮控制条**：`RoundedCornerShape(18.dp)` + 1dp 极细描边，与下方 `HorizontalPager` 共用 `12.dp` 左右网格对齐（左侧：`今日 x/y` + 内联 `WeeklyTrendChip` + 4.5dp 圆角进度条；右侧：`KanaTogglePill` + `划卡/滑页` 胶囊 + `生成/收起` 按钮）。7 日趋势图面板与 AI 生成面板**默认折叠**（仅当今日无卡时自动展开生成面板）。
+- **顶部悬浮控制条**：`RoundedCornerShape(18.dp)` + 1dp 极细描边，与下方 `HorizontalPager` 共用 `12.dp` 左右网格对齐（左侧：`今日 x/y` + 内联 `WeeklyTrendChip` + 4.5dp 圆角进度条；右侧：`KanaTogglePill` + `划卡/滑页` 胶囊 + `抽卡/收起` 按钮）。7 日趋势图面板与抽卡/解析面板**默认折叠**（仅当今日无卡时自动展开抽卡面板）。
+- **双模式抽卡与原文精解面板（`GeneratorPanel`）**：顶部以 `StationerySegmentedControl` 轻盈胶囊在「**离线优先抽卡**（默认）」与「**粘贴原文精解**」间切换：
+  - **离线优先抽卡**：主按钮默认从三层离线词库（缓冲池 / 自建导入库 / 内置 549 张大词库）秒级抽取，附离线余量统计；有网时在次级动作区保留「联网 AI 随机出题」辅助按钮。
+  - **粘贴原文精解**：提供多行圆角输入框（支持一键清空）、提取张数分段选择器（1/3/5）、默认开启的「入库时自动加入收藏夹」开关及「调用 AI 精准解析并入库」主按钮。
 - **底部控制坞**：单行底座（左侧：`<` + 滚动页码胶囊 + `>`；右侧：`今日小结` 按钮）。
 
 ### 双段式编辑感闪卡（`FlashcardView.kt`）
@@ -61,9 +65,9 @@
 ```text
 ┌──────────────────────────────────────────────┐  RoundedCornerShape(24.dp) + 1dp 极细描边
 │ [右上角径向微光 + 极细同心建筑弧线 drawBehind] │
-│ ● 分类磨砂胶囊                  2026·11·27   │  ← 顶部词条固定区 (flashcard_term_header)
+│ ● 分类磨砂胶囊           2026·11·27  (☆/★)  │  ← 顶部词条固定区 (flashcard_term_header)
 │ 目标日语词条                          (🔊)   │    BoxWithConstraints: maxHeight < 420.dp 自动切换紧凑字号/间距
-│ │ 假名读音（全局开关平滑展开）                │
+│ │ 假名读音（全局开关平滑展开）                │    右上角 FavoriteStarButton 弹性形变 + 琥珀金玻璃描边圆钮
 │ 中文精准释义                                 │
 ├╌╌╌╌╌╌╌╌╌ 羽化渐变分割线（滚动时加深） ╌╌╌╌╌╌╌╌┤
 │ [向下滚动时顶部渐显 10dp 柔和阴影]            │  ← 底部独立滚动区 (Modifier.weight(1f), flashcard_scrollable_body)
@@ -75,15 +79,29 @@
 └──────────────────────────────────────────────┘
 ```
 
+### 收藏夹与专注复习视图（`FavoritesScreen.kt`）
+
+- **列表模式**：顶部采用与设置页/闪卡同源的 `RoundedCornerShape(22.dp)` 微光弧线概览卡（`favorites_overview_header`，暖琥珀金径向微光 + 同心细弧 + 等宽统计行 + 一键「开始复习」按钮）；下方集成搜索框、全部/待复习/已掌握筛选 Chip 与行内 `KanaTogglePill`，以及支持 `animateItem` 平滑重排的星标词卡列表（每张卡片项右端均配有原生 Google 日语朗读按钮与一键取消收藏按钮，取消收藏触发 Snackbar 撤销；`HistoryScreen` 列表项亦同步配备原生日语朗读按钮）。
+- **专注复习模式**：点击「开始复习」或任意收藏卡平滑穿透切换至 `FavoritesDeckReviewView`，顶部深色复习条集成返回、假名切换与「划卡/滑页」切换，主体复用 `HorizontalPager` + `SwipeableMarkCard` + `FlashcardView`，底部采用与今日页一致的单行滚轮页码底座与已掌握统计胶囊。
+
 ### 设置页高级感分组规范（`SettingsComponents.kt` & `SettingsScreen.kt`）
 
-- **顶部工作台概览卡（`SettingsOverviewHeader`）**：`RoundedCornerShape(24.dp)` + 1dp 细描边，复用闪卡同源的右上角径向微光与极细同心弧线；集成 36dp HyperOS 4 品牌图标、应用名、AI/网络圆点状态胶囊与 3 列等宽数据栏（本地词卡 / 已掌握 / 通勤缓冲）。
+- **顶部工作台概览卡（`SettingsOverviewHeader`）**：`RoundedCornerShape(24.dp)` + 1dp 细描边，复用闪卡同源的右上角径向微光与极细同心弧线；集成 36dp HyperOS 4 品牌图标、应用名、AI/网络圆点状态胶囊与 3 列等宽数据栏（本地词卡 / 已掌握 / 离线待学）。
 - **统一分组列表（`SettingsSectionHeader` + `SettingsGroupCard` + `SettingsInsetDivider`）**：
   - 每个功能区以安静的眉标 + 等宽英文副标引导，内容收束在 `RoundedCornerShape(20.dp)` 极细描边卡片内，行间使用 `0.6.dp` 内缩分割线（`start = 62.dp`）。
   - 所有操作行统一使用 `SettingsActionRow`（34dp 软色圆角图标徽章 `SettingsIconBadge` + 标题/单行精炼副标 + 右侧控件或 `AutoMirrored` 箭头），消除满屏大按钮与冗长说明文字。
+  - **日语语音与语感分组（`NEURAL TTS`）**：顶部直显当前生效的内置语音包/云端/本机引擎状态并内置一键「试听」按钮；若 APK 已打入 `assets/audio/` 离线真人语音包，条件展示「已内置离线真人语音包（N 条）」绿松石状态行（`bundled_audio_pack_status`）；下方提供三态发音引擎方案分段选择器（AI 真人优先 / 免 Key 云端 / 仅本机引擎）及随模式动态变化的真实缓存说明（仅 Gemini 大模型真人发音永久离线缓存，免 Key 云端语音仅实时播放不缓存）、Gemini 五款真人音色下拉选择、三档自然语速分段切换（慢速精听 0.78× / 自然语感 0.92× / 职场原速 1.05×）、条件展开的大模型离线语音缓存清空行，以及可选的系统语音设置入口。
+  - **离线大词库与通勤缓冲分组**：顶部以三列等宽可点击库存栏直显「内置待学/549（首列高亮）· 自建导入库 · AI 缓冲池」（点击对应卡片直接进入词库浏览对应分栏），下方提供「浏览与检索全部词库」、「导入扩展离线词库（JSON）」（SAF 独立导入自建池，不污染历史）、「联网预缓存 AI 卡片」及条件展开的清空项。
+- **全屏二级页「词库总览与检索」（`DeckBrowserScreen.kt`）**：
+  - 采用不增加底栏负担的方案 A 全屏二级架构（`MainActivity` 顶层 `AppMotion.stateRevealTransform()` 零残影穿透切入，自动隐藏底栏最大化列表视口），支持由设置页、历史复习页「搜全库 / 空搜直达」及今日页抽卡面板「查词库 →」三个自然入口进入。
+  - 顶部采用紧凑返回栏 + `KanaTogglePill` + 微光覆盖率进度条，下方集成全库实时搜索框、来源分栏 Chip（全部 / 内置 / 自建 / 缓冲 / 自主入库）与状态+场景双维筛选行；列表项展示场景磨砂标、来源微标、掌握/学习中/未抽学状态标、一键离线真人朗读与快捷加入今日按钮；查无结果时提供「用 AI 精解生成」闭环按钮；点击卡片进入完整 `FlashcardView` 预览与底部双键加入底座。
 - **渐进式披露与轻盈控件**：
-  - **Gemini API 表单**：已配置 API Key 时默认折叠为单行摘要，未配置时自动展开；保存成功后自动优雅收起。
-  - **主题 / 字号切换**：采用自研 `StationerySegmentedControl` 轻盈胶囊轨道选择器，取代厚重的描边分段按钮。
+  - **Gemini API 表单**：已配置 API Key 时默认折叠为单行摘要，未配置时自动展开；保存成功后自动优雅收起；若将已有 Key 置空保存则弹出危险操作确认。
+  - **主题 / 字号 / 抽卡模式切换**：统一采用自研 `StationerySegmentedControl` 轻盈胶囊轨道选择器，取代厚重的描边分段按钮。
+- **统一危险操作弹窗确认规范（`DangerousActionDialog.kt`）**：
+  - 全应用所有破坏性或消耗配额的操作均收口至 `DangerousActionConfirmDialog`（`RoundedCornerShape(24.dp)`、细语义描边、44dp 风险徽章、结构化「影响范围」明细盒、`>= 48.dp` 平衡双按钮与确认震动反馈），分两级管控：
+    - `DangerLevel.CAUTION`（暖珊瑚提示）：清空大模型离线语音缓存、清空 AI 通勤缓冲池、清除已保存的 API Key、历史列表删除单张词卡（删后仍保留 Snackbar 撤销双重保险）、词库浏览器移除自建/缓冲池未学单卡。
+    - `DangerLevel.CRITICAL`（高危红警）：清空自建离线词库、清空全部本地卡片（其中清空全部本地卡片强制启用「我已确认永久删除且无法恢复」二次勾选确认框 `danger_dialog_acknowledge_checkbox`，彻底防误触）。
 
 ---
 

@@ -37,10 +37,13 @@ import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.CloudOff
+import androidx.compose.material.icons.rounded.ContentPasteSearch
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.OfflineBolt
+import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.Summarize
 import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material3.Button
@@ -52,6 +55,7 @@ import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -62,6 +66,7 @@ import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
@@ -71,6 +76,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -95,11 +101,14 @@ import com.example.ui.components.DailySummaryDialog
 import com.example.ui.components.FlashcardView
 import com.example.ui.components.KanaTogglePill
 import com.example.ui.components.ShimmerFlashcardSkeleton
+import com.example.ui.components.StationerySegmentedControl
 import com.example.ui.components.SwipeableMarkCard
 import com.example.ui.components.WeeklyTrendChip
 import com.example.ui.components.WeeklyTrendExpandedPanel
 import com.example.ui.theme.AppMotion
+import com.example.ui.theme.JetBrainsMonoFontFamily
 import com.example.ui.theme.MonoCounterStyle
+import com.example.ui.theme.favoriteColorTokens
 import com.example.viewmodel.StudyUiState
 import kotlinx.coroutines.launch
 import kotlin.math.absoluteValue
@@ -108,6 +117,11 @@ private enum class TodayBodyMode {
     GENERATING,
     EMPTY,
     CARDS,
+}
+
+private enum class GeneratorPanelMode(val label: String) {
+    OFFLINE_DRAW("离线优先抽卡"),
+    PASTE_ANALYZE("粘贴原文精解"),
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -121,15 +135,20 @@ fun TodayCardsScreen(
     onToggleQuickSwipeMark: () -> Unit,
     onSelectScenario: (StudyScenario) -> Unit,
     onSelectBatchCount: (Int) -> Unit,
+    onUpdatePasteSourceText: (String) -> Unit,
+    onSetAutoFavoritePastedCards: (Boolean) -> Unit,
     onGenerateCards: () -> Unit,
+    onExtractCardsFromPastedText: () -> Unit,
     onDrawOfflineCards: () -> Unit,
     onSpeakJapanese: (String) -> Unit,
     onSelectQuizOption: (cardId: String, optionIndex: Int) -> Unit,
     onResetQuiz: (cardId: String) -> Unit,
     onToggleMastered: (cardId: String) -> Unit,
     onSetCardMastered: (cardId: String, mastered: Boolean) -> Unit,
+    onToggleFavorite: (cardId: String) -> Unit,
     onExitHistoryReview: () -> Unit,
     onGoToSettings: () -> Unit,
+    onOpenDeckBrowser: () -> Unit,
     onOpenDailySummary: () -> Unit,
     onRefreshDailySummary: () -> Unit,
     onDismissDailySummary: () -> Unit,
@@ -177,7 +196,7 @@ fun TodayCardsScreen(
                             modifier = Modifier.size(16.dp),
                         )
                         Text(
-                            text = "当前离线 · 缓冲池 ${uiState.prefetchQueueCount} 张 · 精选库余 ${uiState.availableBuiltInCount} 张",
+                            text = "当前离线 · 本地离线词库余 ${uiState.totalOfflineAvailableCount} 张（支持零流量抽卡）",
                             style = MaterialTheme.typography.labelMedium,
                         )
                     }
@@ -262,6 +281,7 @@ fun TodayCardsScreen(
                             onSelectQuizOption = { idx -> onSelectQuizOption(activeReviewCard.id, idx) },
                             onResetQuiz = { onResetQuiz(activeReviewCard.id) },
                             onToggleMastered = { onToggleMastered(activeReviewCard.id) },
+                            onToggleFavorite = { onToggleFavorite(activeReviewCard.id) },
                         )
                     }
                 } else {
@@ -422,7 +442,7 @@ fun TodayCardsScreen(
                                         )
                                         Spacer(modifier = Modifier.width(3.dp))
                                         Text(
-                                            text = if (uiState.isGeneratorExpanded) "收起" else "生成",
+                                            text = if (uiState.isGeneratorExpanded) "收起" else "抽卡",
                                             style = MaterialTheme.typography.labelMedium,
                                             maxLines = 1,
                                             softWrap = false,
@@ -439,7 +459,7 @@ fun TodayCardsScreen(
                                     isExpanded = uiState.isTrendExpanded,
                                 )
 
-                                // Collapsible Generation Panel
+                                // Collapsible Offline-First Draw & Paste-to-AI Panel
                                 AnimatedVisibility(
                                     visible = uiState.isGeneratorExpanded,
                                     enter = fadeIn(tween(AppMotion.DURATION_MEDIUM, easing = AppMotion.EmphasizedDecelerate)) +
@@ -455,11 +475,19 @@ fun TodayCardsScreen(
                                         hasApiKey = uiState.apiKey.isNotBlank(),
                                         modelName = uiState.modelName,
                                         prefetchQueueCount = uiState.prefetchQueueCount,
+                                        availableCustomDeckCount = uiState.availableCustomDeckCount,
                                         availableBuiltInCount = uiState.availableBuiltInCount,
+                                        pasteSourceText = uiState.pasteSourceText,
+                                        autoFavoritePastedCards = uiState.autoFavoritePastedCards,
+                                        pasteModeRequestVersion = uiState.pasteModeRequestVersion,
                                         onSelectScenario = onSelectScenario,
                                         onSelectBatchCount = onSelectBatchCount,
+                                        onUpdatePasteSourceText = onUpdatePasteSourceText,
+                                        onSetAutoFavoritePastedCards = onSetAutoFavoritePastedCards,
                                         onGenerate = onGenerateCards,
+                                        onExtractFromPastedText = onExtractCardsFromPastedText,
                                         onDrawOffline = onDrawOfflineCards,
+                                        onOpenDeckBrowser = onOpenDeckBrowser,
                                         onGoToSettings = onGoToSettings,
                                     )
                                 }
@@ -500,7 +528,7 @@ fun TodayCardsScreen(
                                         EmptyTodayState(
                                             hasApiKey = uiState.apiKey.isNotBlank(),
                                             isOnline = uiState.isOnline,
-                                            offlineTotalAvailable = uiState.prefetchQueueCount + uiState.availableBuiltInCount,
+                                            offlineTotalAvailable = uiState.totalOfflineAvailableCount,
                                             batchCount = uiState.dailyBatchCount,
                                             onDrawOffline = onDrawOfflineCards,
                                             onGoToSettings = onGoToSettings,
@@ -616,6 +644,7 @@ fun TodayCardsScreen(
                                                         onSelectQuizOption = { opt -> onSelectQuizOption(card.id, opt) },
                                                         onResetQuiz = { onResetQuiz(card.id) },
                                                         onToggleMastered = { onToggleMastered(card.id) },
+                                                        onToggleFavorite = { onToggleFavorite(card.id) },
                                                         showSwipeHint = uiState.isQuickSwipeMarkEnabled,
                                                     )
                                                 }
@@ -779,200 +808,400 @@ private fun GeneratorPanel(
     hasApiKey: Boolean,
     modelName: String,
     prefetchQueueCount: Int,
+    availableCustomDeckCount: Int,
     availableBuiltInCount: Int,
+    pasteSourceText: String,
+    autoFavoritePastedCards: Boolean,
+    pasteModeRequestVersion: Int,
     onSelectScenario: (StudyScenario) -> Unit,
     onSelectBatchCount: (Int) -> Unit,
+    onUpdatePasteSourceText: (String) -> Unit,
+    onSetAutoFavoritePastedCards: (Boolean) -> Unit,
     onGenerate: () -> Unit,
+    onExtractFromPastedText: () -> Unit,
     onDrawOffline: () -> Unit,
+    onOpenDeckBrowser: () -> Unit,
     onGoToSettings: () -> Unit,
 ) {
     var scenarioMenuExpanded by remember { mutableStateOf(false) }
-    val totalOfflineAvailable = prefetchQueueCount + availableBuiltInCount
+    var panelMode by rememberSaveable { mutableStateOf(GeneratorPanelMode.OFFLINE_DRAW) }
+    val totalOfflineAvailable = prefetchQueueCount + availableCustomDeckCount + availableBuiltInCount
+    val favoriteColors = favoriteColorTokens()
+
+    LaunchedEffect(pasteModeRequestVersion) {
+        if (pasteModeRequestVersion > 0) {
+            panelMode = GeneratorPanelMode.PASTE_ANALYZE
+        }
+    }
 
     Surface(
         shape = MaterialTheme.shapes.medium,
         color = MaterialTheme.colorScheme.surfaceContainerLow,
         modifier = Modifier
             .fillMaxWidth()
-            .padding(top = 4.dp)
+            .padding(top = 6.dp)
             .testTag("generator_panel"),
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+                .padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            ExposedDropdownMenuBox(
-                expanded = scenarioMenuExpanded,
-                onExpandedChange = { if (!isGenerating) scenarioMenuExpanded = !scenarioMenuExpanded },
-            ) {
-                OutlinedTextField(
-                    value = selectedScenario.displayName,
-                    onValueChange = {},
-                    readOnly = true,
-                    label = { Text("训练场景") },
-                    trailingIcon = {
-                        ExposedDropdownMenuDefaults.TrailingIcon(expanded = scenarioMenuExpanded)
-                    },
-                    singleLine = true,
-                    modifier = Modifier
-                        .menuAnchor(MenuAnchorType.PrimaryNotEditable)
-                        .fillMaxWidth()
-                        .testTag("scenario_dropdown"),
-                )
-                ExposedDropdownMenu(
-                    expanded = scenarioMenuExpanded,
-                    onDismissRequest = { scenarioMenuExpanded = false },
-                ) {
-                    StudyScenario.entries.forEach { scenario ->
-                        DropdownMenuItem(
-                            text = {
-                                Text(
-                                    text = scenario.displayName,
-                                    style = MaterialTheme.typography.bodyMedium,
+            // Dual-mode pill: Offline-First Daily Draw vs Paste Workplace Text for AI Extraction
+            StationerySegmentedControl(
+                options = GeneratorPanelMode.entries,
+                selectedOption = panelMode,
+                labelFor = { it.label },
+                tagFor = { "generator_mode_${it.name.lowercase()}" },
+                onSelect = { if (!isGenerating) panelMode = it },
+                modifier = Modifier.testTag("generator_mode_segmented"),
+            )
+
+            AnimatedContent(
+                targetState = panelMode,
+                transitionSpec = { AppMotion.stateRevealTransform() },
+                label = "generator_mode_content",
+            ) { mode ->
+                when (mode) {
+                    GeneratorPanelMode.OFFLINE_DRAW -> {
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            ExposedDropdownMenuBox(
+                                expanded = scenarioMenuExpanded,
+                                onExpandedChange = { if (!isGenerating) scenarioMenuExpanded = !scenarioMenuExpanded },
+                            ) {
+                                OutlinedTextField(
+                                    value = selectedScenario.displayName,
+                                    onValueChange = {},
+                                    readOnly = true,
+                                    label = { Text("训练场景") },
+                                    trailingIcon = {
+                                        ExposedDropdownMenuDefaults.TrailingIcon(expanded = scenarioMenuExpanded)
+                                    },
+                                    singleLine = true,
+                                    shape = RoundedCornerShape(12.dp),
+                                    modifier = Modifier
+                                        .menuAnchor(MenuAnchorType.PrimaryNotEditable)
+                                        .fillMaxWidth()
+                                        .testTag("scenario_dropdown"),
                                 )
-                            },
-                            onClick = {
-                                onSelectScenario(scenario)
-                                scenarioMenuExpanded = false
-                            },
-                        )
-                    }
-                }
-            }
+                                ExposedDropdownMenu(
+                                    expanded = scenarioMenuExpanded,
+                                    onDismissRequest = { scenarioMenuExpanded = false },
+                                ) {
+                                    StudyScenario.entries.forEach { scenario ->
+                                        DropdownMenuItem(
+                                            text = {
+                                                Text(
+                                                    text = scenario.displayName,
+                                                    style = MaterialTheme.typography.bodyMedium,
+                                                )
+                                            },
+                                            onClick = {
+                                                onSelectScenario(scenario)
+                                                scenarioMenuExpanded = false
+                                            },
+                                        )
+                                    }
+                                }
+                            }
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Text(
-                    text = "生成数量",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                            ) {
+                                Text(
+                                    text = "抽卡数量",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
 
-                SingleChoiceSegmentedButtonRow(
-                    modifier = Modifier.testTag("batch_count_segmented"),
-                ) {
-                    GeminiModelOptions.batchCounts.forEachIndexed { index, count ->
-                        SegmentedButton(
-                            selected = batchCount == count,
-                            onClick = { onSelectBatchCount(count) },
-                            enabled = !isGenerating,
-                            shape = SegmentedButtonDefaults.itemShape(
-                                index = index,
-                                count = GeminiModelOptions.batchCounts.size,
-                            ),
-                            label = { Text("${count} 张") },
-                            modifier = Modifier.testTag("batch_count_$count"),
-                        )
-                    }
-                }
-            }
+                                SingleChoiceSegmentedButtonRow(
+                                    modifier = Modifier.testTag("batch_count_segmented"),
+                                ) {
+                                    GeminiModelOptions.batchCounts.forEachIndexed { index, count ->
+                                        SegmentedButton(
+                                            selected = batchCount == count,
+                                            onClick = { onSelectBatchCount(count) },
+                                            enabled = !isGenerating,
+                                            shape = SegmentedButtonDefaults.itemShape(
+                                                index = index,
+                                                count = GeminiModelOptions.batchCounts.size,
+                                            ),
+                                            label = { Text("${count} 张") },
+                                            modifier = Modifier.testTag("batch_count_$count"),
+                                        )
+                                    }
+                                }
+                            }
 
-            if (isOnline && !hasApiKey) {
-                Surface(
-                    shape = RoundedCornerShape(10.dp),
-                    color = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.7f),
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 12.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                    ) {
-                        Text(
-                            text = "未设 API Key（可先用离线精选库）",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onTertiaryContainer,
-                        )
-                        TextButton(
-                            onClick = onGoToSettings,
-                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
-                            modifier = Modifier.testTag("goto_settings_inline_button"),
-                        ) {
-                            Text("去配置")
+                            // Offline Deck Inventory Summary Line + Quick Browse Deck Pill
+                            val inventorySummary = buildString {
+                                if (availableCustomDeckCount > 0) {
+                                    append("自建库余 $availableCustomDeckCount")
+                                    append(" · ")
+                                }
+                                append("内置库余 $availableBuiltInCount")
+                                if (prefetchQueueCount > 0) {
+                                    append(" · 缓冲池 $prefetchQueueCount")
+                                }
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                Text(
+                                    text = "本地离线库存：$inventorySummary",
+                                    style = MaterialTheme.typography.labelSmall.copy(
+                                        fontFamily = JetBrainsMonoFontFamily,
+                                    ),
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f),
+                                )
+
+                                Surface(
+                                    onClick = onOpenDeckBrowser,
+                                    shape = RoundedCornerShape(8.dp),
+                                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.72f),
+                                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    modifier = Modifier.testTag("today_open_deck_browser_button"),
+                                ) {
+                                    Text(
+                                        text = "查词库 →",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        maxLines = 1,
+                                        softWrap = false,
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                    )
+                                }
+                            }
+
+                            // Primary Action: Offline-First Draw (always top priority!)
+                            Button(
+                                onClick = onDrawOffline,
+                                enabled = !isGenerating && totalOfflineAvailable > 0,
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(48.dp)
+                                    .testTag("offline_draw_primary_button"),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.OfflineBolt,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(
+                                    if (totalOfflineAvailable > 0) {
+                                        "离线抽取 ${batchCount} 张（余 $totalOfflineAvailable 张）"
+                                    } else {
+                                        "离线词库已全部学完（可导入 500+ 词库）"
+                                    },
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+
+                            // Secondary Action when online: Optional AI Random Generation
+                            if (isOnline) {
+                                OutlinedButton(
+                                    onClick = onGenerate,
+                                    enabled = !isGenerating,
+                                    shape = RoundedCornerShape(12.dp),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .minimumInteractiveComponentSize()
+                                        .testTag("generate_cards_button"),
+                                ) {
+                                    if (isGenerating) {
+                                        CircularProgressIndicator(
+                                            modifier = Modifier.size(15.dp),
+                                            strokeWidth = 2.dp,
+                                        )
+                                        Spacer(modifier = Modifier.width(8.dp))
+                                        Text("正在调用 $modelName 生成…")
+                                    } else {
+                                        Icon(
+                                            imageVector = Icons.Rounded.AutoAwesome,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(16.dp),
+                                        )
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Text(
+                                            text = if (hasApiKey) {
+                                                "或用 AI 随机补充 ${batchCount} 张（$modelName）"
+                                            } else {
+                                                "AI 补充生成（需先配置 API Key）"
+                                            },
+                                            style = MaterialTheme.typography.labelMedium,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
+                                }
+                            }
                         }
                     }
-                }
-            }
 
-            if (!isOnline) {
-                Button(
-                    onClick = onDrawOffline,
-                    enabled = totalOfflineAvailable > 0,
-                    shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(48.dp)
-                        .testTag("offline_draw_primary_button"),
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.OfflineBolt,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp),
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        if (totalOfflineAvailable > 0) {
-                            "离线抽取 ${batchCount} 张卡片（可用 $totalOfflineAvailable 张）"
-                        } else {
-                            "离线卡片已全部学完"
-                        },
-                    )
-                }
-            } else {
-                Button(
-                    onClick = onGenerate,
-                    enabled = !isGenerating,
-                    shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(48.dp)
-                        .testTag("generate_cards_button"),
-                ) {
-                    if (isGenerating) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(18.dp),
-                            strokeWidth = 2.dp,
-                            color = MaterialTheme.colorScheme.onPrimary,
-                        )
-                        Spacer(modifier = Modifier.width(10.dp))
-                        Text("正在生成 ${batchCount} 张卡片（$modelName）…")
-                    } else {
-                        Icon(
-                            imageVector = Icons.Rounded.AutoAwesome,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp),
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text("AI 生成 ${batchCount} 张 IT 日语卡片")
+                    GeneratorPanelMode.PASTE_ANALYZE -> {
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            OutlinedTextField(
+                                value = pasteSourceText,
+                                onValueChange = onUpdatePasteSourceText,
+                                enabled = !isGenerating,
+                                label = { Text("粘贴日语原文 / 工作片段 / 生词") },
+                                placeholder = {
+                                    Text("例如：粘贴一段仕様書条款、PR 评论、障害日志或 Teams 消息，AI 自动精准拆解并制卡入库…")
+                                },
+                                minLines = 3,
+                                maxLines = 5,
+                                shape = RoundedCornerShape(12.dp),
+                                trailingIcon = {
+                                    if (pasteSourceText.isNotEmpty() && !isGenerating) {
+                                        IconButton(
+                                            onClick = { onUpdatePasteSourceText("") },
+                                            modifier = Modifier.testTag("clear_paste_source_button"),
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.Close,
+                                                contentDescription = "清空粘贴原文",
+                                            )
+                                        }
+                                    }
+                                },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("paste_source_input"),
+                            )
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                            ) {
+                                Text(
+                                    text = "最多提取",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+
+                                SingleChoiceSegmentedButtonRow(
+                                    modifier = Modifier.testTag("paste_extract_count_segmented"),
+                                ) {
+                                    GeminiModelOptions.batchCounts.forEachIndexed { index, count ->
+                                        SegmentedButton(
+                                            selected = batchCount == count,
+                                            onClick = { onSelectBatchCount(count) },
+                                            enabled = !isGenerating,
+                                            shape = SegmentedButtonDefaults.itemShape(
+                                                index = index,
+                                                count = GeminiModelOptions.batchCounts.size,
+                                            ),
+                                            label = { Text("${count} 张") },
+                                        )
+                                    }
+                                }
+                            }
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Star,
+                                        contentDescription = null,
+                                        tint = favoriteColors.accent,
+                                        modifier = Modifier.size(16.dp),
+                                    )
+                                    Text(
+                                        text = "解析入库后自动加入收藏夹",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                                Switch(
+                                    checked = autoFavoritePastedCards,
+                                    onCheckedChange = onSetAutoFavoritePastedCards,
+                                    enabled = !isGenerating,
+                                    modifier = Modifier.testTag("auto_favorite_pasted_switch"),
+                                )
+                            }
+
+                            if (!isOnline || !hasApiKey) {
+                                Surface(
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.7f),
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 12.dp, vertical = 6.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                    ) {
+                                        Text(
+                                            text = if (!isOnline) {
+                                                "当前离线，联网后可使用 AI 原文解析"
+                                            } else {
+                                                "需配置 Gemini API Key 以启用原文解析"
+                                            },
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onTertiaryContainer,
+                                            modifier = Modifier.weight(1f),
+                                        )
+                                        if (!hasApiKey) {
+                                            TextButton(
+                                                onClick = onGoToSettings,
+                                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                                                modifier = Modifier.testTag("goto_settings_inline_button"),
+                                            ) {
+                                                Text("去配置")
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+
+                            Button(
+                                onClick = onExtractFromPastedText,
+                                enabled = !isGenerating && pasteSourceText.isNotBlank() && isOnline && hasApiKey,
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(48.dp)
+                                    .testTag("extract_from_text_button"),
+                            ) {
+                                if (isGenerating) {
+                                    CircularProgressIndicator(
+                                        modifier = Modifier.size(18.dp),
+                                        strokeWidth = 2.dp,
+                                        color = MaterialTheme.colorScheme.onPrimary,
+                                    )
+                                    Spacer(modifier = Modifier.width(10.dp))
+                                    Text("正在深度解析原文（$modelName）…")
+                                } else {
+                                    Icon(
+                                        imageVector = Icons.Rounded.ContentPasteSearch,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text("AI 精准解析并制卡入库")
+                                }
+                            }
+                        }
                     }
-                }
-
-                OutlinedButton(
-                    onClick = onDrawOffline,
-                    enabled = !isGenerating && totalOfflineAvailable > 0,
-                    shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .minimumInteractiveComponentSize()
-                        .testTag("offline_draw_secondary_button"),
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.OfflineBolt,
-                        contentDescription = null,
-                        modifier = Modifier.size(17.dp),
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(
-                        text = "离线抽卡（缓冲池 $prefetchQueueCount · 精选库余 $availableBuiltInCount）",
-                        style = MaterialTheme.typography.labelMedium,
-                    )
                 }
             }
         }
@@ -1014,9 +1243,9 @@ private fun EmptyTodayState(
         Spacer(modifier = Modifier.height(8.dp))
         Text(
             text = when {
-                !isOnline -> "当前处于离线状态，可直接从通勤缓冲池或内置 IT 日语精选库抽取卡片开始复习。"
-                hasApiKey -> "在上方选择目标场景与张数，点击 AI 生成或直接离线抽卡即可开启今日训练。"
-                else -> "可直接先体验内置 IT 日语精选库离线抽卡，或前往「设置 / 备份」填入 Gemini API Key 无限生成新卡。"
+                !isOnline -> "当前处于离线状态，可直接从内置 500+ 离线词库秒抽卡片开始复习。"
+                hasApiKey -> "日常推荐优先直接离线抽卡（零流量零费用）；遇到工作中的日语难点，可切换上方「粘贴原文精解」由 AI 精准拆解入库。"
+                else -> "已内置 500+ 离线词库可直接抽卡学习；前往「设置 / 备份」配置 Gemini API Key 后可解锁原文精解与大模型真人发音缓存。"
             },
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,

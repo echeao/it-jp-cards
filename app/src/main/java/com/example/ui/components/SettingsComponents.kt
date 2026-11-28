@@ -225,7 +225,7 @@ fun SettingsOverviewHeader(
                     )
                     MetricVerticalHairline()
                     OverviewMetricCell(
-                        label = "通勤缓冲",
+                        label = "离线待学",
                         value = prefetchCount.toString(),
                         unit = "张",
                         valueColor = MaterialTheme.colorScheme.primary,

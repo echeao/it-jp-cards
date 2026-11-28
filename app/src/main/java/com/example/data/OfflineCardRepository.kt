@@ -1,6 +1,9 @@
 package com.example.data
 
 import android.content.Context
+import com.example.model.DeckCatalogEntry
+import com.example.model.DeckOrigin
+import com.example.model.ImportSummary
 import com.example.model.StudyCard
 import com.example.model.StudyScenario
 import kotlinx.coroutines.Dispatchers
@@ -13,19 +16,22 @@ import java.util.UUID
 data class OfflineDrawResult(
     val cards: List<StudyCard>,
     val fromPrefetchCount: Int,
+    val fromCustomDeckCount: Int,
     val fromBuiltInCount: Int,
     val remainingPrefetchQueue: List<StudyCard>,
 )
 
 /**
- * Manages:
+ * Manages the 3-tier Local-First offline vocabulary pool:
  * 1) Local AI Commute Prefetch Buffer (`filesDir/offline_queue.json`)
- * 2) Built-in curated IT Japanese offline deck (`assets/offline_it_jp_deck.json`)
+ * 2) User-imported Custom Offline Deck (`filesDir/custom_offline_deck.json` — supports 500+ cards without polluting study history)
+ * 3) Built-in curated IT Japanese offline decks (`assets/offline_it_jp_deck.json` + all JSON files in `assets/decks/`)
  */
 class OfflineCardRepository(context: Context) {
 
     private val appContext = context.applicationContext
     private val queueFile: File = File(appContext.filesDir, QUEUE_FILE_NAME)
+    private val customDeckFile: File = File(appContext.filesDir, CUSTOM_DECK_FILE_NAME)
     private val ioMutex = Mutex()
 
     @Volatile
@@ -33,23 +39,13 @@ class OfflineCardRepository(context: Context) {
 
     suspend fun loadPrefetchQueue(): List<StudyCard> = withContext(Dispatchers.IO) {
         ioMutex.withLock {
-            if (!queueFile.exists()) return@withLock emptyList()
-            val raw = runCatching { queueFile.readText(Charsets.UTF_8) }.getOrNull().orEmpty()
-            if (raw.isBlank()) return@withLock emptyList()
-            runCatching { CardJsonCodec.decodeStoredCards(raw) }.getOrElse { emptyList() }
+            readCardsFileLocked(queueFile)
         }
     }
 
     suspend fun savePrefetchQueue(cards: List<StudyCard>) = withContext(Dispatchers.IO) {
         ioMutex.withLock {
-            val encoded = CardJsonCodec.encodeCardsToJson(cards)
-            val tempFile = File(appContext.filesDir, "$QUEUE_FILE_NAME.tmp")
-            tempFile.writeText(encoded, Charsets.UTF_8)
-            if (queueFile.exists()) queueFile.delete()
-            if (!tempFile.renameTo(queueFile)) {
-                queueFile.writeText(encoded, Charsets.UTF_8)
-                tempFile.delete()
-            }
+            writeCardsFileLocked(queueFile, cards)
         }
     }
 
@@ -72,15 +68,167 @@ class OfflineCardRepository(context: Context) {
         savePrefetchQueue(emptyList())
     }
 
+    suspend fun loadCustomOfflineDeck(): List<StudyCard> = withContext(Dispatchers.IO) {
+        ioMutex.withLock {
+            readCardsFileLocked(customDeckFile)
+        }
+    }
+
+    suspend fun importCustomOfflineDeck(rawJson: String): ImportSummary = withContext(Dispatchers.IO) {
+        val incoming = CardJsonCodec.decodeStoredCards(rawJson)
+        if (incoming.isEmpty()) {
+            throw IllegalArgumentException("词库文件中未找到有效的卡片数据")
+        }
+
+        val builtInTerms = loadBuiltInDeck().map { normalizeTerm(it.targetTerm) }.toSet()
+
+        ioMutex.withLock {
+            val existingCustom = readCardsFileLocked(customDeckFile)
+            val seenTerms = (existingCustom.map { normalizeTerm(it.targetTerm) } + builtInTerms).toMutableSet()
+
+            val toAdd = mutableListOf<StudyCard>()
+            var skippedCount = 0
+
+            for (card in incoming) {
+                val key = normalizeTerm(card.targetTerm)
+                if (seenTerms.add(key)) {
+                    toAdd.add(card.copy(isMastered = false, isFavorite = false))
+                } else {
+                    skippedCount++
+                }
+            }
+
+            val merged = existingCustom + toAdd
+            writeCardsFileLocked(customDeckFile, merged)
+
+            ImportSummary(
+                addedCount = toAdd.size,
+                skippedCount = skippedCount,
+                totalAfterImport = merged.size,
+            )
+        }
+    }
+
+    suspend fun clearCustomOfflineDeck() = withContext(Dispatchers.IO) {
+        ioMutex.withLock {
+            writeCardsFileLocked(customDeckFile, emptyList())
+        }
+    }
+
+    suspend fun removeCardFromCustomDeck(normalizedKey: String): Boolean = withContext(Dispatchers.IO) {
+        ioMutex.withLock {
+            val current = readCardsFileLocked(customDeckFile)
+            val updated = current.filterNot { normalizeTerm(it.targetTerm) == normalizedKey }
+            if (updated.size != current.size) {
+                writeCardsFileLocked(customDeckFile, updated)
+                true
+            } else {
+                false
+            }
+        }
+    }
+
+    suspend fun removeCardFromPrefetchQueue(normalizedKey: String): Boolean = withContext(Dispatchers.IO) {
+        ioMutex.withLock {
+            val current = readCardsFileLocked(queueFile)
+            val updated = current.filterNot { normalizeTerm(it.targetTerm) == normalizedKey }
+            if (updated.size != current.size) {
+                writeCardsFileLocked(queueFile, updated)
+                true
+            } else {
+                false
+            }
+        }
+    }
+
+    suspend fun buildUnifiedCatalog(learnedCards: List<StudyCard>): List<DeckCatalogEntry> = withContext(Dispatchers.IO) {
+        val learnedByKey = LinkedHashMap<String, StudyCard>()
+        for (card in learnedCards) {
+            val key = normalizeTerm(card.targetTerm)
+            if (key.isNotEmpty() && key !in learnedByKey) {
+                learnedByKey[key] = card
+            }
+        }
+
+        val (prefetchQueue, customDeck) = ioMutex.withLock {
+            readCardsFileLocked(queueFile) to readCardsFileLocked(customDeckFile)
+        }
+        val builtInDeck = loadBuiltInDeck()
+
+        val result = ArrayList<DeckCatalogEntry>(
+            customDeck.size + prefetchQueue.size + builtInDeck.size + learnedCards.size,
+        )
+        val seenKeys = HashSet<String>()
+
+        fun appendPool(pool: List<StudyCard>, origin: DeckOrigin) {
+            for (rawCard in pool) {
+                val key = normalizeTerm(rawCard.targetTerm)
+                if (key.isEmpty() || !seenKeys.add(key)) continue
+                val liveLearned = learnedByKey[key]
+                val effectiveCard = liveLearned ?: rawCard
+                result.add(
+                    DeckCatalogEntry(
+                        normalizedKey = key,
+                        card = effectiveCard,
+                        origin = origin,
+                        learnedCardId = liveLearned?.id,
+                        isMastered = liveLearned?.isMastered ?: false,
+                        isFavorite = liveLearned?.isFavorite ?: false,
+                    ),
+                )
+            }
+        }
+
+        // Order: User-imported custom deck -> AI prefetch buffer -> Built-in curated 549 -> Personal AI/sample cards
+        appendPool(customDeck, DeckOrigin.CUSTOM)
+        appendPool(prefetchQueue, DeckOrigin.PREFETCH)
+        appendPool(builtInDeck, DeckOrigin.BUILTIN)
+        appendPool(learnedCards, DeckOrigin.PERSONAL)
+
+        result
+    }
+
+    suspend fun countAvailableCustomDeckCards(existingCards: List<StudyCard>): Int {
+        val learnedTerms = existingCards.map { normalizeTerm(it.targetTerm) }.toSet()
+        return loadCustomOfflineDeck().count { normalizeTerm(it.targetTerm) !in learnedTerms }
+    }
+
     suspend fun loadBuiltInDeck(): List<StudyCard> = withContext(Dispatchers.IO) {
         cachedBuiltInDeck?.let { return@withContext it }
-        val loaded = runCatching {
-            appContext.assets.open(BUILTIN_ASSET_NAME).bufferedReader(Charsets.UTF_8).use { reader ->
-                CardJsonCodec.decodeStoredCards(reader.readText())
+
+        val combined = mutableListOf<StudyCard>()
+        val seenTerms = mutableSetOf<String>()
+
+        fun appendFromAsset(assetPath: String) {
+            val decoded = runCatching {
+                appContext.assets.open(assetPath).bufferedReader(Charsets.UTF_8).use { reader ->
+                    CardJsonCodec.decodeStoredCards(reader.readText())
+                }
+            }.getOrElse { emptyList() }
+            for (card in decoded) {
+                if (seenTerms.add(normalizeTerm(card.targetTerm))) {
+                    combined.add(card)
+                }
             }
+        }
+
+        // Primary built-in deck
+        appendFromAsset(BUILTIN_ASSET_NAME)
+
+        // Auto-discover modular expansion decks in assets/decks/*.json
+        val extraFiles = runCatching {
+            appContext.assets.list(BUILTIN_DECKS_DIR)
+                ?.filter { it.endsWith(".json", ignoreCase = true) }
+                ?.sorted()
+                .orEmpty()
         }.getOrElse { emptyList() }
-        cachedBuiltInDeck = loaded
-        loaded
+
+        for (fileName in extraFiles) {
+            appendFromAsset("$BUILTIN_DECKS_DIR/$fileName")
+        }
+
+        cachedBuiltInDeck = combined
+        combined
     }
 
     suspend fun countAvailableBuiltInCards(existingCards: List<StudyCard>): Int {
@@ -90,8 +238,9 @@ class OfflineCardRepository(context: Context) {
 
     /**
      * Draws up to [batchCount] fresh cards offline:
-     * 1) Prioritizes cards from the AI Commute Prefetch Pool matching [scenario] (or any queued card if MIXED).
-     * 2) Tops up remaining slots from the built-in curated IT Japanese deck excluding already-learned terms.
+     * 1) AI Commute Prefetch Pool matching [scenario] (then any unlearned queued card).
+     * 2) User-imported Custom Offline Deck (`custom_offline_deck.json`) matching [scenario], then any unlearned.
+     * 3) Built-in curated IT Japanese decks (`assets/offline_it_jp_deck.json` + JSON files in `assets/decks/`).
      */
     suspend fun drawOfflineCards(
         scenario: StudyScenario,
@@ -122,7 +271,7 @@ class OfflineCardRepository(context: Context) {
             }
         }
 
-        // Pass 2: if MIXED or still short, allow any remaining unlearned queued card
+        // Pass 2: remaining unlearned queued cards
         if (selectedFromQueue.size < batchCount) {
             val fallbackIterator = remainingQueue.iterator()
             while (fallbackIterator.hasNext() && selectedFromQueue.size < batchCount) {
@@ -136,8 +285,35 @@ class OfflineCardRepository(context: Context) {
             }
         }
 
-        // Pass 3: top up from built-in curated offline deck
-        val neededFromBuiltIn = (batchCount - selectedFromQueue.size).coerceAtLeast(0)
+        // Pass 3: User-imported Custom Offline Deck (500+ large deck)
+        val neededFromCustom = (batchCount - selectedFromQueue.size).coerceAtLeast(0)
+        val selectedFromCustom = mutableListOf<StudyCard>()
+        if (neededFromCustom > 0) {
+            val customAll = loadCustomOfflineDeck()
+            if (customAll.isNotEmpty()) {
+                val scenarioMatches = customAll
+                    .filter { matchesScenario(it.category, scenario) && normalizeTerm(it.targetTerm) !in learnedTerms }
+                    .shuffled()
+                for (card in scenarioMatches) {
+                    if (selectedFromCustom.size >= neededFromCustom) break
+                    selectedFromCustom.add(card)
+                    learnedTerms.add(normalizeTerm(card.targetTerm))
+                }
+                if (selectedFromCustom.size < neededFromCustom) {
+                    val anyRemaining = customAll
+                        .filter { normalizeTerm(it.targetTerm) !in learnedTerms }
+                        .shuffled()
+                    for (card in anyRemaining) {
+                        if (selectedFromCustom.size >= neededFromCustom) break
+                        selectedFromCustom.add(card)
+                        learnedTerms.add(normalizeTerm(card.targetTerm))
+                    }
+                }
+            }
+        }
+
+        // Pass 4: Built-in curated offline decks
+        val neededFromBuiltIn = (batchCount - selectedFromQueue.size - selectedFromCustom.size).coerceAtLeast(0)
         val selectedFromBuiltIn = mutableListOf<StudyCard>()
         if (neededFromBuiltIn > 0) {
             val builtInAll = loadBuiltInDeck()
@@ -161,13 +337,14 @@ class OfflineCardRepository(context: Context) {
             }
         }
 
-        val combinedRaw = selectedFromQueue + selectedFromBuiltIn
+        val combinedRaw = selectedFromQueue + selectedFromCustom + selectedFromBuiltIn
         val stampedCards = combinedRaw.mapIndexed { idx, card ->
             card.copy(
                 id = UUID.randomUUID().toString(),
                 createdDate = todayDate,
                 createdAtMillis = now + (combinedRaw.size - idx),
                 isMastered = false,
+                isFavorite = false,
             )
         }
 
@@ -178,28 +355,54 @@ class OfflineCardRepository(context: Context) {
         return OfflineDrawResult(
             cards = stampedCards,
             fromPrefetchCount = selectedFromQueue.size,
+            fromCustomDeckCount = selectedFromCustom.size,
             fromBuiltInCount = selectedFromBuiltIn.size,
             remainingPrefetchQueue = remainingQueue,
         )
     }
 
-    private fun matchesScenario(category: String, scenario: StudyScenario): Boolean {
-        if (scenario == StudyScenario.MIXED) return true
-        val normalized = category.lowercase()
-        return when (scenario) {
-            StudyScenario.MIXED -> true
-            StudyScenario.SPEC_READING -> normalized.contains("仕様書") || normalized.contains("条件")
-            StudyScenario.CODE_COMMENT -> normalized.contains("コード") || normalized.contains("設計") || normalized.contains("注释")
-            StudyScenario.INCIDENT_REPORT -> normalized.contains("障害") || normalized.contains("原因") || normalized.contains("bug")
-            StudyScenario.TEAMS_CONFIRM -> normalized.contains("teams") || normalized.contains("確認") || normalized.contains("确认")
+    private fun readCardsFileLocked(file: File): List<StudyCard> {
+        if (!file.exists()) return emptyList()
+        val raw = runCatching { file.readText(Charsets.UTF_8) }.getOrNull().orEmpty()
+        if (raw.isBlank()) return emptyList()
+        return runCatching { CardJsonCodec.decodeStoredCards(raw) }.getOrElse { emptyList() }
+    }
+
+    private fun writeCardsFileLocked(file: File, cards: List<StudyCard>) {
+        val encoded = CardJsonCodec.encodeCardsToJson(cards)
+        val tempFile = File(appContext.filesDir, "${file.name}.tmp")
+        tempFile.writeText(encoded, Charsets.UTF_8)
+        if (file.exists()) file.delete()
+        if (!tempFile.renameTo(file)) {
+            file.writeText(encoded, Charsets.UTF_8)
+            tempFile.delete()
         }
     }
 
-    private fun normalizeTerm(term: String): String =
-        term.trim().replace(Regex("\\s+"), " ").lowercase()
+    private fun matchesScenario(category: String, scenario: StudyScenario): Boolean =
+        matchesScenarioCategory(category, scenario)
 
-    private companion object {
-        const val QUEUE_FILE_NAME = "offline_queue.json"
-        const val BUILTIN_ASSET_NAME = "offline_it_jp_deck.json"
+    private fun normalizeTerm(term: String): String = normalizeTermKey(term)
+
+    companion object {
+        private const val QUEUE_FILE_NAME = "offline_queue.json"
+        private const val CUSTOM_DECK_FILE_NAME = "custom_offline_deck.json"
+        private const val BUILTIN_ASSET_NAME = "offline_it_jp_deck.json"
+        private const val BUILTIN_DECKS_DIR = "decks"
+
+        fun normalizeTermKey(term: String): String =
+            term.trim().replace(Regex("\\s+"), " ").lowercase()
+
+        fun matchesScenarioCategory(category: String, scenario: StudyScenario): Boolean {
+            if (scenario == StudyScenario.MIXED) return true
+            val normalized = category.lowercase()
+            return when (scenario) {
+                StudyScenario.MIXED -> true
+                StudyScenario.SPEC_READING -> normalized.contains("仕様書") || normalized.contains("条件")
+                StudyScenario.CODE_COMMENT -> normalized.contains("コード") || normalized.contains("設計") || normalized.contains("注释")
+                StudyScenario.INCIDENT_REPORT -> normalized.contains("障害") || normalized.contains("原因") || normalized.contains("bug")
+                StudyScenario.TEAMS_CONFIRM -> normalized.contains("teams") || normalized.contains("確認") || normalized.contains("确认")
+            }
+        }
     }
 }

@@ -1,6 +1,6 @@
 # 项目交接总览（AI & 开发者无缝衔接指南）
 
-> 最后更新：2026-11-27  
+> 最后更新：2026-11-28  
 > 应用名称：**IT 日语随身卡**  
 > 包名 / 标识：`applicationId = "com.aistudio.itjpcards.kqmtxv"` · `namespace = "com.example"`  
 > AI 协作规则文件：[`AGENTS.md`](AGENTS.md)（含**每次修改后自动更新文档**强制流程）
@@ -66,22 +66,46 @@
 | 去全局顶栏大视口优化 | 移除 `MainActivity` 全局常驻 64dp `TopAppBar`，为全部页面再释放约 64dp 垂直空间；新建 `KanaTogglePill` 紧凑圆点胶囊并按场景融入「今日卡片」悬浮控制条、历史单卡复习条与「历史复习」筛选栏右侧；应用品牌图标与名称优雅收纳至设置页顶部工作台卡片 | `KanaTogglePill.kt`, `MainActivity.kt`, `TodayCardsScreen.kt`, `HistoryScreen.kt`, `SettingsComponents.kt` |
 | AI 协作规范固化 | 新增根目录 `AGENTS.md`，将「每次代码修改后自动同步更新交接文档与受影响技术文档」固化为项目级强制规则 | `AGENTS.md`, `HANDOVER.md`, `README.md`, `docs/*.md` |
 | 远程仓库推送准备 | 全面重写面向 GitHub 展示的 `README.md`（特性、快速开始、BYOK 配置、目录与隐私声明），系统化整理 `.gitignore`（排除 `.build-outputs/`、`*.apk`/`*.aab`、`.idea/`、密钥与临时产物，同时保留 `.env.example` 与 `debug.keystore.base64`） | `README.md`, `.gitignore` |
+| 收藏夹与专注复习 | 为 `StudyCard` 新增持久化字段 `isFavorite`（JSON 备份向后兼容，示例词库预标 3 张精选词卡）；在 `FlashcardView` 顶栏右上角及 `HistoryScreen` 列表项新增琥珀金星标收藏切换（含弹性动效与震动反馈）；新增独立底栏 Tab「收藏夹」与 `FavoritesScreen`（含微光概览头、关键词搜索、状态筛选、撤销取消收藏 Snackbar，以及内置 `HorizontalPager` + `SwipeableMarkCard` 收藏专享划卡/滑页复习模式） | `StudyModels.kt`, `CardJsonCodec.kt`, `SampleTestDataProvider.kt`, `ScenarioStyle.kt`, `FlashcardView.kt`, `FavoritesScreen.kt`, `HistoryScreen.kt`, `TodayCardsScreen.kt`, `StudyViewModel.kt`, `MainActivity.kt` |
+| 离线优先 500+ 大词库 & 粘贴原文 AI 精解 | 落地「日常离线优先 + 遇真实难点粘贴 AI 精解入库」双轨工作流：① 内置离线词库由 20 张扩充至 **60 张**（新增 `assets/decks/core_it_jp_expansion_40.json`，支持 `assets/decks/` 模块化自动发现）；② 新增独立自建大词库池 `filesDir/custom_offline_deck.json`，升级 `OfflineCardRepository` 为三层抽卡优先级（AI 缓冲池 → 自建 500+ 离线词库 → 内置精选库），导入 500+ 词库零污染历史复习与 7 日趋势；③ 新增零依赖 Python 批量造库与校验脚本 `scripts/generate_offline_deck.py`（12 大 IT 主题、断点续跑、自动避重）；④ 重构今日页 `GeneratorPanel` 为双模式切换（「离线优先抽卡」默认主流程 / 「粘贴原文精解」），新增 `GeminiApiClient.generateCardsFromSourceText` 支持直接粘贴式样书/PR/障害/Teams 原文或生词精准解析并一键入库（可选自动标星收藏）；⑤ 升级设置页概览第三指标为「离线待学」并新增三列离线库存条与自建离线词库一键导入/清空 | `assets/decks/core_it_jp_expansion_40.json`, `scripts/generate_offline_deck.py`, `OfflineCardRepository.kt`, `GeminiApiClient.kt`, `StudyViewModel.kt`, `TodayCardsScreen.kt`, `SettingsScreen.kt`, `SettingsComponents.kt`, `MainActivity.kt` |
+| Google 自然日语 TTS 引擎 & 全闪卡项播放按钮 | ① 深度升级 `JapaneseTtsManager`：显式优先绑定 Google 语音服务（`com.google.android.tts`，含 `AndroidManifest.xml` `<queries>` 包可见性声明与系统引擎自动降级）、按 `Voice.QUALITY_VERY_HIGH`/`HIGH` 与 Google 日语神经网络音色族（`ja-jp-x-jab`/`jad`/`htm`/`jac`）自动打分优选最贴近真人的高清音色（弱网/离线自动回退高清本地音色）、接入 `USAGE_MEDIA + CONTENT_TYPE_SPEECH` 音频属性与 `AudioFocus` 背景音乐自动闪避（Ducking）、优化复合 IT 术语自然停顿；② 为 `HistoryScreen` 与 `FavoritesScreen` 中**每一个列表闪卡项**补齐一键日语朗读播放按钮（带播放中 `GraphicEq` 状态与震动反馈），配合 `FlashcardView` 实现全应用闪卡项全覆盖；③ 在 `SettingsScreen` 新增「日语语音与语感（GOOGLE TTS）」分组：支持一键试听真实 IT 日语例句、三档语速切换（慢速精听 0.78× / 自然语感 0.92× / 职场原速 1.05×）、已安装日语音色下拉切换及系统语音包直达入口 | `JapaneseTtsManager.kt`, `AndroidManifest.xml`, `StudyModels.kt`, `SettingsStorage.kt`, `StudyViewModel.kt`, `HistoryScreen.kt`, `FavoritesScreen.kt`, `SettingsScreen.kt`, `MainActivity.kt`, `strings.xml` |
+| 脱离系统日语包的云端真人语音 & 本地永久音频缓存 | 解决国行/仅中文语音包手机无法调用系统原生日语 TTS 的痛点：新建零依赖 `CloudJapaneseTtsClient.kt` 并升级 `JapaneseTtsManager.kt` 为四级混合播报管线——① 本地音频磁盘缓存（`filesDir/tts_audio_cache/`，播过一次即永久离线秒播，`MediaPlayer` + `PlaybackParams` 原生变速不变调）；② **Gemini 原生真人日语语音**（`gemini-2.5-flash-preview-tts` / `gemini-2.5-flash-tts`，复用用户 BYOK Key，24kHz PCM 自动封装 WAV，支持 `Kore / Aoede / Zephyr / Puck / Charon` 五种真人音色）；③ **Google 免 Key 云端日语兜底**（`translate.googleapis.com/translate_tts` 直连 MP3，零 Key 零系统包即可发标准东京音）；④ 本机系统 TTS 离线兜底；设置页新增三态引擎模式切换（AI 真人优先 / 免 Key 云端 / 仅本机引擎）、Gemini 音色选择与离线语音缓存统计/清空 | `CloudJapaneseTtsClient.kt`, `JapaneseTtsManager.kt`, `StudyModels.kt`, `SettingsStorage.kt`, `StudyViewModel.kt`, `SettingsScreen.kt`, `MainActivity.kt` |
+| 549 词库内置、大模型独占语音缓存与危险操作确认体系 | ① 修复用户生成的 500 词 JSON 全部 25 处内容瑕疵（7 道自测题答案标错、1 处简体字、1 处中文错字、14 处假名读音/混排笔误），与既有 60 张去重后直接内置打包 `assets/decks/it_jp_master_expansion_489.json`，内置离线词库扩容至 **549 张**；② 收紧 `CloudJapaneseTtsClient` 与 `JapaneseTtsManager` 离线缓存策略：**仅永久缓存 Gemini 大模型生成的真实自然语音（`gm_*.wav`）**，免 Token/免 Key 的 Google 云端语音改走 `cacheDir/tts_ephemeral_stream/` 临时流式播放并在播完/停止后立即删除，同时自动清理历史遗留 `gf_*.mp3`；③ 排查并修复设置页展示细节：删除/撤销卡片后实时刷新离线余量、三列库存将「内置待学/549」置首、动态同步各语音模式真实缓存说明、备份副标补齐「收藏」；④ 建立全应用统一的 **危险操作弹窗确认方案（`DangerousActionConfirmDialog`）**，区分 `CAUTION` / `CRITICAL` 两级风险与影响范围明细，覆盖清空全部本地卡片（含二次确认勾选防误触）、清空自建离线词库、清空 AI 缓冲池、清空大模型语音缓存、清除 API Key 及历史单卡删除 | `assets/decks/it_jp_master_expansion_489.json`, `CloudJapaneseTtsClient.kt`, `JapaneseTtsManager.kt`, `DangerousActionDialog.kt`, `SettingsScreen.kt`, `HistoryScreen.kt`, `TodayCardsScreen.kt`, `StudyViewModel.kt` |
+| 方案 1 离线真人语音打包管线与自动化脚本 | ① App 侧落地 **Priority #0 APK 内置离线音频层**：`CloudJapaneseTtsClient` 启动时一次性索引 `assets/audio/b_<32位SHA256>.{m4a,ogg,mp3,wav}`（O(1) 查找），`JapaneseTtsManager` 在任何模式下均优先走 `AssetFileDescriptor` 交给 `MediaPlayer` 零延迟离线秒播（兼容 `PlaybackParams` 三档变速不变调，且附带压缩资产临时流式兜底）；② `SettingsScreen` 语音分组新增条件展示的「已内置离线真人语音包（N 条）」状态指示行（`bundled_audio_pack_status`）；③ 新增可断点续跑的自动化批量造音与压制脚本 `scripts/generate_bundled_audio.py`；④ 已使用 **Microsoft Neural 日语真人女声（`ja-JP-NanamiNeural`）** 全量生成全部内置 549 词卡 + 16 张示例卡 + 设置试听句共 **1,123 条（100.0%，缺失 0 条）** 28 kbps 24 kHz `.m4a` 并打包入 `app/src/main/assets/audio/`（总体积 **12.68 MB**），APK 编译验证通过 | `app/src/main/assets/audio/*`, `scripts/generate_bundled_audio.py`, `CloudJapaneseTtsClient.kt`, `JapaneseTtsManager.kt`, `SettingsScreen.kt` |
+| 全量词库浏览器与跨库检索闭环（方案 A） | ① `OfflineCardRepository` 新增 `buildUnifiedCatalog` 聚合内置 549 词库、自建导入库、AI 缓冲池与自主入库词卡（按归一化词条去重合并，保留来源与学习/掌握/收藏实时状态），并支持移除自建/缓冲池单条未学词卡；② 新建全屏二级页 `DeckBrowserScreen`（接入 `MainActivity` `BackHandler` 与 `AppMotion` 零残影穿透转场，保持底部 4 Tab 极简）：含全库覆盖率微光进度条、实时模糊搜索（词条/假名/释义/例句/解析/分类）、来源/学习状态/场景多维筛选、列表一键离线真人朗读、复用 `FlashcardView` 完整预览（含未学试听/随堂自测与「加入今日学习 / 加入并收藏」快捷底座），以及 **查无结果一键带入今日页「粘贴原文精解」AI 生成闭环**；③ 落地三大自然入口：设置页离线库存三列指标卡点击直达对应分栏 + 「浏览与检索全部词库」行、历史复习页「搜全库」胶囊与空搜直达全库按钮、今日页抽卡面板「查词库 →」快捷入口 | `DeckBrowserScreen.kt`, `StudyModels.kt`, `OfflineCardRepository.kt`, `StudyViewModel.kt`, `MainActivity.kt`, `SettingsScreen.kt`, `HistoryScreen.kt`, `TodayCardsScreen.kt` |
 
 ---
 
-## 4. 当前已知边界与建议后续 Roadmap
+## 4. 当前系统基线快照（接手速览）
 
-目前所有已实现功能均稳定可用，无阻断性 Bug。以下是自然延伸的下一阶段高价值演进方向（按优先级建议）：
+截至本次交接，全项目编译稳定、文档与代码 100% 同步，核心基线如下：
 
-1. **间隔重复复习算法（SRS / 艾宾浩斯遗忘曲线）**：
+- **词库规模与全库检索**：内置离线词库 **549 张**（`assets/offline_it_jp_deck.json` 20 张 + `assets/decks/core_it_jp_expansion_40.json` 40 张 + `assets/decks/it_jp_master_expansion_489.json` 489 张已校对无错词卡）+ 16 张跨 7 日示例词卡 + 独立可导入扩展池 `custom_offline_deck.json` + AI 通勤缓冲池 `offline_queue.json`；配套 `DeckBrowserScreen` 支持跨全库即时查重检索、来源/状态/场景多维筛选、闪卡预览、一键加入今日学习/收藏及查无结果一键带入 AI 精解生成。
+- **日语语音管线（开箱全量离线真人语音，彻底脱离系统日语包）**：
+  - 五级播放优先级：`assets/audio/b_<hash>.m4a`（**Priority #0 APK 内置离线真人语音包，已 100% 打包 1,123 条 `ja-JP-NanamiNeural` 28 kbps `.m4a`，总计 12.68 MB**，零延迟离线秒播）→ `filesDir/tts_audio_cache/gm_*.wav`（**仅缓存 Gemini 大模型真人发音**，用于新粘贴原文生成的卡片）→ Gemini 原生真人 TTS（BYOK，5 音色）→ Google 免 Key 云端实时流（`cacheDir/tts_ephemeral_stream/` 临时播放，播完/停止即删，**绝不落盘缓存**）→ 本机系统 TTS 兜底。
+  - 全闪卡覆盖：`FlashcardView`（词条 + 例句）、`FavoritesScreen` 列表项、`HistoryScreen` 列表项及 `DailySummaryDialog` 均配有一键朗读按钮；支持 `0.78× / 0.92× / 1.05×` 变速不变调与 `AudioFocus` 闪避。
+- **全应用危险操作确认体系（`DangerousActionDialog.kt`）**：
+  - `CRITICAL`（高危红警）：清空全部本地卡片（含二次勾选确认防误触）、清空自建离线词库。
+  - `CAUTION`（暖珊瑚提示）：清空大模型离线语音缓存、清空 AI 通勤缓冲池、清除已保存的 API Key、历史列表删除单张词卡（删后仍保留底部 Snackbar 撤销双重保险）。
+
+---
+
+## 5. 已评估保留方案与建议后续 Roadmap
+
+目前所有已实现功能均稳定可用，无阻断性 Bug。以下是已调研保留的技术方案与下一阶段高价值演进方向（按优先级建议）：
+
+1. **【已完成落地】内置 549 词库真人语音离线打包方案（`assets/audio/`）**：
+   - **已全量入包**：`app/src/main/assets/audio/` 已完整打包 **1,123 条**（100.0%，缺失 0 条）Microsoft Neural 日语真人女声（`ja-JP-NanamiNeural`）28 kbps `.m4a` 音频，总体积 **12.68 MB**，涵盖全部 549 张内置词卡 + 16 张示例词卡 + 设置页试听句，已通过 `compile_applet` 编译打包验证。
+   - **后续维护**：若未来继续扩充 `assets/decks/*.json`，只需重新运行 `scripts/generate_bundled_audio.py` 增量补齐新增词条音频即可。
+2. **间隔重复复习算法（SRS / 艾宾浩斯遗忘曲线）**：
    - 在 `StudyCard` 增加 `reviewCount`、`nextReviewDate`、`easeLevel`（兼容旧 JSON 默认值），在「历史复习」增加「今日到期复习」队列。
-2. **自定义词卡录入 / 拍照识别式样书制卡**：
-   - 允许用户粘贴一段真实日语式样书或 Teams 消息，由 Gemini 提取关键难点并直接生成专属学习卡。
-3. **TTS 语音精细控制**：
-   - 在设置页增加日语朗读语速调节（如 0.75x / 0.95x / 1.15x）与自动跟读连播模式（适合电车通勤盲听）。
-4. **错题本与标签多维筛选**：
+3. **拍照 / 截屏 OCR 识别式样书制卡（扩展「粘贴原文精解」）**：
+   - 文本粘贴原文 AI 精解已落地，后续可进一步结合 Android Photo Picker / ML Kit 日语 OCR，实现拍电脑屏幕式样书直接填入精解输入框。
+4. **通勤盲听自动连播模式（扩展 TTS）**：
+   - 云端真人语音、大模型缓存与三档语速切换已落地，后续可在今日页与收藏夹增加「自动连播」开关（按 词条 → 停顿 → 例句 → 自动翻下张循环播报，适合电车盲听）。
+5. **错题本与标签多维筛选**：
    - 在「历史复习」增加按四大职场场景（仕様書 / 注释 / 障害 / Teams）筛选的横向 Chip 栏。
-5. **平板 / 折叠屏自适应增强**：
+6. **平板 / 折叠屏自适应增强**：
    - `MainActivity` 与 `HistoryScreen` 目前使用 `widthIn(max = 640.dp)` 居中约束，后续可在 `Expanded` 宽度下升级为 `NavigationRail` + 历史列表-卡片详情左右双栏布局。
-6. **Robolectric 回归测试补齐**：
+7. **Robolectric 回归测试补齐**：
    - 目前测试目录下仅有 `ExampleUnitTest.kt` 和 `ExampleRobolectricTest.kt`，建议为 `CardJsonCodec`、`OfflineCardRepository` 去重抽取逻辑、以及核心 Compose UI 交互补充自动化单测。

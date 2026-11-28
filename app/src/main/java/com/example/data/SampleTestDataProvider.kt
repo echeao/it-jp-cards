@@ -19,6 +19,7 @@ object SampleTestDataProvider {
         val dayOffset: Int,
         val orderInDay: Int,
         val isMastered: Boolean,
+        val isFavorite: Boolean = false,
         val category: String,
         val targetTerm: String,
         val kanaReading: String,
@@ -53,6 +54,7 @@ object SampleTestDataProvider {
                 logicBreakdown = spec.logicBreakdown,
                 quiz = spec.quiz,
                 isMastered = spec.isMastered,
+                isFavorite = spec.isFavorite,
             )
         }.sortedByDescending { it.createdAtMillis }
     }
@@ -64,6 +66,7 @@ object SampleTestDataProvider {
             dayOffset = 0,
             orderInDay = 0,
             isMastered = false,
+            isFavorite = true,
             category = "仕様書読解",
             targetTerm = "〜に準拠する",
             kanaReading = "にじゅんきょする",
@@ -112,6 +115,7 @@ object SampleTestDataProvider {
             dayOffset = 0,
             orderInDay = 2,
             isMastered = false,
+            isFavorite = true,
             category = "障害報告・原因分析",
             targetTerm = "ボトルネック",
             kanaReading = "ぼとるねっく",
@@ -186,6 +190,7 @@ object SampleTestDataProvider {
             dayOffset = -1,
             orderInDay = 0,
             isMastered = true,
+            isFavorite = true,
             category = "コードコメント・設計書",
             targetTerm = "非推奨",
             kanaReading = "ひすいしょう",

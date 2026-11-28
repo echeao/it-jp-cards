@@ -122,4 +122,42 @@ class ExampleRobolectricTest {
         assertEquals("card-1", merged[1].id)
         assertEquals(1000L, merged[1].createdAtMillis)
     }
+
+    @Test
+    fun `encode and decode preserves favorite status and defaults legacy json to false`() {
+        val legacyJson = """
+            [
+              {
+                "id": "legacy-1",
+                "created_date": "2026-11-26",
+                "created_at_millis": 1000,
+                "category": "仕様書読解",
+                "target_term": "〜に限り",
+                "kana_reading": "にかぎり",
+                "meaning_cn": "仅限于…",
+                "example_sentence": "管理者に限り実行可能。",
+                "example_kana": "かんりしゃにかぎりじっこうかのう。",
+                "example_translation": "仅限管理员可执行。",
+                "logic_breakdown": "强限定条件。",
+                "quiz": {
+                  "question": "含义？",
+                  "options": ["仅限于", "包含", "排除"],
+                  "correct_index": 0,
+                  "explanation": "表示限定。"
+                },
+                "is_mastered": false
+              }
+            ]
+        """.trimIndent()
+
+        val decodedLegacy = CardJsonCodec.decodeStoredCards(legacyJson)
+        assertEquals(1, decodedLegacy.size)
+        assertEquals(false, decodedLegacy.first().isFavorite)
+
+        val starred = decodedLegacy.first().copy(isFavorite = true)
+        val encoded = CardJsonCodec.encodeCardsToJson(listOf(starred))
+        val redecoded = CardJsonCodec.decodeStoredCards(encoded)
+        assertEquals(1, redecoded.size)
+        assertTrue(redecoded.first().isFavorite)
+    }
 }

@@ -16,16 +16,24 @@ import com.example.model.AppTab
 import com.example.model.AppThemeMode
 import com.example.model.DailyLearningStat
 import com.example.model.DailySummaryResult
+import com.example.model.DeckCatalogEntry
+import com.example.model.DeckOrigin
+import com.example.model.DeckSourceFilter
+import com.example.model.DeckStudyStatusFilter
 import com.example.model.GeminiModelOptions
+import com.example.model.GeminiTtsVoice
 import com.example.model.HistoryFilter
 import com.example.model.ReadingFontScale
 import com.example.model.StudyCard
 import com.example.model.StudyScenario
+import com.example.model.TtsPlaybackMode
+import com.example.model.TtsSpeechSpeed
 import com.example.reminder.DailyReminderScheduler
 import com.example.reminder.ReminderNotificationHelper
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Locale
+import java.util.UUID
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -41,6 +49,7 @@ data class SnackbarNotification(
     val message: String,
     val actionLabel: String? = null,
     val undoDeletedCard: StudyCard? = null,
+    val undoUnfavoriteCardId: String? = null,
 )
 
 data class StudyUiState(
@@ -59,6 +68,10 @@ data class StudyUiState(
     val quizSelections: Map<String, Int> = emptyMap(),
     val historySearchQuery: String = "",
     val historyFilter: HistoryFilter = HistoryFilter.ALL,
+    val favoritesSearchQuery: String = "",
+    val favoritesFilter: HistoryFilter = HistoryFilter.ALL,
+    val favoriteReviewCardIds: List<String> = emptyList(),
+    val favoriteReviewInitialIndex: Int = 0,
     val pagerJumpVersion: Int = 0,
     val isSummaryDialogVisible: Boolean = false,
     val isGeneratingSummary: Boolean = false,
@@ -70,13 +83,33 @@ data class StudyUiState(
     val reminderMinute: Int = 0,
     val themeMode: AppThemeMode = AppThemeMode.SYSTEM,
     val fontScale: ReadingFontScale = ReadingFontScale.STANDARD,
+    val ttsSpeechSpeed: TtsSpeechSpeed = TtsSpeechSpeed.NATURAL,
+    val ttsPreferredVoiceId: String = "",
+    val ttsPlaybackMode: TtsPlaybackMode = TtsPlaybackMode.AUTO,
+    val geminiTtsVoice: GeminiTtsVoice = GeminiTtsVoice.KORE,
     val isTrendExpanded: Boolean = false,
     val isQuickSwipeMarkEnabled: Boolean = true,
     val isOnline: Boolean = true,
     val prefetchQueueCount: Int = 0,
+    val availableCustomDeckCount: Int = 0,
+    val totalCustomDeckCount: Int = 0,
     val availableBuiltInCount: Int = 0,
+    val totalBuiltInDeckCount: Int = 0,
     val isPrefetchingOffline: Boolean = false,
+    val pasteSourceText: String = "",
+    val autoFavoritePastedCards: Boolean = true,
+    val pasteModeRequestVersion: Int = 0,
+    val isDeckBrowserOpen: Boolean = false,
+    val isDeckCatalogLoading: Boolean = false,
+    val deckCatalogEntries: List<DeckCatalogEntry> = emptyList(),
+    val deckSearchQuery: String = "",
+    val deckSourceFilter: DeckSourceFilter = DeckSourceFilter.ALL,
+    val deckStatusFilter: DeckStudyStatusFilter = DeckStudyStatusFilter.ALL,
+    val deckScenarioFilter: StudyScenario = StudyScenario.MIXED,
+    val previewingDeckKey: String? = null,
 ) {
+    val totalOfflineAvailableCount: Int
+        get() = prefetchQueueCount + availableCustomDeckCount + availableBuiltInCount
     val todayCards: List<StudyCard>
         get() = allCards.filter { it.createdDate == todayDate }
 
@@ -171,6 +204,104 @@ data class StudyUiState(
                     card.category.lowercase().contains(query)
             }
         }
+
+    val favoriteCards: List<StudyCard>
+        get() = allCards.filter { it.isFavorite }
+
+    val favoriteMasteredCount: Int
+        get() = favoriteCards.count { it.isMastered }
+
+    val favoritePendingCount: Int
+        get() = favoriteCards.count { !it.isMastered }
+
+    val filteredFavoriteCards: List<StudyCard>
+        get() {
+            val query = favoritesSearchQuery.trim().lowercase()
+            return favoriteCards.filter { card ->
+                val matchesFilter = when (favoritesFilter) {
+                    HistoryFilter.ALL -> true
+                    HistoryFilter.PENDING -> !card.isMastered
+                    HistoryFilter.MASTERED -> card.isMastered
+                }
+                if (!matchesFilter) return@filter false
+                if (query.isEmpty()) return@filter true
+                card.targetTerm.lowercase().contains(query) ||
+                    card.kanaReading.lowercase().contains(query) ||
+                    card.meaningCn.lowercase().contains(query) ||
+                    card.logicBreakdown.lowercase().contains(query) ||
+                    card.exampleSentence.lowercase().contains(query) ||
+                    card.category.lowercase().contains(query)
+            }
+        }
+
+    val activeFavoriteReviewCards: List<StudyCard>
+        get() {
+            if (favoriteReviewCardIds.isEmpty()) return emptyList()
+            val byId = allCards.associateBy { it.id }
+            return favoriteReviewCardIds.mapNotNull { byId[it] }
+        }
+
+    val isReviewingFavorites: Boolean
+        get() = activeFavoriteReviewCards.isNotEmpty()
+
+    val deckTotalCount: Int
+        get() = deckCatalogEntries.size
+
+    val deckLearnedCount: Int
+        get() = deckCatalogEntries.count { it.isLearned }
+
+    val deckUnlearnedCount: Int
+        get() = deckCatalogEntries.count { !it.isLearned }
+
+    val deckBuiltInCount: Int
+        get() = deckCatalogEntries.count { it.origin == DeckOrigin.BUILTIN }
+
+    val deckCustomCount: Int
+        get() = deckCatalogEntries.count { it.origin == DeckOrigin.CUSTOM }
+
+    val deckPrefetchCount: Int
+        get() = deckCatalogEntries.count { it.origin == DeckOrigin.PREFETCH }
+
+    val deckPersonalCount: Int
+        get() = deckCatalogEntries.count { it.origin == DeckOrigin.PERSONAL }
+
+    val previewingDeckEntry: DeckCatalogEntry?
+        get() = previewingDeckKey?.let { key -> deckCatalogEntries.firstOrNull { it.normalizedKey == key } }
+
+    val filteredDeckEntries: List<DeckCatalogEntry>
+        get() {
+            val query = deckSearchQuery.trim().lowercase()
+            return deckCatalogEntries.filter { entry ->
+                val matchesSource = when (deckSourceFilter) {
+                    DeckSourceFilter.ALL -> true
+                    DeckSourceFilter.BUILTIN -> entry.origin == DeckOrigin.BUILTIN
+                    DeckSourceFilter.CUSTOM -> entry.origin == DeckOrigin.CUSTOM
+                    DeckSourceFilter.PREFETCH -> entry.origin == DeckOrigin.PREFETCH
+                    DeckSourceFilter.PERSONAL -> entry.origin == DeckOrigin.PERSONAL
+                }
+                if (!matchesSource) return@filter false
+
+                val matchesStatus = when (deckStatusFilter) {
+                    DeckStudyStatusFilter.ALL -> true
+                    DeckStudyStatusFilter.UNLEARNED -> !entry.isLearned
+                    DeckStudyStatusFilter.LEARNED -> entry.isLearned
+                }
+                if (!matchesStatus) return@filter false
+
+                if (!OfflineCardRepository.matchesScenarioCategory(entry.card.category, deckScenarioFilter)) {
+                    return@filter false
+                }
+
+                if (query.isEmpty()) return@filter true
+                val card = entry.card
+                card.targetTerm.lowercase().contains(query) ||
+                    card.kanaReading.lowercase().contains(query) ||
+                    card.meaningCn.lowercase().contains(query) ||
+                    card.exampleSentence.lowercase().contains(query) ||
+                    card.logicBreakdown.lowercase().contains(query) ||
+                    card.category.lowercase().contains(query)
+            }
+        }
 }
 
 class StudyViewModel(application: Application) : AndroidViewModel(application) {
@@ -222,6 +353,10 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
                 reminderMinute = settings.reminderMinute,
                 themeMode = settings.themeMode,
                 fontScale = settings.fontScale,
+                ttsSpeechSpeed = settings.ttsSpeechSpeed,
+                ttsPreferredVoiceId = settings.ttsPreferredVoiceId,
+                ttsPlaybackMode = settings.ttsPlaybackMode,
+                geminiTtsVoice = settings.geminiTtsVoice,
                 isOnline = networkMonitor.isOnline.value,
             )
         }
@@ -248,6 +383,9 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
                 settingsStorage.markDemoDataSeeded()
             }
             val queuedCards = offlineRepository.loadPrefetchQueue()
+            val customDeck = offlineRepository.loadCustomOfflineDeck()
+            val builtInDeck = offlineRepository.loadBuiltInDeck()
+            val customRemaining = offlineRepository.countAvailableCustomDeckCards(loadedCards)
             val builtInRemaining = offlineRepository.countAvailableBuiltInCards(loadedCards)
             val hasTodayCards = loadedCards.any { it.createdDate == today }
             _uiState.update {
@@ -257,14 +395,26 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
                     isGeneratorExpanded = !hasTodayCards,
                     isTrendExpanded = false,
                     prefetchQueueCount = queuedCards.size,
+                    availableCustomDeckCount = customRemaining,
+                    totalCustomDeckCount = customDeck.size,
                     availableBuiltInCount = builtInRemaining,
+                    totalBuiltInDeckCount = builtInDeck.size,
                 )
             }
         }
     }
 
     fun selectTab(tab: AppTab) {
-        _uiState.update { it.copy(currentTab = tab) }
+        _uiState.update { state ->
+            if (tab == AppTab.FAVORITES && state.currentTab == AppTab.FAVORITES && state.isReviewingFavorites) {
+                state.copy(
+                    favoriteReviewCardIds = emptyList(),
+                    favoriteReviewInitialIndex = 0,
+                )
+            } else {
+                state.copy(currentTab = tab)
+            }
+        }
     }
 
     fun toggleGlobalKana() {
@@ -295,6 +445,27 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
     fun selectFontScale(scale: ReadingFontScale) {
         settingsStorage.saveFontScale(scale)
         _uiState.update { it.copy(fontScale = scale) }
+    }
+
+    fun selectTtsSpeechSpeed(speed: TtsSpeechSpeed) {
+        settingsStorage.saveTtsSpeechSpeed(speed)
+        _uiState.update { it.copy(ttsSpeechSpeed = speed) }
+    }
+
+    fun selectTtsPreferredVoice(voiceId: String) {
+        val cleaned = voiceId.trim()
+        settingsStorage.saveTtsPreferredVoiceId(cleaned)
+        _uiState.update { it.copy(ttsPreferredVoiceId = cleaned) }
+    }
+
+    fun selectTtsPlaybackMode(mode: TtsPlaybackMode) {
+        settingsStorage.saveTtsPlaybackMode(mode)
+        _uiState.update { it.copy(ttsPlaybackMode = mode) }
+    }
+
+    fun selectGeminiTtsVoice(voice: GeminiTtsVoice) {
+        settingsStorage.saveGeminiTtsVoice(voice)
+        _uiState.update { it.copy(geminiTtsVoice = voice) }
     }
 
     fun selectScenario(scenario: StudyScenario) {
@@ -355,6 +526,7 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
                 val updatedList = (generatedCards + _uiState.value.allCards)
                     .sortedByDescending { it.createdAtMillis }
                 cardStorage.saveAllCards(updatedList)
+                val customRemaining = offlineRepository.countAvailableCustomDeckCards(updatedList)
                 val builtInRemaining = offlineRepository.countAvailableBuiltInCards(updatedList)
                 _uiState.update {
                     it.copy(
@@ -364,6 +536,7 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
                         isGeneratorExpanded = false,
                         reviewingHistoryCardId = null,
                         pagerJumpVersion = it.pagerJumpVersion + 1,
+                        availableCustomDeckCount = customRemaining,
                         availableBuiltInCount = builtInRemaining,
                     )
                 }
@@ -371,6 +544,89 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
             }.onFailure { error ->
                 _uiState.update { it.copy(isGenerating = false) }
                 emitMessage(error.message ?: "生成失败，请检查网络或 API Key")
+            }
+        }
+    }
+
+    fun updatePasteSourceText(text: String) {
+        _uiState.update { it.copy(pasteSourceText = text) }
+    }
+
+    fun setAutoFavoritePastedCards(enabled: Boolean) {
+        _uiState.update { it.copy(autoFavoritePastedCards = enabled) }
+    }
+
+    fun generateCardsFromPastedText() {
+        val state = _uiState.value
+        if (state.isGenerating) return
+
+        val sourceText = state.pasteSourceText.trim()
+        if (sourceText.isEmpty()) {
+            emitMessage("请先粘贴需要解析的日语原文、仕様書片段或生词")
+            return
+        }
+        if (!state.isOnline) {
+            emitMessage("当前处于离线状态，原文精准解析需要连接网络调用 Gemini API")
+            return
+        }
+        val trimmedKey = state.apiKey.trim()
+        if (trimmedKey.isEmpty()) {
+            emitMessage("尚未配置 Gemini API Key，请先前往「设置 / 备份」填写后再解析原文")
+            return
+        }
+
+        val today = CardJsonCodec.todayDateString()
+        val recentTerms = state.allCards.take(30).map { it.targetTerm }.distinct()
+        val autoStar = state.autoFavoritePastedCards
+
+        _uiState.update { it.copy(isGenerating = true, todayDate = today) }
+
+        viewModelScope.launch {
+            val result = geminiApiClient.generateCardsFromSourceText(
+                apiKey = trimmedKey,
+                modelName = state.modelName,
+                sourceText = sourceText,
+                scenario = state.selectedScenario,
+                maxCards = state.dailyBatchCount,
+                recentLearnedTerms = recentTerms,
+            )
+
+            result.onSuccess { extractedCards ->
+                val stamped = extractedCards.map { card ->
+                    if (autoStar) card.copy(isFavorite = true) else card
+                }
+                val (merged, addedCount) = mergeCardsWithoutDuplicates(
+                    existing = _uiState.value.allCards,
+                    incoming = stamped,
+                )
+                val finalList = if (addedCount > 0) {
+                    merged
+                } else {
+                    // If user pasted a term they already learned before, still allow adding their custom dissected card
+                    (stamped + _uiState.value.allCards).sortedByDescending { it.createdAtMillis }
+                }
+                cardStorage.saveAllCards(finalList)
+                val customRemaining = offlineRepository.countAvailableCustomDeckCards(finalList)
+                val builtInRemaining = offlineRepository.countAvailableBuiltInCards(finalList)
+                val effectiveCount = if (addedCount > 0) addedCount else stamped.size
+                _uiState.update {
+                    it.copy(
+                        isGenerating = false,
+                        allCards = finalList,
+                        todayDate = today,
+                        isGeneratorExpanded = false,
+                        pasteSourceText = "",
+                        reviewingHistoryCardId = null,
+                        pagerJumpVersion = it.pagerJumpVersion + 1,
+                        availableCustomDeckCount = customRemaining,
+                        availableBuiltInCount = builtInRemaining,
+                    )
+                }
+                val favHint = if (autoStar) "并已自动加入收藏夹" else ""
+                emitMessage("已从原文精准解析并入库 $effectiveCount 张新词卡$favHint")
+            }.onFailure { error ->
+                _uiState.update { it.copy(isGenerating = false) }
+                emitMessage(error.message ?: "原文解析失败，请检查网络或 API Key")
             }
         }
     }
@@ -394,16 +650,18 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
                 _uiState.update {
                     it.copy(
                         prefetchQueueCount = drawResult.remainingPrefetchQueue.size,
+                        availableCustomDeckCount = 0,
                         availableBuiltInCount = 0,
                     )
                 }
-                emitMessage("离线缓冲池与内置精选库已全部学完，联网后可在设置页预缓存新的 AI 离线包")
+                emitMessage("当前离线词库已全部学完，可在设置页导入 500+ 离线词库包或预缓存新卡片")
                 return@launch
             }
 
             val updatedList = (drawResult.cards + _uiState.value.allCards)
                 .sortedByDescending { it.createdAtMillis }
             cardStorage.saveAllCards(updatedList)
+            val customRemaining = offlineRepository.countAvailableCustomDeckCards(updatedList)
             val builtInRemaining = offlineRepository.countAvailableBuiltInCards(updatedList)
 
             _uiState.update {
@@ -414,19 +672,59 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
                     reviewingHistoryCardId = null,
                     pagerJumpVersion = it.pagerJumpVersion + 1,
                     prefetchQueueCount = drawResult.remainingPrefetchQueue.size,
+                    availableCustomDeckCount = customRemaining,
                     availableBuiltInCount = builtInRemaining,
                 )
             }
 
-            val sourceHint = when {
-                drawResult.fromPrefetchCount > 0 && drawResult.fromBuiltInCount > 0 ->
-                    "缓冲池 ${drawResult.fromPrefetchCount} 张 + 内置精选库 ${drawResult.fromBuiltInCount} 张"
-                drawResult.fromPrefetchCount > 0 ->
-                    "AI 通勤缓冲池 ${drawResult.fromPrefetchCount} 张"
-                else ->
-                    "内置 IT 日语精选库 ${drawResult.fromBuiltInCount} 张"
+            val sourceParts = buildList {
+                if (drawResult.fromPrefetchCount > 0) add("缓冲池 ${drawResult.fromPrefetchCount} 张")
+                if (drawResult.fromCustomDeckCount > 0) add("自建词库 ${drawResult.fromCustomDeckCount} 张")
+                if (drawResult.fromBuiltInCount > 0) add("内置精选库 ${drawResult.fromBuiltInCount} 张")
             }
-            emitMessage("离线抽取成功：$sourceHint")
+            emitMessage("离线抽取成功：${sourceParts.joinToString(" + ")}")
+        }
+    }
+
+    fun importCustomOfflineDeckFromUri(contentResolver: ContentResolver, uri: Uri) {
+        val existingLearned = _uiState.value.allCards
+        viewModelScope.launch {
+            val result = runCatching {
+                val jsonText = withContext(Dispatchers.IO) {
+                    contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)
+                        ?.use { it.readText() }
+                        ?: throw IllegalStateException("无法读取所选词库文件")
+                }
+                val summary = offlineRepository.importCustomOfflineDeck(jsonText)
+                val remaining = offlineRepository.countAvailableCustomDeckCards(existingLearned)
+                summary to remaining
+            }
+            result.onSuccess { (summary, remaining) ->
+                _uiState.update {
+                    it.copy(
+                        totalCustomDeckCount = summary.totalAfterImport,
+                        availableCustomDeckCount = remaining,
+                    )
+                }
+                emitMessage(
+                    "离线词库导入完成：新增 ${summary.addedCount} 张，跳过重复 ${summary.skippedCount} 张（自建库共 ${summary.totalAfterImport} 张，待学 $remaining 张）",
+                )
+            }.onFailure { error ->
+                emitMessage("离线词库导入失败：${error.message ?: "JSON 格式无效"}")
+            }
+        }
+    }
+
+    fun clearCustomOfflineDeck() {
+        viewModelScope.launch {
+            offlineRepository.clearCustomOfflineDeck()
+            _uiState.update {
+                it.copy(
+                    totalCustomDeckCount = 0,
+                    availableCustomDeckCount = 0,
+                )
+            }
+            emitMessage("已清空自建离线词库")
         }
     }
 
@@ -548,6 +846,88 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
         )
     }
 
+    fun toggleFavorite(cardId: String, allowUndoSnackbar: Boolean = false) {
+        val target = _uiState.value.allCards.firstOrNull { it.id == cardId } ?: return
+        val nextFavorite = !target.isFavorite
+        _uiState.update { state ->
+            val nextCards = state.allCards.map { item ->
+                if (item.id == cardId) item.copy(isFavorite = nextFavorite) else item
+            }
+            state.copy(allCards = nextCards)
+        }
+        persistCurrentCards()
+        if (nextFavorite) {
+            emitMessage("已收藏「${target.targetTerm}」")
+        } else if (allowUndoSnackbar) {
+            _snackbarEvents.tryEmit(
+                SnackbarNotification(
+                    message = "已取消收藏「${target.targetTerm}」",
+                    actionLabel = "撤销",
+                    undoUnfavoriteCardId = target.id,
+                ),
+            )
+        } else {
+            emitMessage("已取消收藏「${target.targetTerm}」")
+        }
+    }
+
+    fun restoreFavorite(cardId: String) {
+        val target = _uiState.value.allCards.firstOrNull { it.id == cardId } ?: return
+        if (target.isFavorite) return
+        _uiState.update { state ->
+            val nextCards = state.allCards.map { item ->
+                if (item.id == cardId) item.copy(isFavorite = true) else item
+            }
+            state.copy(allCards = nextCards)
+        }
+        persistCurrentCards()
+    }
+
+    fun updateFavoritesSearchQuery(query: String) {
+        _uiState.update { it.copy(favoritesSearchQuery = query) }
+    }
+
+    fun selectFavoritesFilter(filter: HistoryFilter) {
+        _uiState.update { it.copy(favoritesFilter = filter) }
+    }
+
+    fun resetFavoritesFilters() {
+        _uiState.update {
+            it.copy(
+                favoritesSearchQuery = "",
+                favoritesFilter = HistoryFilter.ALL,
+            )
+        }
+    }
+
+    fun startFavoritesReview(startCardId: String? = null) {
+        val state = _uiState.value
+        val deck = state.filteredFavoriteCards.ifEmpty { state.favoriteCards }
+        if (deck.isEmpty()) {
+            emitMessage("收藏夹中暂无可复习的词条")
+            return
+        }
+        val startIndex = startCardId
+            ?.let { id -> deck.indexOfFirst { it.id == id }.takeIf { it >= 0 } }
+            ?: 0
+        _uiState.update {
+            it.copy(
+                currentTab = AppTab.FAVORITES,
+                favoriteReviewCardIds = deck.map { card -> card.id },
+                favoriteReviewInitialIndex = startIndex,
+            )
+        }
+    }
+
+    fun exitFavoritesReview() {
+        _uiState.update {
+            it.copy(
+                favoriteReviewCardIds = emptyList(),
+                favoriteReviewInitialIndex = 0,
+            )
+        }
+    }
+
     fun updateHistorySearchQuery(query: String) {
         _uiState.update { it.copy(historySearchQuery = query) }
     }
@@ -578,15 +958,21 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
         _uiState.update { state ->
             val remaining = state.allCards.filterNot { it.id == cardId }
             val nextReviewId = if (state.reviewingHistoryCardId == cardId) null else state.reviewingHistoryCardId
+            val nextFavoriteReviewIds = state.favoriteReviewCardIds.filterNot { it == cardId }
             val hasTodayCards = remaining.any { it.createdDate == state.todayDate }
             state.copy(
                 allCards = remaining,
                 reviewingHistoryCardId = nextReviewId,
+                favoriteReviewCardIds = nextFavoriteReviewIds,
+                favoriteReviewInitialIndex = if (nextFavoriteReviewIds.isEmpty()) 0 else {
+                    state.favoriteReviewInitialIndex.coerceAtMost(nextFavoriteReviewIds.lastIndex)
+                },
                 quizSelections = state.quizSelections - cardId,
                 isGeneratorExpanded = if (!hasTodayCards) true else state.isGeneratorExpanded,
             )
         }
         persistCurrentCards()
+        refreshOfflineDeckRemainingCounts()
         _snackbarEvents.tryEmit(
             SnackbarNotification(
                 message = "已删除「${target.targetTerm}」",
@@ -603,6 +989,199 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
             state.copy(allCards = restored)
         }
         persistCurrentCards()
+        refreshOfflineDeckRemainingCounts()
+    }
+
+    private fun refreshOfflineDeckRemainingCounts() {
+        val snapshot = _uiState.value.allCards
+        viewModelScope.launch {
+            val customRemaining = offlineRepository.countAvailableCustomDeckCards(snapshot)
+            val builtInRemaining = offlineRepository.countAvailableBuiltInCards(snapshot)
+            val updatedCatalog = if (_uiState.value.isDeckBrowserOpen) {
+                offlineRepository.buildUnifiedCatalog(snapshot)
+            } else {
+                _uiState.value.deckCatalogEntries
+            }
+            _uiState.update {
+                it.copy(
+                    availableCustomDeckCount = customRemaining,
+                    availableBuiltInCount = builtInRemaining,
+                    deckCatalogEntries = updatedCatalog,
+                )
+            }
+        }
+    }
+
+    fun openDeckBrowser(
+        initialSource: DeckSourceFilter = DeckSourceFilter.ALL,
+        initialQuery: String = "",
+    ) {
+        _uiState.update {
+            it.copy(
+                isDeckBrowserOpen = true,
+                isDeckCatalogLoading = it.deckCatalogEntries.isEmpty(),
+                deckSourceFilter = initialSource,
+                deckStatusFilter = DeckStudyStatusFilter.ALL,
+                deckScenarioFilter = StudyScenario.MIXED,
+                deckSearchQuery = initialQuery,
+                previewingDeckKey = null,
+            )
+        }
+        reloadDeckCatalog()
+    }
+
+    fun closeDeckBrowser() {
+        _uiState.update {
+            it.copy(
+                isDeckBrowserOpen = false,
+                previewingDeckKey = null,
+            )
+        }
+    }
+
+    fun updateDeckSearchQuery(query: String) {
+        _uiState.update { it.copy(deckSearchQuery = query) }
+    }
+
+    fun selectDeckSourceFilter(filter: DeckSourceFilter) {
+        _uiState.update { it.copy(deckSourceFilter = filter) }
+    }
+
+    fun selectDeckStatusFilter(filter: DeckStudyStatusFilter) {
+        _uiState.update { it.copy(deckStatusFilter = filter) }
+    }
+
+    fun selectDeckScenarioFilter(scenario: StudyScenario) {
+        _uiState.update { it.copy(deckScenarioFilter = scenario) }
+    }
+
+    fun resetDeckBrowserFilters() {
+        _uiState.update {
+            it.copy(
+                deckSearchQuery = "",
+                deckSourceFilter = DeckSourceFilter.ALL,
+                deckStatusFilter = DeckStudyStatusFilter.ALL,
+                deckScenarioFilter = StudyScenario.MIXED,
+            )
+        }
+    }
+
+    fun openDeckEntryPreview(normalizedKey: String) {
+        _uiState.update { it.copy(previewingDeckKey = normalizedKey) }
+    }
+
+    fun closeDeckEntryPreview() {
+        _uiState.update { it.copy(previewingDeckKey = null) }
+    }
+
+    fun addDeckEntryToToday(normalizedKey: String, markFavorite: Boolean = false) {
+        val state = _uiState.value
+        val entry = state.deckCatalogEntries.firstOrNull { it.normalizedKey == normalizedKey } ?: return
+        if (entry.isLearned) {
+            if (markFavorite && !entry.isFavorite && entry.learnedCardId != null) {
+                toggleFavorite(entry.learnedCardId)
+            } else {
+                emitMessage("「${entry.card.targetTerm}」已在你的学习库中")
+            }
+            return
+        }
+
+        val today = CardJsonCodec.todayDateString()
+        val stamped = entry.card.copy(
+            id = UUID.randomUUID().toString(),
+            createdDate = today,
+            createdAtMillis = System.currentTimeMillis(),
+            isMastered = false,
+            isFavorite = markFavorite,
+        )
+
+        viewModelScope.launch {
+            val updatedList = (listOf(stamped) + _uiState.value.allCards)
+                .sortedByDescending { it.createdAtMillis }
+            cardStorage.saveAllCards(updatedList)
+
+            if (entry.origin == DeckOrigin.PREFETCH) {
+                offlineRepository.removeCardFromPrefetchQueue(normalizedKey)
+            }
+
+            val queued = offlineRepository.loadPrefetchQueue()
+            val customRemaining = offlineRepository.countAvailableCustomDeckCards(updatedList)
+            val builtInRemaining = offlineRepository.countAvailableBuiltInCards(updatedList)
+            val catalog = offlineRepository.buildUnifiedCatalog(updatedList)
+
+            _uiState.update {
+                it.copy(
+                    allCards = updatedList,
+                    todayDate = today,
+                    prefetchQueueCount = queued.size,
+                    availableCustomDeckCount = customRemaining,
+                    availableBuiltInCount = builtInRemaining,
+                    deckCatalogEntries = catalog,
+                )
+            }
+
+            val favSuffix = if (markFavorite) "并加入收藏夹" else ""
+            emitMessage("已将「${stamped.targetTerm}」加入今日学习$favSuffix")
+        }
+    }
+
+    fun removeUnlearnedDeckEntry(normalizedKey: String) {
+        val entry = _uiState.value.deckCatalogEntries.firstOrNull { it.normalizedKey == normalizedKey } ?: return
+        if (entry.isLearned) return
+
+        viewModelScope.launch {
+            val removed = when (entry.origin) {
+                DeckOrigin.CUSTOM -> offlineRepository.removeCardFromCustomDeck(normalizedKey)
+                DeckOrigin.PREFETCH -> offlineRepository.removeCardFromPrefetchQueue(normalizedKey)
+                else -> false
+            }
+            if (!removed) return@launch
+
+            val snapshot = _uiState.value.allCards
+            val queued = offlineRepository.loadPrefetchQueue()
+            val customDeck = offlineRepository.loadCustomOfflineDeck()
+            val customRemaining = offlineRepository.countAvailableCustomDeckCards(snapshot)
+            val catalog = offlineRepository.buildUnifiedCatalog(snapshot)
+
+            _uiState.update {
+                it.copy(
+                    prefetchQueueCount = queued.size,
+                    totalCustomDeckCount = customDeck.size,
+                    availableCustomDeckCount = customRemaining,
+                    deckCatalogEntries = catalog,
+                    previewingDeckKey = if (it.previewingDeckKey == normalizedKey) null else it.previewingDeckKey,
+                )
+            }
+            emitMessage("已从${entry.origin.label}移除「${entry.card.targetTerm}」")
+        }
+    }
+
+    fun jumpToAiPasteWithTerm(term: String) {
+        val cleaned = term.trim()
+        _uiState.update {
+            it.copy(
+                isDeckBrowserOpen = false,
+                previewingDeckKey = null,
+                currentTab = AppTab.TODAY,
+                reviewingHistoryCardId = null,
+                isGeneratorExpanded = true,
+                pasteSourceText = cleaned,
+                pasteModeRequestVersion = it.pasteModeRequestVersion + 1,
+            )
+        }
+    }
+
+    private fun reloadDeckCatalog() {
+        val snapshot = _uiState.value.allCards
+        viewModelScope.launch {
+            val catalog = offlineRepository.buildUnifiedCatalog(snapshot)
+            _uiState.update {
+                it.copy(
+                    isDeckCatalogLoading = false,
+                    deckCatalogEntries = catalog,
+                )
+            }
+        }
     }
 
     fun exportBackupToUri(contentResolver: ContentResolver, uri: Uri) {
@@ -641,12 +1220,14 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
             result.onSuccess { (merged, summary) ->
                 val today = CardJsonCodec.todayDateString()
                 val hasTodayCards = merged.any { it.createdDate == today }
+                val customRemaining = offlineRepository.countAvailableCustomDeckCards(merged)
                 val builtInRemaining = offlineRepository.countAvailableBuiltInCards(merged)
                 _uiState.update { state ->
                     state.copy(
                         allCards = merged,
                         todayDate = today,
                         isGeneratorExpanded = if (hasTodayCards) false else state.isGeneratorExpanded,
+                        availableCustomDeckCount = customRemaining,
                         availableBuiltInCount = builtInRemaining,
                     )
                 }
@@ -674,6 +1255,7 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
             }
             cardStorage.saveAllCards(merged)
             settingsStorage.markDemoDataSeeded()
+            val customRemaining = offlineRepository.countAvailableCustomDeckCards(merged)
             val builtInRemaining = offlineRepository.countAvailableBuiltInCards(merged)
             val todayCount = merged.count { it.createdDate == today }
             _uiState.update { state ->
@@ -683,6 +1265,7 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
                     isGeneratorExpanded = if (todayCount > 0) false else state.isGeneratorExpanded,
                     reviewingHistoryCardId = null,
                     pagerJumpVersion = state.pagerJumpVersion + 1,
+                    availableCustomDeckCount = customRemaining,
                     availableBuiltInCount = builtInRemaining,
                     dailySummary = null,
                     dailySummaryFingerprint = "",
@@ -695,16 +1278,20 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
     fun clearAllCards() {
         viewModelScope.launch {
             cardStorage.saveAllCards(emptyList())
+            val customRemaining = offlineRepository.countAvailableCustomDeckCards(emptyList())
             val builtInRemaining = offlineRepository.countAvailableBuiltInCards(emptyList())
             _uiState.update { state ->
                 state.copy(
                     allCards = emptyList(),
                     reviewingHistoryCardId = null,
+                    favoriteReviewCardIds = emptyList(),
+                    favoriteReviewInitialIndex = 0,
                     quizSelections = emptyMap(),
                     isGeneratorExpanded = true,
                     dailySummary = null,
                     dailySummaryError = null,
                     dailySummaryFingerprint = "",
+                    availableCustomDeckCount = customRemaining,
                     availableBuiltInCount = builtInRemaining,
                 )
             }
@@ -874,8 +1461,20 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             runCatching { cardStorage.saveAllCards(snapshot) }
                 .onFailure { emitMessage("本地保存失败：${it.message}") }
+            val customRemaining = offlineRepository.countAvailableCustomDeckCards(snapshot)
             val builtInRemaining = offlineRepository.countAvailableBuiltInCards(snapshot)
-            _uiState.update { it.copy(availableBuiltInCount = builtInRemaining) }
+            val updatedCatalog = if (_uiState.value.isDeckBrowserOpen) {
+                offlineRepository.buildUnifiedCatalog(snapshot)
+            } else {
+                _uiState.value.deckCatalogEntries
+            }
+            _uiState.update {
+                it.copy(
+                    availableCustomDeckCount = customRemaining,
+                    availableBuiltInCount = builtInRemaining,
+                    deckCatalogEntries = updatedCatalog,
+                )
+            }
         }
     }
 
