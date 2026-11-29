@@ -17,11 +17,19 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.security.MessageDigest
 
+enum class CloudAudioSourceType {
+    GEMINI_CACHE,
+    GEMINI_LIVE,
+    GOOGLE_FREE,
+}
+
 data class CloudAudioClip(
     val file: File,
     val sourceLabel: String,
     val fromCache: Boolean,
     val isEphemeral: Boolean = false,
+    val sourceType: CloudAudioSourceType = CloudAudioSourceType.GOOGLE_FREE,
+    val voiceName: String? = null,
 )
 
 /**
@@ -180,6 +188,8 @@ class CloudJapaneseTtsClient(context: Context) {
                 sourceLabel = "Gemini 真人缓存（${preferredGeminiVoice.voiceName}）",
                 fromCache = true,
                 isEphemeral = false,
+                sourceType = CloudAudioSourceType.GEMINI_CACHE,
+                voiceName = preferredGeminiVoice.voiceName,
             )
         }
         if (allowOtherGeminiVoiceFallback) {
@@ -192,6 +202,8 @@ class CloudJapaneseTtsClient(context: Context) {
                         sourceLabel = "Gemini 真人缓存（${voice.voiceName}）",
                         fromCache = true,
                         isEphemeral = false,
+                        sourceType = CloudAudioSourceType.GEMINI_CACHE,
+                        voiceName = voice.voiceName,
                     )
                 }
             }
@@ -221,6 +233,8 @@ class CloudJapaneseTtsClient(context: Context) {
                     sourceLabel = "Gemini 真人缓存（${voice.voiceName}）",
                     fromCache = true,
                     isEphemeral = false,
+                    sourceType = CloudAudioSourceType.GEMINI_CACHE,
+                    voiceName = voice.voiceName,
                 ),
             )
         }
@@ -244,6 +258,8 @@ class CloudJapaneseTtsClient(context: Context) {
                         sourceLabel = "Gemini 真人语音（${voice.voiceName}）",
                         fromCache = false,
                         isEphemeral = false,
+                        sourceType = CloudAudioSourceType.GEMINI_LIVE,
+                        voiceName = voice.voiceName,
                     ),
                 )
             } else {
@@ -283,6 +299,7 @@ class CloudJapaneseTtsClient(context: Context) {
                 sourceLabel = "Google 免 Key 云端日语（实时不缓存）",
                 fromCache = false,
                 isEphemeral = true,
+                sourceType = CloudAudioSourceType.GOOGLE_FREE,
             ),
         )
     }

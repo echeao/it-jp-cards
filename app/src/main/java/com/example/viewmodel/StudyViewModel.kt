@@ -2,16 +2,27 @@ package com.example.viewmodel
 
 import android.app.Application
 import android.content.ContentResolver
+import android.content.Context
 import android.net.Uri
+import androidx.annotation.StringRes
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.R
+import com.example.data.AiQuotaTracker
+import com.example.data.AppLocaleManager
 import com.example.data.CardJsonCodec
 import com.example.data.CardStorage
 import com.example.data.GeminiApiClient
+import com.example.data.GeminiRateLimitException
 import com.example.data.NetworkMonitor
 import com.example.data.OfflineCardRepository
 import com.example.data.SampleTestDataProvider
 import com.example.data.SettingsStorage
+import com.example.data.displayNameRes
+import com.example.data.labelRes
+import com.example.model.AiModelQuotaSnapshot
+import com.example.model.AiQuotaStatusLevel
+import com.example.model.AppLanguage
 import com.example.model.AppTab
 import com.example.model.AppThemeMode
 import com.example.model.DeckOrigin
@@ -22,6 +33,7 @@ import com.example.model.GeminiTtsVoice
 import com.example.model.HistoryFilter
 import com.example.model.ImportSummary
 import com.example.model.ReadingFontScale
+import com.example.model.ResolvedAppLanguage
 import com.example.model.StudyCard
 import com.example.model.StudyScenario
 import com.example.model.TtsPlaybackMode
@@ -72,6 +84,22 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
         super.onCleared()
     }
 
+    private fun resolvedAppLanguage(language: AppLanguage = _uiState.value.appLanguage): ResolvedAppLanguage {
+        return AppLocaleManager.resolve(
+            preference = language,
+            systemLocale = AppLocaleManager.systemLocaleFrom(getApplication()),
+        )
+    }
+
+    private fun localizedContext(language: AppLanguage = _uiState.value.appLanguage): Context {
+        return AppLocaleManager.localizedContext(getApplication(), language)
+    }
+
+    private fun str(@StringRes id: Int, vararg args: Any): String {
+        val ctx = localizedContext()
+        return if (args.isEmpty()) ctx.getString(id) else ctx.getString(id, *args)
+    }
+
     private inline fun updateState(crossinline transform: (StudyUiState) -> StudyUiState) {
         _uiState.update { transform(it).withRefreshedMemo() }
     }
@@ -91,6 +119,10 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
     private fun loadInitialData() {
         val settings = settingsStorage.load()
         val today = CardJsonCodec.todayDateString()
+        val ptDate = AiQuotaTracker.currentPacificDateString()
+        val quotaLedger = settingsStorage.loadQuotaLedger(ptDate)
+        val cachedLiveModels = settingsStorage.loadCachedLiveModels()
+        val resolvedLang = resolvedAppLanguage(settings.appLanguage)
         updateState {
             it.copy(
                 todayDate = today,
@@ -100,17 +132,21 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
                 dailyBatchCount = settings.dailyBatchCount,
                 apiKey = settings.apiKey,
                 modelName = settings.modelName,
+                liveAvailableModels = cachedLiveModels,
+                aiQuotaLedger = quotaLedger,
+                quotaDatePt = ptDate,
                 reminderEnabled = settings.reminderEnabled,
                 reminderHour = settings.reminderHour,
                 reminderMinute = settings.reminderMinute,
                 themeMode = settings.themeMode,
                 fontScale = settings.fontScale,
+                appLanguage = settings.appLanguage,
                 ttsSpeechSpeed = settings.ttsSpeechSpeed,
                 ttsPreferredVoiceId = settings.ttsPreferredVoiceId,
                 ttsPlaybackMode = settings.ttsPlaybackMode,
                 geminiTtsVoice = settings.geminiTtsVoice,
                 isOnline = networkMonitor.isOnline.value,
-            )
+            ).withComputedWeeklyStats(resolvedLang)
         }
 
         if (settings.reminderEnabled) {
@@ -135,7 +171,6 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
                     }
                     settingsStorage.markDemoDataSeeded()
                 }
-                val hasTodayCards = loadedCards.any { it.createdDate == today }
                 val updated = updateStateAndGet { state ->
                     val mergedWithLive = if (state.allCards.isEmpty()) {
                         loadedCards
@@ -150,7 +185,7 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
                         allCards = mergedWithLive,
                         isGeneratorExpanded = false,
                         isTrendExpanded = false,
-                    ).withComputedWeeklyStats()
+                    ).withComputedWeeklyStats(resolvedAppLanguage(state.appLanguage))
                 }
                 if (updated.allCards !== loadedCards) {
                     cardStorage.saveAllCards(updated.allCards)
@@ -207,7 +242,9 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
         val next = !_uiState.value.isRecallMaskEnabled
         settingsStorage.saveRecallMaskEnabled(next)
         updateState { it.copy(isRecallMaskEnabled = next) }
-        emitMessage(if (next) "已开启主动回忆遮罩：先想意思再点击揭晓" else "已关闭主动回忆遮罩")
+        emitMessage(
+            str(if (next) R.string.toast_recall_mask_enabled else R.string.toast_recall_mask_disabled),
+        )
     }
 
     fun toggleGeneratorExpanded() {
@@ -221,7 +258,9 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
     fun toggleQuickSwipeMark() {
         val next = !_uiState.value.isQuickSwipeMarkEnabled
         updateState { it.copy(isQuickSwipeMarkEnabled = next) }
-        emitMessage(if (next) "已开启左右滑动快速标记" else "已切换为自由滑动切卡")
+        emitMessage(
+            str(if (next) R.string.toast_quick_swipe_enabled else R.string.toast_quick_swipe_disabled),
+        )
     }
 
     fun selectThemeMode(mode: AppThemeMode) {
@@ -232,6 +271,20 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
     fun selectFontScale(scale: ReadingFontScale) {
         settingsStorage.saveFontScale(scale)
         updateState { it.copy(fontScale = scale) }
+    }
+
+    fun selectAppLanguage(language: AppLanguage) {
+        if (_uiState.value.appLanguage == language) return
+        settingsStorage.saveAppLanguage(language)
+        val resolvedLang = resolvedAppLanguage(language)
+        updateState {
+            it.copy(appLanguage = language).withComputedWeeklyStats(resolvedLang)
+        }
+        ReminderNotificationHelper.ensureChannel(getApplication())
+        DailyStudyWidgetProvider.requestWidgetUpdate(getApplication())
+        val ctx = localizedContext(language)
+        val label = ctx.getString(language.displayNameRes())
+        emitMessage(ctx.getString(R.string.toast_language_switched, label))
     }
 
     fun selectTtsSpeechSpeed(speed: TtsSpeechSpeed) {
@@ -269,13 +322,110 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
         val trimmedKey = apiKey.trim()
         val normalizedModel = GeminiModelOptions.sanitizeModelName(modelName)
         settingsStorage.saveApiConfig(trimmedKey, normalizedModel)
+        if (trimmedKey.isEmpty()) {
+            settingsStorage.clearCachedLiveModels()
+        }
         updateState {
             it.copy(
                 apiKey = trimmedKey,
                 modelName = normalizedModel,
+                liveAvailableModels = if (trimmedKey.isEmpty()) emptyList() else it.liveAvailableModels,
             )
         }
-        emitMessage("已保存 API 与模型配置（$normalizedModel）")
+        emitMessage(str(R.string.toast_api_config_saved, normalizedModel))
+    }
+
+    fun fetchLiveAvailableModels(apiKeyOverride: String? = null) {
+        val state = _uiState.value
+        if (state.isFetchingModels) return
+        val keyToUse = apiKeyOverride?.trim()?.ifEmpty { null } ?: state.apiKey.trim()
+        if (keyToUse.isEmpty()) {
+            emitMessage(str(R.string.toast_models_need_api_key))
+            return
+        }
+        if (!state.isOnline) {
+            emitMessage(str(R.string.toast_models_offline))
+            return
+        }
+
+        updateState { it.copy(isFetchingModels = true) }
+        val lang = resolvedAppLanguage(state.appLanguage)
+        viewModelScope.launch {
+            val result = geminiApiClient.fetchAvailableModels(keyToUse, language = lang)
+            result.onSuccess { models ->
+                settingsStorage.saveCachedLiveModels(models)
+                updateState {
+                    it.copy(
+                        isFetchingModels = false,
+                        liveAvailableModels = models,
+                    )
+                }
+                emitMessage(str(R.string.toast_models_fetched, models.size))
+            }.onFailure { error ->
+                updateState { it.copy(isFetchingModels = false) }
+                emitMessage(
+                    error.message ?: str(R.string.toast_models_fetch_failed, str(R.string.error_network_or_key)),
+                )
+            }
+        }
+    }
+
+    fun setModelDailyQuotaLimit(modelId: String, dailyLimit: Int?) {
+        val normalizedModel = GeminiModelOptions.sanitizeModelName(modelId)
+        val ptDate = AiQuotaTracker.currentPacificDateString()
+        val updatedLedger = _uiState.value.aiQuotaLedger.setCustomDailyLimit(
+            rawModelId = normalizedModel,
+            dailyLimit = dailyLimit,
+            currentPtDate = ptDate,
+        )
+        settingsStorage.saveQuotaLedger(updatedLedger)
+        updateState {
+            it.copy(
+                aiQuotaLedger = updatedLedger,
+                quotaDatePt = ptDate,
+            )
+        }
+        val snapshot = updatedLedger.snapshotFor(normalizedModel, ptDate)
+        val shortName = GeminiModelOptions.shortDisplayName(normalizedModel)
+        if (dailyLimit == null || dailyLimit <= 0) {
+            emitMessage(str(R.string.toast_quota_limit_restored, shortName, snapshot.dailyLimit))
+        } else {
+            emitMessage(str(R.string.toast_quota_limit_updated, shortName, snapshot.dailyLimit))
+        }
+    }
+
+    fun calibrateModelUsedCount(modelId: String, usedCount: Int) {
+        val normalizedModel = GeminiModelOptions.sanitizeModelName(modelId)
+        val ptDate = AiQuotaTracker.currentPacificDateString()
+        val updatedLedger = _uiState.value.aiQuotaLedger.setUsedCount(
+            rawModelId = normalizedModel,
+            usedCount = usedCount,
+            currentPtDate = ptDate,
+        )
+        settingsStorage.saveQuotaLedger(updatedLedger)
+        updateState {
+            it.copy(
+                aiQuotaLedger = updatedLedger,
+                quotaDatePt = ptDate,
+            )
+        }
+        val snapshot = updatedLedger.snapshotFor(normalizedModel, ptDate)
+        val shortName = GeminiModelOptions.shortDisplayName(normalizedModel)
+        if (snapshot.usedToday == 0) {
+            emitMessage(
+                str(R.string.toast_quota_calibrated_zero, shortName, snapshot.remainingToday, snapshot.dailyLimit),
+            )
+        } else {
+            emitMessage(
+                str(
+                    R.string.toast_quota_calibrated,
+                    shortName,
+                    snapshot.usedToday,
+                    snapshot.remainingToday,
+                    snapshot.dailyLimit,
+                ),
+            )
+        }
     }
 
     fun generateTodayCards() {
@@ -289,7 +439,7 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
 
         val trimmedKey = state.apiKey.trim()
         if (trimmedKey.isEmpty()) {
-            emitMessage("尚未配置 Gemini API Key，请先前往「设置 / 备份」填写，或直接使用「离线抽卡」")
+            emitMessage(str(R.string.toast_generate_need_api_key))
             return
         }
 
@@ -301,16 +451,20 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
 
         updateState { it.copy(isGenerating = true, todayDate = today) }
 
+        val usedModel = state.modelName
+        val lang = resolvedAppLanguage(state.appLanguage)
         viewModelScope.launch {
             val result = geminiApiClient.generateCards(
                 apiKey = trimmedKey,
-                modelName = state.modelName,
+                modelName = usedModel,
                 scenario = state.selectedScenario,
                 batchCount = state.dailyBatchCount,
                 recentLearnedTerms = recentTerms,
+                language = lang,
             )
 
             result.onSuccess { generatedCards ->
+                val quotaSnapshot = recordAiRequestSuccess(usedModel)
                 cardPersistMutex.withLock {
                     val committed = updateStateAndGet { prev ->
                         val nextList = (generatedCards + prev.allCards).sortedByDescending { it.createdAtMillis }
@@ -322,17 +476,29 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
                             reviewingHistoryCardId = null,
                             pagerTargetCardId = null,
                             pagerJumpVersion = prev.pagerJumpVersion + 1,
-                        ).withComputedWeeklyStats()
+                        ).withComputedWeeklyStats(resolvedAppLanguage(prev.appLanguage))
                     }
                     runCatching { cardStorage.saveAllCards(committed.allCards) }
-                        .onFailure { emitMessage("本地保存失败：${it.message}") }
+                        .onFailure { emitMessage(str(R.string.error_local_save_failed, it.message.orEmpty())) }
                 }
                 DailyStudyWidgetProvider.requestWidgetUpdate(getApplication())
                 refreshOfflineMetricsAndCatalog(refreshOfflineCounts = true)
-                emitMessage("成功生成 ${generatedCards.size} 张新卡片")
+                emitMessage(
+                    formatSuccessWithQuotaHint(
+                        str(
+                            R.string.toast_generate_success,
+                            generatedCards.size,
+                            GeminiModelOptions.shortDisplayName(usedModel),
+                        ),
+                        quotaSnapshot,
+                    ),
+                )
             }.onFailure { error ->
+                recordAiRequestFailureIfRateLimited(usedModel, error)
                 updateState { it.copy(isGenerating = false) }
-                emitMessage(error.message ?: "生成失败，请检查网络或 API Key")
+                emitMessage(
+                    error.message ?: str(R.string.toast_generate_failed, str(R.string.error_network_or_key)),
+                )
             }
         }
     }
@@ -351,16 +517,16 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
 
         val sourceText = state.pasteSourceText.trim()
         if (sourceText.isEmpty()) {
-            emitMessage("请先粘贴需要解析的日语原文、仕様書片段或生词")
+            emitMessage(str(R.string.toast_paste_empty))
             return
         }
         if (!state.isOnline) {
-            emitMessage("当前处于离线状态，原文精准解析需要连接网络调用 Gemini API")
+            emitMessage(str(R.string.toast_paste_offline))
             return
         }
         val trimmedKey = state.apiKey.trim()
         if (trimmedKey.isEmpty()) {
-            emitMessage("尚未配置 Gemini API Key，请先前往「设置 / 备份」填写后再解析原文")
+            emitMessage(str(R.string.toast_paste_need_api_key))
             return
         }
 
@@ -370,17 +536,21 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
 
         updateState { it.copy(isGenerating = true, todayDate = today) }
 
+        val usedModel = state.modelName
+        val lang = resolvedAppLanguage(state.appLanguage)
         viewModelScope.launch {
             val result = geminiApiClient.generateCardsFromSourceText(
                 apiKey = trimmedKey,
-                modelName = state.modelName,
+                modelName = usedModel,
                 sourceText = sourceText,
                 scenario = state.selectedScenario,
                 maxCards = state.dailyBatchCount,
                 recentLearnedTerms = recentTerms,
+                language = lang,
             )
 
             result.onSuccess { extractedCards ->
+                val quotaSnapshot = recordAiRequestSuccess(usedModel)
                 val stamped = extractedCards.map { card ->
                     if (autoStar) card.copy(isFavorite = true) else card
                 }
@@ -407,19 +577,27 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
                             reviewingHistoryCardId = null,
                             pagerTargetCardId = null,
                             pagerJumpVersion = prev.pagerJumpVersion + 1,
-                        ).withComputedWeeklyStats()
+                        ).withComputedWeeklyStats(resolvedAppLanguage(prev.appLanguage))
                     }
                     runCatching { cardStorage.saveAllCards(committed.allCards) }
-                        .onFailure { emitMessage("本地保存失败：${it.message}") }
+                        .onFailure { emitMessage(str(R.string.error_local_save_failed, it.message.orEmpty())) }
                 }
                 DailyStudyWidgetProvider.requestWidgetUpdate(getApplication())
                 refreshOfflineMetricsAndCatalog(refreshOfflineCounts = true)
                 val effectiveCount = if (addedCount > 0) addedCount else stamped.size
-                val favHint = if (autoStar) "并已自动加入收藏夹" else ""
-                emitMessage("已从原文精准解析并入库 $effectiveCount 张新词卡$favHint")
+                val favHint = if (autoStar) str(R.string.toast_paste_suffix_favorited) else ""
+                emitMessage(
+                    formatSuccessWithQuotaHint(
+                        str(R.string.toast_paste_success, effectiveCount, favHint, ""),
+                        quotaSnapshot,
+                    ),
+                )
             }.onFailure { error ->
+                recordAiRequestFailureIfRateLimited(usedModel, error)
                 updateState { it.copy(isGenerating = false) }
-                emitMessage(error.message ?: "原文解析失败，请检查网络或 API Key")
+                emitMessage(
+                    error.message ?: str(R.string.toast_paste_failed, str(R.string.error_network_or_key)),
+                )
             }
         }
     }
@@ -450,10 +628,10 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
                             pagerTargetCardId = null,
                             pagerJumpVersion = prev.pagerJumpVersion + 1,
                             prefetchQueueCount = drawn.remainingPrefetchQueue.size,
-                        ).withComputedWeeklyStats()
+                        ).withComputedWeeklyStats(resolvedAppLanguage(prev.appLanguage))
                     }
                     runCatching { cardStorage.saveAllCards(committed.allCards) }
-                        .onFailure { emitMessage("本地保存失败：${it.message}") }
+                        .onFailure { emitMessage(str(R.string.error_local_save_failed, it.message.orEmpty())) }
                 }
                 drawn
             }
@@ -466,7 +644,7 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
                         availableBuiltInCount = 0,
                     )
                 }
-                emitMessage("当前离线词库已全部学完，可在设置页导入 500+ 离线词库包或预缓存新卡片")
+                emitMessage(str(R.string.toast_offline_draw_empty))
                 return@launch
             }
 
@@ -474,11 +652,17 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
             refreshOfflineMetricsAndCatalog(refreshOfflineCounts = true)
 
             val sourceParts = buildList {
-                if (drawResult.fromPrefetchCount > 0) add("缓冲池 ${drawResult.fromPrefetchCount} 张")
-                if (drawResult.fromCustomDeckCount > 0) add("自建词库 ${drawResult.fromCustomDeckCount} 张")
-                if (drawResult.fromBuiltInCount > 0) add("内置精选库 ${drawResult.fromBuiltInCount} 张")
+                if (drawResult.fromPrefetchCount > 0) {
+                    add(str(R.string.toast_offline_draw_part_prefetch, drawResult.fromPrefetchCount))
+                }
+                if (drawResult.fromCustomDeckCount > 0) {
+                    add(str(R.string.toast_offline_draw_part_custom, drawResult.fromCustomDeckCount))
+                }
+                if (drawResult.fromBuiltInCount > 0) {
+                    add(str(R.string.toast_offline_draw_part_builtin, drawResult.fromBuiltInCount))
+                }
             }
-            emitMessage("离线抽取成功：${sourceParts.joinToString(" + ")}")
+            emitMessage(str(R.string.toast_offline_draw_breakdown, sourceParts.joinToString(" + ")))
         }
     }
 
@@ -488,7 +672,7 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
                 val jsonText = withContext(Dispatchers.IO) {
                     contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)
                         ?.use { it.readText() }
-                        ?: throw IllegalStateException("无法读取所选词库文件")
+                        ?: throw IllegalStateException(str(R.string.toast_deck_import_read_failed))
                 }
                 val summary = offlineRepository.importCustomOfflineDeck(jsonText)
                 val remaining = offlineRepository.countAvailableCustomDeckCards(_uiState.value.allCards)
@@ -505,10 +689,18 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
                     reloadDeckCatalog()
                 }
                 emitMessage(
-                    "离线词库导入完成：新增 ${summary.addedCount} 张，跳过重复 ${summary.skippedCount} 张（自建库共 ${summary.totalAfterImport} 张，待学 $remaining 张）",
+                    str(
+                        R.string.toast_deck_import_summary,
+                        summary.addedCount,
+                        summary.skippedCount,
+                        summary.totalAfterImport,
+                        remaining,
+                    ),
                 )
             }.onFailure { error ->
-                emitMessage("离线词库导入失败：${error.message ?: "JSON 格式无效"}")
+                emitMessage(
+                    str(R.string.toast_deck_import_failed, error.message ?: str(R.string.error_invalid_json)),
+                )
             }
         }
     }
@@ -525,7 +717,7 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
             if (_uiState.value.isDeckBrowserOpen) {
                 reloadDeckCatalog()
             }
-            emitMessage("已清空自建离线词库")
+            emitMessage(str(R.string.toast_deck_custom_cleared_simple))
         }
     }
 
@@ -534,18 +726,20 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
         if (state.isPrefetchingOffline) return
 
         if (!state.isOnline) {
-            emitMessage("当前处于离线状态，请在有网络时预缓存 AI 离线卡片")
+            emitMessage(str(R.string.toast_prefetch_offline))
             return
         }
 
         val trimmedKey = state.apiKey.trim()
         if (trimmedKey.isEmpty()) {
-            emitMessage("请先填写并保存 Gemini API Key 后再预缓存离线包")
+            emitMessage(str(R.string.toast_prefetch_need_api_key))
             return
         }
 
         updateState { it.copy(isPrefetchingOffline = true) }
 
+        val usedModel = state.modelName
+        val lang = resolvedAppLanguage(state.appLanguage)
         viewModelScope.launch {
             val currentQueue = offlineRepository.loadPrefetchQueue()
             val learnedNormalized = _uiState.value.allCards.map { it.targetTerm.trim().lowercase() }.toSet()
@@ -555,13 +749,15 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
 
             val result = geminiApiClient.generateCards(
                 apiKey = trimmedKey,
-                modelName = state.modelName,
+                modelName = usedModel,
                 scenario = state.selectedScenario,
                 batchCount = count,
                 recentLearnedTerms = avoidTerms,
+                language = lang,
             )
 
             result.onSuccess { generated ->
+                val quotaSnapshot = recordAiRequestSuccess(usedModel)
                 val updatedQueue = offlineRepository.appendToPrefetchQueue(
                     existingQueue = currentQueue,
                     newCards = generated,
@@ -574,10 +770,18 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
                         prefetchQueueCount = updatedQueue.size,
                     )
                 }
-                emitMessage("已预缓存 $added 张 AI 离线卡片（缓冲池共 ${updatedQueue.size} 张）")
+                emitMessage(
+                    formatSuccessWithQuotaHint(
+                        str(R.string.toast_prefetch_success, added, updatedQueue.size),
+                        quotaSnapshot,
+                    ),
+                )
             }.onFailure { error ->
+                recordAiRequestFailureIfRateLimited(usedModel, error)
                 updateState { it.copy(isPrefetchingOffline = false) }
-                emitMessage("预缓存失败：${error.message ?: "请检查网络或 API Key"}")
+                emitMessage(
+                    str(R.string.toast_prefetch_failed, error.message ?: str(R.string.error_network_or_key)),
+                )
             }
         }
     }
@@ -589,7 +793,7 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
             if (_uiState.value.isDeckBrowserOpen) {
                 reloadDeckCatalog()
             }
-            emitMessage("已清空 AI 通勤缓冲池")
+            emitMessage(str(R.string.toast_prefetch_cleared))
         }
     }
 
@@ -616,7 +820,7 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
             state.copy(
                 quizSelections = nextSelections,
                 allCards = nextCards,
-            ).withComputedWeeklyStats()
+            ).withComputedWeeklyStats(resolvedAppLanguage(state.appLanguage))
         }
 
         persistCurrentCards(refreshOfflineCounts = false)
@@ -643,7 +847,7 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
                     )
                 }
             }
-            state.copy(allCards = nextCards).withComputedWeeklyStats()
+            state.copy(allCards = nextCards).withComputedWeeklyStats(resolvedAppLanguage(state.appLanguage))
         }
         persistCurrentCards(refreshOfflineCounts = false)
     }
@@ -667,13 +871,15 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
                         )
                     }
                 }
-                state.copy(allCards = nextCards).withComputedWeeklyStats()
+                state.copy(allCards = nextCards).withComputedWeeklyStats(resolvedAppLanguage(state.appLanguage))
             }
             persistCurrentCards(refreshOfflineCounts = false)
         }
         emitMessage(
-            if (mastered) "「${card.targetTerm}」已标记为已掌握"
-            else "「${card.targetTerm}」已标记为待复习",
+            str(
+                if (mastered) R.string.toast_card_marked_mastered else R.string.toast_card_marked_pending,
+                card.targetTerm,
+            ),
         )
     }
 
@@ -688,7 +894,7 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
             state.copy(allCards = nextCards)
         }
         persistCurrentCards(refreshOfflineCounts = false)
-        emitMessage(if (cleaned.isNotEmpty()) "已保存项目备注" else "已清空项目备注")
+        emitMessage(str(if (cleaned.isNotEmpty()) R.string.toast_note_saved else R.string.toast_note_cleared))
     }
 
     fun toggleFavorite(cardId: String, allowUndoSnackbar: Boolean = false) {
@@ -702,17 +908,17 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
         }
         persistCurrentCards(refreshOfflineCounts = false)
         if (nextFavorite) {
-            emitMessage("已收藏「${target.targetTerm}」")
+            emitMessage(str(R.string.toast_card_favorited, target.targetTerm))
         } else if (allowUndoSnackbar) {
             _snackbarEvents.tryEmit(
                 SnackbarNotification(
-                    message = "已取消收藏「${target.targetTerm}」",
-                    actionLabel = "撤销",
+                    message = str(R.string.toast_card_unfavorited, target.targetTerm),
+                    actionLabel = str(R.string.action_undo),
                     undoUnfavoriteCardId = target.id,
                 ),
             )
         } else {
-            emitMessage("已取消收藏「${target.targetTerm}」")
+            emitMessage(str(R.string.toast_card_unfavorited, target.targetTerm))
         }
     }
 
@@ -749,7 +955,7 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
         val state = _uiState.value
         val deck = state.filteredFavoriteCards.ifEmpty { state.favoriteCards }
         if (deck.isEmpty()) {
-            emitMessage("收藏夹中暂无可复习的词条")
+            emitMessage(str(R.string.toast_favorites_review_empty))
             return
         }
         val startIndex = startCardId
@@ -799,7 +1005,7 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
         val state = _uiState.value
         val deck = state.dueReviewCards
         if (deck.isEmpty()) {
-            emitMessage("今日暂无到期复习词条，继续保持节奏")
+            emitMessage(str(R.string.toast_due_review_empty))
             return
         }
         val startIndex = startCardId
@@ -899,13 +1105,13 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
                     state.historyDueReviewInitialIndex.coerceAtMost(nextHistoryDueIds.lastIndex)
                 },
                 quizSelections = state.quizSelections - cardId,
-            ).withComputedWeeklyStats()
+            ).withComputedWeeklyStats(resolvedAppLanguage(state.appLanguage))
         }
         persistCurrentCards(refreshOfflineCounts = true)
         _snackbarEvents.tryEmit(
             SnackbarNotification(
-                message = "已删除「${target.targetTerm}」",
-                actionLabel = "撤销",
+                message = str(R.string.toast_card_deleted, target.targetTerm),
+                actionLabel = str(R.string.action_undo),
                 undoDeletedCard = target,
             ),
         )
@@ -915,7 +1121,7 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
         updateState { state ->
             if (state.allCards.any { it.id == card.id }) return@updateState state
             val restored = (state.allCards + card).sortedByDescending { it.createdAtMillis }
-            state.copy(allCards = restored).withComputedWeeklyStats()
+            state.copy(allCards = restored).withComputedWeeklyStats(resolvedAppLanguage(state.appLanguage))
         }
         persistCurrentCards(refreshOfflineCounts = true)
     }
@@ -989,7 +1195,7 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
             if (markFavorite && !entry.isFavorite && entry.learnedCardId != null) {
                 toggleFavorite(entry.learnedCardId)
             } else {
-                emitMessage("「${entry.card.targetTerm}」已在你的学习库中")
+                emitMessage(str(R.string.toast_deck_entry_in_library, entry.card.targetTerm))
             }
             return
         }
@@ -1016,16 +1222,16 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
                         prev.copy(
                             allCards = nextList,
                             todayDate = today,
-                        ).withComputedWeeklyStats()
+                        ).withComputedWeeklyStats(resolvedAppLanguage(prev.appLanguage))
                     }
                 }
                 if (didInsert) {
                     runCatching { cardStorage.saveAllCards(committed.allCards) }
-                        .onFailure { emitMessage("本地保存失败：${it.message}") }
+                        .onFailure { emitMessage(str(R.string.error_local_save_failed, it.message.orEmpty())) }
                 }
             }
             if (!didInsert) {
-                emitMessage("「${entry.card.targetTerm}」已在你的学习库中")
+                emitMessage(str(R.string.toast_deck_entry_in_library, entry.card.targetTerm))
                 return@launch
             }
 
@@ -1040,8 +1246,12 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
                 refreshDeckCatalog = true,
             )
 
-            val favSuffix = if (markFavorite) "并加入收藏夹" else ""
-            emitMessage("已将「${stamped.targetTerm}」加入今日学习$favSuffix")
+            emitMessage(
+                str(
+                    if (markFavorite) R.string.toast_deck_entry_added_fav else R.string.toast_deck_added_today,
+                    stamped.targetTerm,
+                ),
+            )
         }
     }
 
@@ -1072,7 +1282,9 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
                     previewingDeckKey = if (it.previewingDeckKey == normalizedKey) null else it.previewingDeckKey,
                 )
             }
-            emitMessage("已从${entry.origin.label}移除「${entry.card.targetTerm}」")
+            emitMessage(
+                str(R.string.toast_deck_entry_removed, str(entry.origin.labelRes()), entry.card.targetTerm),
+            )
         }
     }
 
@@ -1112,13 +1324,13 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
                     contentResolver.openOutputStream(uri)?.use { out ->
                         out.write(json.toByteArray(Charsets.UTF_8))
                         out.flush()
-                    } ?: throw IllegalStateException("无法写入目标文件")
+                    } ?: throw IllegalStateException(str(R.string.toast_export_write_failed))
                 }
             }
             result.onSuccess {
-                emitMessage("已导出 ${cardsSnapshot.size} 张卡片至 JSON 文件")
+                emitMessage(str(R.string.toast_export_success, cardsSnapshot.size))
             }.onFailure { error ->
-                emitMessage("导出失败：${error.message ?: "未知错误"}")
+                emitMessage(str(R.string.toast_export_failed, error.message ?: str(R.string.error_unknown)))
             }
         }
     }
@@ -1129,10 +1341,10 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
                 val incoming = withContext(Dispatchers.IO) {
                     val jsonText = contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)
                         ?.use { it.readText() }
-                        ?: throw IllegalStateException("无法读取所选文件")
+                        ?: throw IllegalStateException(str(R.string.toast_import_read_failed))
                     val decoded = CardJsonCodec.decodeStoredCards(jsonText)
                     if (decoded.isEmpty()) {
-                        throw IllegalArgumentException("导入文件中未找到有效的卡片数据")
+                        throw IllegalArgumentException(str(R.string.toast_backup_import_no_cards))
                     }
                     decoded
                 }
@@ -1150,7 +1362,7 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
                             allCards = merged,
                             todayDate = today,
                             isGeneratorExpanded = if (hasTodayCards) false else prev.isGeneratorExpanded,
-                        ).withComputedWeeklyStats()
+                        ).withComputedWeeklyStats(resolvedAppLanguage(prev.appLanguage))
                     }
                     cardStorage.saveAllCards(committed.allCards)
                 }
@@ -1160,10 +1372,17 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
                 DailyStudyWidgetProvider.requestWidgetUpdate(getApplication())
                 refreshOfflineMetricsAndCatalog(refreshOfflineCounts = true)
                 emitMessage(
-                    "导入完成：新增 ${summary.addedCount} 张，跳过重复 ${summary.skippedCount} 张（共 ${summary.totalAfterImport} 张）",
+                    str(
+                        R.string.toast_backup_import_summary,
+                        summary.addedCount,
+                        summary.skippedCount,
+                        summary.totalAfterImport,
+                    ),
                 )
             }.onFailure { error ->
-                emitMessage("导入失败：${error.message ?: "JSON 格式无效"}")
+                emitMessage(
+                    str(R.string.toast_import_failed, error.message ?: str(R.string.error_invalid_json)),
+                )
             }
         }
     }
@@ -1196,22 +1415,22 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
                             pagerJumpVersion = prev.pagerJumpVersion + 1,
                             dailySummary = null,
                             dailySummaryFingerprint = "",
-                        ).withComputedWeeklyStats()
+                        ).withComputedWeeklyStats(resolvedAppLanguage(prev.appLanguage))
                     }
                 }
                 if (addedCount > 0) {
                     runCatching { cardStorage.saveAllCards(committed.allCards) }
-                        .onFailure { emitMessage("本地保存失败：${it.message}") }
+                        .onFailure { emitMessage(str(R.string.error_local_save_failed, it.message.orEmpty())) }
                 }
             }
             if (addedCount == 0) {
-                emitMessage("16 张测试词卡均已在本地列表中，可直接前往「今日卡片」与「历史复习」测试")
+                emitMessage(str(R.string.toast_sample_already_exists))
                 return@launch
             }
             settingsStorage.markDemoDataSeeded()
             DailyStudyWidgetProvider.requestWidgetUpdate(getApplication())
             refreshOfflineMetricsAndCatalog(refreshOfflineCounts = true)
-            emitMessage("已载入 $addedCount 张 IT 日语测试词卡（今日 $todayCount 张，历史共 $totalAfter 张）")
+            emitMessage(str(R.string.toast_sample_loaded_detail, addedCount, todayCount, totalAfter))
         }
     }
 
@@ -1231,14 +1450,14 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
                         dailySummary = null,
                         dailySummaryError = null,
                         dailySummaryFingerprint = "",
-                    ).withComputedWeeklyStats()
+                    ).withComputedWeeklyStats(resolvedAppLanguage(state.appLanguage))
                 }
                 runCatching { cardStorage.saveAllCards(emptyList()) }
-                    .onFailure { emitMessage("本地清空失败：${it.message}") }
+                    .onFailure { emitMessage(str(R.string.error_local_clear_failed, it.message.orEmpty())) }
             }
             DailyStudyWidgetProvider.requestWidgetUpdate(getApplication())
             refreshOfflineMetricsAndCatalog(refreshOfflineCounts = true)
-            emitMessage("已清空全部本地卡片")
+            emitMessage(str(R.string.toast_all_cards_cleared))
         }
     }
 
@@ -1246,7 +1465,7 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
         val state = _uiState.value
         val todayCards = state.todayCards
         if (todayCards.isEmpty()) {
-            emitMessage("今日尚无学习卡片，先生成卡片后再查看小结")
+            emitMessage(str(R.string.toast_summary_need_cards))
             return
         }
 
@@ -1258,7 +1477,7 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
                 isSummaryDialogVisible = true,
                 dailySummaryError = when {
                     hasFreshCache -> null
-                    !state.isOnline -> "当前处于离线模式，以下展示今日重点词条清单；联网后可点击「重试生成」获取 AI 点评"
+                    !state.isOnline -> str(R.string.toast_summary_offline)
                     else -> it.dailySummaryError
                 },
             )
@@ -1289,13 +1508,17 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
             )
         }
 
+        val usedModel = state.modelName
+        val lang = resolvedAppLanguage(state.appLanguage)
         viewModelScope.launch {
             val result = geminiApiClient.generateDailySummary(
                 apiKey = state.apiKey,
-                modelName = state.modelName,
+                modelName = usedModel,
                 todayCards = todayCards,
+                language = lang,
             )
             result.onSuccess { summary ->
+                val quotaSnapshot = recordAiRequestSuccess(usedModel)
                 updateState {
                     it.copy(
                         isGeneratingSummary = false,
@@ -1304,12 +1527,17 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
                         dailySummaryFingerprint = fingerprint,
                     )
                 }
+                emitLowQuotaWarningIfNeeded(quotaSnapshot)
             }.onFailure { error ->
+                recordAiRequestFailureIfRateLimited(usedModel, error)
                 updateState {
                     it.copy(
                         isGeneratingSummary = false,
-                        dailySummaryError = error.message ?: "生成今日小结失败，请重试",
+                        dailySummaryError = error.message ?: str(R.string.toast_summary_failed_generic),
                     )
+                }
+                if (error is GeminiRateLimitException) {
+                    emitMessage(error.message ?: str(R.string.toast_summary_rate_limit))
                 }
             }
         }
@@ -1327,10 +1555,10 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
                 minute = state.reminderMinute,
             )
             val timeText = DailyReminderScheduler.formatTime(state.reminderHour, state.reminderMinute)
-            emitMessage("已开启每日 $timeText 学习提醒")
+            emitMessage(str(R.string.toast_reminder_enabled, timeText))
         } else {
             DailyReminderScheduler.cancelDailyReminder(getApplication())
-            emitMessage("已关闭每日学习提醒")
+            emitMessage(str(R.string.toast_reminder_disabled))
         }
     }
 
@@ -1352,9 +1580,9 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
                 hour = safeHour,
                 minute = safeMinute,
             )
-            emitMessage("每日学习提醒时间已更新为 $timeText")
+            emitMessage(str(R.string.toast_reminder_time_updated, timeText))
         } else {
-            emitMessage("已设定提醒时间为 $timeText（开启开关后生效）")
+            emitMessage(str(R.string.toast_reminder_time_saved_inactive, timeText))
         }
     }
 
@@ -1364,9 +1592,9 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
             isTest = true,
         )
         if (sent) {
-            emitMessage("已发送一条测试提醒通知，请查看系统通知栏")
+            emitMessage(str(R.string.toast_reminder_test_sent))
         } else {
-            emitMessage("未能发送通知，请先授予应用通知权限")
+            emitMessage(str(R.string.toast_reminder_permission_denied))
         }
     }
 
@@ -1375,24 +1603,125 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     /**
-     * 当应用从后台切回前台时检查本地日期是否已跨过午夜 00:00，
-     * 若日期变化则刷新今日列表、7 日趋势统计并重置过期小结。
+     * 当应用从后台切回前台时检查本地日期与 Google 太平洋时间配额日是否跨日，
+     * 若本地日期变化则刷新今日列表、7 日趋势统计并重置过期小结；
+     * 若太平洋时间跨日则自动归零当日 AI 已用次数与 429 标记。
      */
-    fun refreshTodayDateIfNeeded(currentDateOverride: String? = null) {
+    fun refreshTodayDateIfNeeded(
+        currentDateOverride: String? = null,
+        currentPtDateOverride: String? = null,
+    ) {
         val currentDate = currentDateOverride ?: CardJsonCodec.todayDateString()
+        val currentPtDate = currentPtDateOverride ?: AiQuotaTracker.currentPacificDateString()
         val state = _uiState.value
-        if (state.todayDate == currentDate) return
-        val hasTodayCards = state.allCards.any { it.createdDate == currentDate }
-        updateState { prev ->
-            prev.copy(
-                todayDate = currentDate,
-                isGeneratorExpanded = false,
-                dailySummary = null,
-                dailySummaryError = null,
-                dailySummaryFingerprint = "",
-            ).withComputedWeeklyStats()
+        val localDateChanged = state.todayDate != currentDate
+        val ptDateChanged = state.quotaDatePt != currentPtDate || state.aiQuotaLedger.quotaDatePt != currentPtDate
+        if (!localDateChanged && !ptDateChanged) return
+
+        val nextLedger = if (ptDateChanged) {
+            state.aiQuotaLedger.normalizedForDate(currentPtDate).also {
+                settingsStorage.saveQuotaLedger(it)
+            }
+        } else {
+            state.aiQuotaLedger
         }
-        DailyStudyWidgetProvider.requestWidgetUpdate(getApplication())
+
+        updateState { prev ->
+            if (localDateChanged) {
+                prev.copy(
+                    todayDate = currentDate,
+                    quotaDatePt = currentPtDate,
+                    aiQuotaLedger = nextLedger,
+                    isGeneratorExpanded = false,
+                    dailySummary = null,
+                    dailySummaryError = null,
+                    dailySummaryFingerprint = "",
+                ).withComputedWeeklyStats(resolvedAppLanguage(prev.appLanguage))
+            } else {
+                prev.copy(
+                    quotaDatePt = currentPtDate,
+                    aiQuotaLedger = nextLedger,
+                )
+            }
+        }
+        if (localDateChanged) {
+            DailyStudyWidgetProvider.requestWidgetUpdate(getApplication())
+        }
+    }
+
+    internal fun recordAiRequestSuccess(
+        modelId: String,
+        ptDateOverride: String? = null,
+    ): AiModelQuotaSnapshot {
+        val ptDate = ptDateOverride ?: AiQuotaTracker.currentPacificDateString()
+        val nextLedger = _uiState.value.aiQuotaLedger.recordSuccess(
+            rawModelId = modelId,
+            currentPtDate = ptDate,
+        )
+        settingsStorage.saveQuotaLedger(nextLedger)
+        updateState {
+            it.copy(
+                aiQuotaLedger = nextLedger,
+                quotaDatePt = ptDate,
+            )
+        }
+        return nextLedger.snapshotFor(modelId, ptDate)
+    }
+
+    internal fun recordAiRequestFailureIfRateLimited(
+        modelId: String,
+        error: Throwable,
+        ptDateOverride: String? = null,
+    ): AiModelQuotaSnapshot? {
+        val isRateLimited = error is GeminiRateLimitException ||
+            error.message?.contains("429") == true
+        if (!isRateLimited) return null
+        val ptDate = ptDateOverride ?: AiQuotaTracker.currentPacificDateString()
+        val nextLedger = _uiState.value.aiQuotaLedger.recordRateLimitHit(
+            rawModelId = modelId,
+            currentPtDate = ptDate,
+        )
+        settingsStorage.saveQuotaLedger(nextLedger)
+        updateState {
+            it.copy(
+                aiQuotaLedger = nextLedger,
+                quotaDatePt = ptDate,
+            )
+        }
+        return nextLedger.snapshotFor(modelId, ptDate)
+    }
+
+    private fun formatSuccessWithQuotaHint(
+        baseSuccessMsg: String,
+        snapshot: AiModelQuotaSnapshot,
+    ): String {
+        val shortModel = GeminiModelOptions.shortDisplayName(snapshot.modelId)
+        return when (snapshot.statusLevel) {
+            AiQuotaStatusLevel.EXHAUSTED ->
+                str(R.string.toast_quota_exhausted_inline, baseSuccessMsg, shortModel, snapshot.dailyLimit)
+            AiQuotaStatusLevel.LOW ->
+                str(
+                    R.string.toast_quota_low_inline,
+                    baseSuccessMsg,
+                    shortModel,
+                    snapshot.remainingToday,
+                    snapshot.dailyLimit,
+                )
+            AiQuotaStatusLevel.HEALTHY -> baseSuccessMsg
+        }
+    }
+
+    private fun emitLowQuotaWarningIfNeeded(snapshot: AiModelQuotaSnapshot) {
+        val shortModel = GeminiModelOptions.shortDisplayName(snapshot.modelId)
+        when (snapshot.statusLevel) {
+            AiQuotaStatusLevel.EXHAUSTED ->
+                emitMessage(str(R.string.toast_quota_exhausted_standalone, shortModel, snapshot.dailyLimit))
+            AiQuotaStatusLevel.LOW ->
+                emitMessage(
+                    str(R.string.toast_quota_low_standalone, shortModel, snapshot.remainingToday, snapshot.dailyLimit),
+                )
+            AiQuotaStatusLevel.HEALTHY -> Unit
+        }
     }
 
     /**
@@ -1405,7 +1734,7 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
             cardPersistMutex.withLock {
                 val latest = _uiState.value.allCards
                 runCatching { cardStorage.saveAllCards(latest) }
-                    .onFailure { emitMessage("本地保存失败：${it.message}") }
+                    .onFailure { emitMessage(str(R.string.error_local_save_failed, it.message.orEmpty())) }
             }
             DailyStudyWidgetProvider.requestWidgetUpdate(getApplication())
             refreshOfflineMetricsAndCatalog(refreshOfflineCounts = refreshOfflineCounts)

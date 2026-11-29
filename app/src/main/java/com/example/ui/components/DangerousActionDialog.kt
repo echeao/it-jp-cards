@@ -53,12 +53,14 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.example.R
 import com.example.ui.theme.AppMotion
 import com.example.ui.theme.LocalReducedMotion
 
@@ -85,7 +87,7 @@ fun DangerousActionConfirmDialog(
     modifier: Modifier = Modifier,
     dangerLevel: DangerLevel = DangerLevel.CAUTION,
     impactPoints: List<String> = emptyList(),
-    cancelLabel: String = "取消",
+    cancelLabel: String = stringResource(R.string.action_cancel),
     acknowledgeText: String? = null,
     dialogTestTag: String = "dangerous_action_dialog",
     confirmButtonTestTag: String = "confirm_dangerous_action_button",
@@ -136,8 +138,8 @@ fun DangerousActionConfirmDialog(
         DangerLevel.CAUTION -> MaterialTheme.colorScheme.onTertiary
     }
     val badgeLabel = when (dangerLevel) {
-        DangerLevel.CRITICAL -> "高危操作 · 不可撤销"
-        DangerLevel.CAUTION -> "操作确认"
+        DangerLevel.CRITICAL -> stringResource(R.string.danger_badge_critical)
+        DangerLevel.CAUTION -> stringResource(R.string.danger_badge_caution)
     }
     val headerIcon = when (dangerLevel) {
         DangerLevel.CRITICAL -> Icons.Rounded.DeleteForever
@@ -253,7 +255,7 @@ fun DangerousActionConfirmDialog(
                             verticalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
                             Text(
-                                text = "影响范围",
+                                text = stringResource(R.string.danger_impact_scope),
                                 style = MaterialTheme.typography.labelSmall.copy(
                                     fontWeight = FontWeight.SemiBold,
                                     letterSpacing = 0.4.sp,

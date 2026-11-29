@@ -9,6 +9,8 @@ import com.example.model.DeckSourceFilter
 import com.example.model.DeckStudyStatusFilter
 import com.example.model.HistoryFilter
 import com.example.model.ImportSummary
+import com.example.model.ReadingFontScale
+import com.example.model.ResolvedAppLanguage
 import com.example.model.StudyCard
 import com.example.model.StudyScenario
 import java.text.SimpleDateFormat
@@ -44,7 +46,7 @@ internal data class HistorySrsBadgeInfo(
  */
 internal object StudyCardOperations {
 
-    private val WEEKDAY_LABELS = mapOf(
+    private val WEEKDAY_LABELS_ZH = mapOf(
         Calendar.SUNDAY to "日",
         Calendar.MONDAY to "一",
         Calendar.TUESDAY to "二",
@@ -52,6 +54,16 @@ internal object StudyCardOperations {
         Calendar.THURSDAY to "四",
         Calendar.FRIDAY to "五",
         Calendar.SATURDAY to "六",
+    )
+
+    private val WEEKDAY_LABELS_JA = mapOf(
+        Calendar.SUNDAY to "日",
+        Calendar.MONDAY to "月",
+        Calendar.TUESDAY to "火",
+        Calendar.WEDNESDAY to "水",
+        Calendar.THURSDAY to "木",
+        Calendar.FRIDAY to "金",
+        Calendar.SATURDAY to "土",
     )
 
     fun normalizeTermKey(term: String): String = CardJsonCodec.normalizeTermKey(term)
@@ -188,6 +200,7 @@ internal object StudyCardOperations {
     fun groupHistoryCardsByDate(
         cards: List<StudyCard>,
         todayDate: String,
+        language: ResolvedAppLanguage = ResolvedAppLanguage.ZH,
     ): List<HistoryDateSection> {
         if (cards.isEmpty()) return emptyList()
         val yesterdayDate = addDaysToDate(todayDate, -1)
@@ -196,10 +209,12 @@ internal object StudyCardOperations {
             val key = card.createdDate.ifBlank { todayDate }
             grouped.getOrPut(key) { mutableListOf() }.add(card)
         }
+        val todayLabel = if (language == ResolvedAppLanguage.JA) "今日" else "今天"
+        val yesterdayLabel = if (language == ResolvedAppLanguage.JA) "昨日" else "昨天"
         return grouped.map { (dateKey, sectionCards) ->
             val displayLabel = when (dateKey) {
-                todayDate -> "今天 · ${formatShortMonthDay(dateKey)}"
-                yesterdayDate -> "昨天 · ${formatShortMonthDay(dateKey)}"
+                todayDate -> "$todayLabel · ${formatShortMonthDay(dateKey)}"
+                yesterdayDate -> "$yesterdayLabel · ${formatShortMonthDay(dateKey)}"
                 else -> dateKey.replace("-", "·")
             }
             HistoryDateSection(
@@ -213,18 +228,27 @@ internal object StudyCardOperations {
     /**
      * 为历史列表单卡生成低干扰的 SRS 复习排期足标文案与语义类型。
      */
-    fun buildSrsStatusInfo(card: StudyCard, todayDate: String): HistorySrsBadgeInfo {
+    fun buildSrsStatusInfo(
+        card: StudyCard,
+        todayDate: String,
+        language: ResolvedAppLanguage = ResolvedAppLanguage.ZH,
+    ): HistorySrsBadgeInfo {
+        val isJa = language == ResolvedAppLanguage.JA
         if (isDueForReview(card, todayDate)) {
-            val reviewSuffix = if (card.reviewCount > 0) " · 已复习 ${card.reviewCount} 次" else ""
+            val reviewSuffix = if (card.reviewCount > 0) {
+                if (isJa) " · 復習${card.reviewCount}回" else " · 已复习 ${card.reviewCount} 次"
+            } else {
+                ""
+            }
             val label = if (card.nextReviewDate.isNotBlank()) {
                 val overdueDays = daysBetweenDates(card.nextReviewDate, todayDate)
                 if (overdueDays > 0) {
-                    "已逾期 $overdueDays 天$reviewSuffix"
+                    if (isJa) "${overdueDays}日超過$reviewSuffix" else "已逾期 $overdueDays 天$reviewSuffix"
                 } else {
-                    "今日到期$reviewSuffix"
+                    if (isJa) "本日まで$reviewSuffix" else "今日到期$reviewSuffix"
                 }
             } else {
-                "待巩固 · 今日到期"
+                if (isJa) "復習待ち · 本日まで" else "待巩固 · 今日到期"
             }
             return HistorySrsBadgeInfo(label = label, type = HistorySrsStatusType.DUE)
         }
@@ -232,15 +256,21 @@ internal object StudyCardOperations {
         if (card.isMastered && card.nextReviewDate.isNotBlank()) {
             val daysUntil = daysBetweenDates(todayDate, card.nextReviewDate).coerceAtLeast(1)
             val shortDate = formatShortMonthDay(card.nextReviewDate)
-            val label = "$daysUntil 天后复习 · $shortDate"
+            val label = if (isJa) "${daysUntil}日後に復習 · $shortDate" else "$daysUntil 天后复习 · $shortDate"
             return HistorySrsBadgeInfo(label = label, type = HistorySrsStatusType.SCHEDULED)
         }
 
         if (card.isMastered) {
-            return HistorySrsBadgeInfo(label = "已掌握", type = HistorySrsStatusType.SCHEDULED)
+            return HistorySrsBadgeInfo(
+                label = if (isJa) "習得済" else "已掌握",
+                type = HistorySrsStatusType.SCHEDULED,
+            )
         }
 
-        return HistorySrsBadgeInfo(label = "待首次掌握", type = HistorySrsStatusType.PENDING)
+        return HistorySrsBadgeInfo(
+            label = if (isJa) "未習得" else "待首次掌握",
+            type = HistorySrsStatusType.PENDING,
+        )
     }
 
     fun filterStudyCards(
@@ -354,10 +384,12 @@ internal object StudyCardOperations {
     fun computeWeeklyStats(
         allCards: List<StudyCard>,
         todayDate: String,
+        language: ResolvedAppLanguage = ResolvedAppLanguage.ZH,
     ): WeeklyStatsSnapshot {
         val groupedByDate = allCards.groupBy { it.createdDate }
         val dateFormat = SimpleDateFormat("yyyy-MM-dd", Locale.US)
         val shortDateFormat = SimpleDateFormat("MM/dd", Locale.US)
+        val weekdayMap = if (language == ResolvedAppLanguage.JA) WEEKDAY_LABELS_JA else WEEKDAY_LABELS_ZH
         val baseCalendar = Calendar.getInstance().apply {
             runCatching { dateFormat.parse(todayDate) }.getOrNull()?.let { time = it }
         }
@@ -371,7 +403,7 @@ internal object StudyCardOperations {
             val isToday = offset == 0
             DailyLearningStat(
                 dateKey = dateKey,
-                weekdayLabel = if (isToday) "今" else WEEKDAY_LABELS[dayCal.get(Calendar.DAY_OF_WEEK)].orEmpty(),
+                weekdayLabel = if (isToday) "今" else weekdayMap[dayCal.get(Calendar.DAY_OF_WEEK)].orEmpty(),
                 shortDate = shortDateFormat.format(dayCal.time),
                 totalCount = dayCards.size,
                 masteredCount = mastered,

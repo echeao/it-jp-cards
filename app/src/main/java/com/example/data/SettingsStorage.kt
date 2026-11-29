@@ -2,13 +2,17 @@ package com.example.data
 
 import android.content.Context
 import android.content.SharedPreferences
+import com.example.model.AppLanguage
 import com.example.model.AppThemeMode
+import com.example.model.GeminiModelDescriptor
 import com.example.model.GeminiModelOptions
 import com.example.model.GeminiTtsVoice
 import com.example.model.ReadingFontScale
 import com.example.model.StudyScenario
 import com.example.model.TtsPlaybackMode
 import com.example.model.TtsSpeechSpeed
+import org.json.JSONArray
+import org.json.JSONObject
 
 data class AppSettings(
     val apiKey: String = "",
@@ -20,6 +24,7 @@ data class AppSettings(
     val reminderHour: Int = 20,
     val reminderMinute: Int = 0,
     val themeMode: AppThemeMode = AppThemeMode.SYSTEM,
+    val appLanguage: AppLanguage = AppLanguage.SYSTEM,
     val fontScale: ReadingFontScale = ReadingFontScale.STANDARD,
     val ttsSpeechSpeed: TtsSpeechSpeed = TtsSpeechSpeed.NATURAL,
     val ttsPreferredVoiceId: String = "",
@@ -57,9 +62,11 @@ class SettingsStorage(context: Context) {
     }
 
     fun load(): AppSettings {
-        val rawModel = GeminiModelOptions.sanitizeModelName(
-            prefs.getString(KEY_MODEL_NAME, GeminiModelOptions.DEFAULT_MODEL),
-        )
+        val storedModel = prefs.getString(KEY_MODEL_NAME, GeminiModelOptions.DEFAULT_MODEL)
+        val rawModel = GeminiModelOptions.sanitizeModelName(storedModel)
+        if (!storedModel.isNullOrBlank() && storedModel != rawModel) {
+            prefs.edit().putString(KEY_MODEL_NAME, rawModel).apply()
+        }
         val rawBatch = prefs.getInt(KEY_BATCH_COUNT, 3)
             .takeIf { it in GeminiModelOptions.batchCounts }
             ?: 3
@@ -75,6 +82,7 @@ class SettingsStorage(context: Context) {
             reminderHour = hour,
             reminderMinute = minute,
             themeMode = AppThemeMode.fromNameOrDefault(prefs.getString(KEY_THEME_MODE, null)),
+            appLanguage = AppLanguage.fromNameOrDefault(prefs.getString(KEY_APP_LANGUAGE, null)),
             fontScale = ReadingFontScale.fromNameOrDefault(prefs.getString(KEY_FONT_SCALE, null)),
             ttsSpeechSpeed = TtsSpeechSpeed.fromNameOrDefault(prefs.getString(KEY_TTS_SPEED, null)),
             ttsPreferredVoiceId = prefs.getString(KEY_TTS_VOICE_ID, "").orEmpty(),
@@ -94,6 +102,63 @@ class SettingsStorage(context: Context) {
             .putString(KEY_MODEL_NAME, normalizedModel)
             .remove(KEY_API_KEY)
             .apply()
+    }
+
+    fun loadQuotaLedger(
+        currentPtDate: String = AiQuotaTracker.currentPacificDateString(),
+    ): AiQuotaLedger {
+        val raw = prefs.getString(KEY_AI_QUOTA_LEDGER, null)
+        return AiQuotaTracker.decodeLedger(raw, currentPtDate)
+    }
+
+    fun saveQuotaLedger(ledger: AiQuotaLedger) {
+        prefs.edit()
+            .putString(KEY_AI_QUOTA_LEDGER, AiQuotaTracker.encodeLedger(ledger))
+            .apply()
+    }
+
+    fun loadCachedLiveModels(): List<GeminiModelDescriptor> {
+        val raw = prefs.getString(KEY_LIVE_MODELS_CACHE, null)
+        if (raw.isNullOrBlank()) return emptyList()
+        return runCatching {
+            val arr = JSONArray(raw)
+            buildList {
+                for (i in 0 until arr.length()) {
+                    val obj = arr.optJSONObject(i) ?: continue
+                    val id = obj.optString("id").trim()
+                    if (id.isNotEmpty() && !GeminiModelOptions.isDeprecatedLegacyModel(id)) {
+                        add(
+                            GeminiModelDescriptor(
+                                id = id,
+                                displayName = obj.optString("display_name").trim(),
+                                isFromLiveApi = true,
+                            ),
+                        )
+                    }
+                }
+            }
+        }.getOrDefault(emptyList())
+    }
+
+    fun saveCachedLiveModels(models: List<GeminiModelDescriptor>) {
+        val arr = JSONArray()
+        models.forEach { item ->
+            if (item.id.isNotBlank()) {
+                arr.put(
+                    JSONObject().apply {
+                        put("id", item.id)
+                        put("display_name", item.displayName)
+                    },
+                )
+            }
+        }
+        prefs.edit()
+            .putString(KEY_LIVE_MODELS_CACHE, arr.toString())
+            .apply()
+    }
+
+    fun clearCachedLiveModels() {
+        prefs.edit().remove(KEY_LIVE_MODELS_CACHE).apply()
     }
 
     fun saveShowKana(showKana: Boolean) {
@@ -129,6 +194,10 @@ class SettingsStorage(context: Context) {
         prefs.edit().putString(KEY_THEME_MODE, mode.name).apply()
     }
 
+    fun saveAppLanguage(language: AppLanguage) {
+        prefs.edit().putString(KEY_APP_LANGUAGE, language.name).apply()
+    }
+
     fun saveFontScale(scale: ReadingFontScale) {
         prefs.edit().putString(KEY_FONT_SCALE, scale.name).apply()
     }
@@ -158,6 +227,8 @@ class SettingsStorage(context: Context) {
         const val SECRETS_PREFS_NAME = "it_jp_cards_secrets"
         const val KEY_API_KEY = "gemini_api_key"
         const val KEY_MODEL_NAME = "gemini_model_name"
+        const val KEY_AI_QUOTA_LEDGER = "ai_quota_ledger_json"
+        const val KEY_LIVE_MODELS_CACHE = "gemini_live_models_json"
         const val KEY_SHOW_KANA = "show_kana"
         const val KEY_BATCH_COUNT = "daily_batch_count"
         const val KEY_SCENARIO = "selected_scenario"
@@ -165,6 +236,7 @@ class SettingsStorage(context: Context) {
         const val KEY_REMINDER_HOUR = "daily_reminder_hour"
         const val KEY_REMINDER_MINUTE = "daily_reminder_minute"
         const val KEY_THEME_MODE = "app_theme_mode"
+        const val KEY_APP_LANGUAGE = "app_language"
         const val KEY_FONT_SCALE = "reading_font_scale"
         const val KEY_TTS_SPEED = "tts_speech_speed"
         const val KEY_TTS_VOICE_ID = "tts_preferred_voice_id"

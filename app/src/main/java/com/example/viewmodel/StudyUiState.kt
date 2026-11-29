@@ -1,6 +1,10 @@
 package com.example.viewmodel
 
+import com.example.data.AiQuotaLedger
+import com.example.data.AiQuotaTracker
 import com.example.data.CardJsonCodec
+import com.example.model.AiModelQuotaSnapshot
+import com.example.model.AppLanguage
 import com.example.model.AppTab
 import com.example.model.AppThemeMode
 import com.example.model.DailyLearningStat
@@ -9,10 +13,12 @@ import com.example.model.DeckCatalogEntry
 import com.example.model.DeckOrigin
 import com.example.model.DeckSourceFilter
 import com.example.model.DeckStudyStatusFilter
+import com.example.model.GeminiModelDescriptor
 import com.example.model.GeminiModelOptions
 import com.example.model.GeminiTtsVoice
 import com.example.model.HistoryFilter
 import com.example.model.ReadingFontScale
+import com.example.model.ResolvedAppLanguage
 import com.example.model.StudyCard
 import com.example.model.StudyScenario
 import com.example.model.TtsPlaybackMode
@@ -161,6 +167,10 @@ data class StudyUiState(
     val dailyBatchCount: Int = 3,
     val apiKey: String = "",
     val modelName: String = GeminiModelOptions.DEFAULT_MODEL,
+    val liveAvailableModels: List<GeminiModelDescriptor> = emptyList(),
+    val isFetchingModels: Boolean = false,
+    val aiQuotaLedger: AiQuotaLedger = AiQuotaLedger.empty(),
+    val quotaDatePt: String = AiQuotaTracker.currentPacificDateString(),
     val isGeneratorExpanded: Boolean = false,
     val isGenerating: Boolean = false,
     val reviewingHistoryCardId: String? = null,
@@ -186,6 +196,7 @@ data class StudyUiState(
     val reminderMinute: Int = 0,
     val themeMode: AppThemeMode = AppThemeMode.SYSTEM,
     val fontScale: ReadingFontScale = ReadingFontScale.STANDARD,
+    val appLanguage: AppLanguage = AppLanguage.SYSTEM,
     val ttsSpeechSpeed: TtsSpeechSpeed = TtsSpeechSpeed.NATURAL,
     val ttsPreferredVoiceId: String = "",
     val ttsPlaybackMode: TtsPlaybackMode = TtsPlaybackMode.AUTO,
@@ -218,6 +229,12 @@ data class StudyUiState(
 ) {
     val totalOfflineAvailableCount: Int
         get() = prefetchQueueCount + availableCustomDeckCount + availableBuiltInCount
+
+    val currentModelQuota: AiModelQuotaSnapshot
+        get() = aiQuotaLedger.snapshotFor(modelName, quotaDatePt)
+
+    fun quotaSnapshotFor(targetModel: String): AiModelQuotaSnapshot =
+        aiQuotaLedger.snapshotFor(GeminiModelOptions.sanitizeModelName(targetModel), quotaDatePt)
 
     val todayCards: List<StudyCard>
         get() = derivedMemo.todayBucket?.takeIf { it.matches(allCards, todayDate) }?.todayCards
@@ -359,8 +376,14 @@ data class StudyUiState(
     /**
      * 基于当前卡片集合与今日日期重新计算 7 日趋势、本周掌握总量与连续学习天数。
      */
-    fun withComputedWeeklyStats(): StudyUiState {
-        val snapshot = StudyCardOperations.computeWeeklyStats(allCards = allCards, todayDate = todayDate)
+    fun withComputedWeeklyStats(
+        resolvedLanguage: ResolvedAppLanguage = ResolvedAppLanguage.ZH,
+    ): StudyUiState {
+        val snapshot = StudyCardOperations.computeWeeklyStats(
+            allCards = allCards,
+            todayDate = todayDate,
+            language = resolvedLanguage,
+        )
         return copy(
             lastSevenDaysStats = snapshot.lastSevenDaysStats,
             weeklyMasteredCount = snapshot.weeklyMasteredCount,

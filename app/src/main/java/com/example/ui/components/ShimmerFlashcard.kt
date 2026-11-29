@@ -33,7 +33,9 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import com.example.R
 import com.example.ui.theme.LocalReducedMotion
 
 @Composable
@@ -103,7 +105,7 @@ fun ShimmerFlashcardSkeleton(
                         .background(shimmerBrush),
                 )
                 Text(
-                    text = "正在生成 $batchCount 张卡片（$modelName）…",
+                    text = stringResource(R.string.shimmer_generating, batchCount, modelName),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.primary,
                 )

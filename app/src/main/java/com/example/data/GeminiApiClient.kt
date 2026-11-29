@@ -2,6 +2,9 @@ package com.example.data
 
 import android.net.Uri
 import com.example.model.DailySummaryResult
+import com.example.model.GeminiModelDescriptor
+import com.example.model.GeminiModelOptions
+import com.example.model.ResolvedAppLanguage
 import com.example.model.StudyCard
 import com.example.model.StudyScenario
 import kotlinx.coroutines.Dispatchers
@@ -16,7 +19,185 @@ import java.net.SocketTimeoutException
 import java.net.URL
 import java.net.UnknownHostException
 
+class GeminiRateLimitException(message: String) : IllegalStateException(message)
+
 class GeminiApiClient {
+
+    /**
+     * 直连 Google Gemini Models API（GET /v1beta/models）实时拉取当前 API Key 账号下
+     * 支持 generateContent 的现役文本模型，自动过滤非文本/已停服旧世代并按 Flash 优先排序。
+     */
+    suspend fun fetchAvailableModels(
+        apiKey: String,
+        language: ResolvedAppLanguage = ResolvedAppLanguage.ZH,
+    ): Result<List<GeminiModelDescriptor>> = withContext(Dispatchers.IO) {
+        val isJa = language == ResolvedAppLanguage.JA
+        val trimmedKey = apiKey.trim()
+        if (trimmedKey.isEmpty()) {
+            return@withContext Result.failure(
+                IllegalArgumentException(
+                    if (isJa) "先に Gemini APIキーを入力してからモデル一覧を取得してください"
+                    else "请先填写 Gemini API Key 后再拉取可用模型",
+                ),
+            )
+        }
+
+        val collected = linkedMapOf<String, GeminiModelDescriptor>()
+        var pageToken: String? = null
+        var pageCount = 0
+
+        try {
+            do {
+                val query = buildString {
+                    append("pageSize=100")
+                    if (!pageToken.isNullOrBlank()) {
+                        append("&pageToken=")
+                        append(Uri.encode(pageToken))
+                    }
+                }
+                val endpoint = "https://generativelanguage.googleapis.com/v1beta/models?$query"
+                var connection: HttpURLConnection? = null
+                val responseText = try {
+                    connection = (URL(endpoint).openConnection() as HttpURLConnection).apply {
+                        requestMethod = "GET"
+                        connectTimeout = CONNECT_TIMEOUT_MS
+                        readTimeout = MODEL_LIST_READ_TIMEOUT_MS
+                        doInput = true
+                        setRequestProperty("Accept", "application/json")
+                        setRequestProperty("x-goog-api-key", trimmedKey)
+                    }
+                    val statusCode = connection.responseCode
+                    val body = readStream(
+                        if (statusCode in 200..299) connection.inputStream else connection.errorStream,
+                    )
+                    if (statusCode !in 200..299) {
+                        val apiError = extractApiErrorMessage(body, language)
+                        val friendly = if (isJa) {
+                            when (statusCode) {
+                                401, 403 -> "APIキーが無効または権限不足です（$statusCode）：$apiError"
+                                429 -> "モデル一覧の取得回数が上限に達しました（429）。しばらくして再試行してください"
+                                in 500..599 -> "Gemini サーバーで一時的なエラーが発生しました（$statusCode）"
+                                else -> "モデル一覧の取得に失敗しました（HTTP $statusCode）：$apiError"
+                            }
+                        } else {
+                            when (statusCode) {
+                                401, 403 -> "API Key 无效或无权限（$statusCode）：$apiError"
+                                429 -> "拉取模型列表过于频繁（429），请稍后再试"
+                                in 500..599 -> "Gemini 服务端暂时异常（$statusCode），请稍后重试"
+                                else -> "拉取可用模型失败（HTTP $statusCode）：$apiError"
+                            }
+                        }
+                        return@withContext Result.failure(IllegalStateException(friendly))
+                    }
+                    body
+                } finally {
+                    connection?.disconnect()
+                }
+
+                val parsedPage = parseAvailableModelsResponse(responseText)
+                parsedPage.forEach { descriptor ->
+                    collected.putIfAbsent(descriptor.id, descriptor)
+                }
+                pageToken = runCatching {
+                    JSONObject(responseText).optString("nextPageToken", "").trim().ifEmpty { null }
+                }.getOrNull()
+                pageCount++
+            } while (!pageToken.isNullOrBlank() && pageCount < 3)
+
+            val sorted = sortLiveModels(collected.values.toList())
+            if (sorted.isEmpty()) {
+                Result.failure(
+                    IllegalStateException(
+                        if (isJa) "この APIキーで利用可能な最新 Gemini テキストモデルが見つかりません"
+                        else "未在当前 API Key 下检测到可用的最新 Gemini 文本模型",
+                    ),
+                )
+            } else {
+                Result.success(sorted)
+            }
+        } catch (e: UnknownHostException) {
+            Result.failure(
+                IllegalStateException(
+                    if (isJa) "ネットワークに接続できません。接続状態を確認してください"
+                    else "无法连接网络，请检查网络连接后再拉取模型",
+                ),
+            )
+        } catch (e: SocketTimeoutException) {
+            Result.failure(
+                IllegalStateException(
+                    if (isJa) "モデル一覧の取得がタイムアウトしました。しばらくして再試行してください"
+                    else "拉取可用模型超时，请稍后重试",
+                ),
+            )
+        } catch (e: Exception) {
+            Result.failure(
+                IllegalStateException(
+                    e.message ?: if (isJa) "モデル一覧の取得に失敗しました" else "拉取可用模型失败，请稍后重试",
+                ),
+            )
+        }
+    }
+
+    internal fun parseAvailableModelsResponse(responseBody: String): List<GeminiModelDescriptor> {
+        val root = JSONObject(responseBody)
+        val arr = root.optJSONArray("models") ?: return emptyList()
+        val seen = linkedMapOf<String, GeminiModelDescriptor>()
+        for (i in 0 until arr.length()) {
+            val obj = arr.optJSONObject(i) ?: continue
+            val rawName = obj.optString("name", "").trim()
+            val modelId = rawName.removePrefix("models/").trim()
+            if (modelId.isEmpty()) continue
+            if (!isEligibleTextGenerationModel(modelId, obj.optJSONArray("supportedGenerationMethods"))) {
+                continue
+            }
+            val displayName = obj.optString("displayName", "").trim()
+            seen.putIfAbsent(
+                modelId,
+                GeminiModelDescriptor(
+                    id = modelId,
+                    displayName = displayName,
+                    isFromLiveApi = true,
+                ),
+            )
+        }
+        return sortLiveModels(seen.values.toList())
+    }
+
+    private fun isEligibleTextGenerationModel(
+        modelId: String,
+        methods: JSONArray?,
+    ): Boolean {
+        val lower = modelId.lowercase()
+        if (!lower.startsWith("gemini-")) return false
+        if (GeminiModelOptions.isDeprecatedLegacyModel(lower)) return false
+        if (NON_TEXT_MODEL_KEYWORDS.any { keyword -> lower.contains(keyword) }) return false
+        if (methods == null || methods.length() == 0) return false
+        for (i in 0 until methods.length()) {
+            if (methods.optString(i) == "generateContent") return true
+        }
+        return false
+    }
+
+    private fun sortLiveModels(models: List<GeminiModelDescriptor>): List<GeminiModelDescriptor> {
+        return models.sortedWith(
+            compareBy<GeminiModelDescriptor> { modelSortPriority(it.id) }
+                .thenBy { it.id.contains("preview", ignoreCase = true) || it.id.contains("exp", ignoreCase = true) }
+                .thenByDescending { it.id },
+        )
+    }
+
+    private fun modelSortPriority(modelId: String): Int {
+        val lower = modelId.lowercase()
+        val presetIndex = GeminiModelOptions.supportedModels.indexOf(lower)
+        if (presetIndex >= 0) return presetIndex
+        return when {
+            lower.contains("flash-lite") -> 10
+            lower.contains("flash") -> 11
+            lower.startsWith("gemini-4-") -> 15
+            lower.startsWith("gemini-3") -> 18
+            else -> 25
+        }
+    }
 
     suspend fun generateCards(
         apiKey: String,
@@ -24,11 +205,16 @@ class GeminiApiClient {
         scenario: StudyScenario,
         batchCount: Int,
         recentLearnedTerms: List<String>,
+        language: ResolvedAppLanguage = ResolvedAppLanguage.ZH,
     ): Result<List<StudyCard>> = withContext(Dispatchers.IO) {
+        val isJa = language == ResolvedAppLanguage.JA
         val trimmedKey = apiKey.trim()
         if (trimmedKey.isEmpty()) {
             return@withContext Result.failure(
-                IllegalArgumentException("请先在「设置 / 备份」页面填写并保存 Gemini API Key"),
+                IllegalArgumentException(
+                    if (isJa) "先に「設定」で Gemini APIキーを入力して保存してください"
+                    else "请先在「设置 / 备份」页面填写并保存 Gemini API Key",
+                ),
             )
         }
 
@@ -42,10 +228,11 @@ class GeminiApiClient {
             apiKey = trimmedKey,
             modelName = modelName,
             payload = payload,
-            networkErrorMsg = "无法连接网络，请检查当前网络连接",
-            timeoutErrorMsg = "请求超时，请检查网络或减少单次生成张数后重试",
-            httpFallbackPrefix = "请求失败",
-            genericFallbackMsg = "生成卡片失败，请稍后重试",
+            language = language,
+            networkErrorMsg = if (isJa) "ネットワークに接続できません。接続状態を確認してください" else "无法连接网络，请检查当前网络连接",
+            timeoutErrorMsg = if (isJa) "タイムアウトしました。枚数を減らすか、しばらくして再試行してください" else "请求超时，请检查网络或减少单次生成张数后重试",
+            httpFallbackPrefix = if (isJa) "リクエスト失敗" else "请求失败",
+            genericFallbackMsg = if (isJa) "カードの生成に失敗しました。再試行してください" else "生成卡片失败，请稍后重试",
         ).mapCatching { responseText ->
             CardJsonCodec.parseGeminiResponseBody(
                 responseBody = responseText,
@@ -65,17 +252,25 @@ class GeminiApiClient {
         scenario: StudyScenario,
         maxCards: Int,
         recentLearnedTerms: List<String>,
+        language: ResolvedAppLanguage = ResolvedAppLanguage.ZH,
     ): Result<List<StudyCard>> = withContext(Dispatchers.IO) {
+        val isJa = language == ResolvedAppLanguage.JA
         val trimmedKey = apiKey.trim()
         if (trimmedKey.isEmpty()) {
             return@withContext Result.failure(
-                IllegalArgumentException("请先在「设置 / 备份」页面填写并保存 Gemini API Key"),
+                IllegalArgumentException(
+                    if (isJa) "先に「設定」で Gemini APIキーを入力して保存してください"
+                    else "请先在「设置 / 备份」页面填写并保存 Gemini API Key",
+                ),
             )
         }
         val cleanedSource = sourceText.trim()
         if (cleanedSource.isEmpty()) {
             return@withContext Result.failure(
-                IllegalArgumentException("请先粘贴日语原文、工作消息或待解析的词条"),
+                IllegalArgumentException(
+                    if (isJa) "先に日本語原文・業務メッセージまたは解析したい語句を貼り付けてください"
+                    else "请先粘贴日语原文、工作消息或待解析的词条",
+                ),
             )
         }
 
@@ -90,10 +285,11 @@ class GeminiApiClient {
             apiKey = trimmedKey,
             modelName = modelName,
             payload = payload,
-            networkErrorMsg = "无法连接网络，请检查网络连接后再解析原文",
-            timeoutErrorMsg = "解析超时，请缩短粘贴文本或稍后重试",
-            httpFallbackPrefix = "解析失败",
-            genericFallbackMsg = "解析原文失败，请稍后重试",
+            language = language,
+            networkErrorMsg = if (isJa) "ネットワークに接続できません。オンライン接続後に解析してください" else "无法连接网络，请检查网络连接后再解析原文",
+            timeoutErrorMsg = if (isJa) "解析がタイムアウトしました。テキストを短くして再試行してください" else "解析超时，请缩短粘贴文本或稍后重试",
+            httpFallbackPrefix = if (isJa) "解析失敗" else "解析失败",
+            genericFallbackMsg = if (isJa) "原文の解析に失敗しました。再試行してください" else "解析原文失败，请稍后重试",
         ).mapCatching { responseText ->
             CardJsonCodec.parseGeminiResponseBody(
                 responseBody = responseText,
@@ -290,16 +486,24 @@ class GeminiApiClient {
         apiKey: String,
         modelName: String,
         todayCards: List<StudyCard>,
+        language: ResolvedAppLanguage = ResolvedAppLanguage.ZH,
     ): Result<DailySummaryResult> = withContext(Dispatchers.IO) {
+        val isJa = language == ResolvedAppLanguage.JA
         val trimmedKey = apiKey.trim()
         if (trimmedKey.isEmpty()) {
             return@withContext Result.failure(
-                IllegalArgumentException("尚未配置 Gemini API Key，请前往「设置 / 备份」填写后生成 AI 复习建议"),
+                IllegalArgumentException(
+                    if (isJa) "Gemini APIキーが未設定です。「設定」から入力するとAI復習アドバイスを生成できます"
+                    else "尚未配置 Gemini API Key，请前往「设置 / 备份」填写后生成 AI 复习建议",
+                ),
             )
         }
         if (todayCards.isEmpty()) {
             return@withContext Result.failure(
-                IllegalArgumentException("今日暂无学习卡片，生成卡片后即可查看今日小结"),
+                IllegalArgumentException(
+                    if (isJa) "今日の学習カードがありません。カードを作成してからまとめを確認してください"
+                    else "今日暂无学习卡片，生成卡片后即可查看今日小结",
+                ),
             )
         }
 
@@ -309,10 +513,11 @@ class GeminiApiClient {
             apiKey = trimmedKey,
             modelName = modelName,
             payload = payload,
-            networkErrorMsg = "无法连接网络，请检查网络连接后重试",
-            timeoutErrorMsg = "生成小结超时，请稍后重试",
-            httpFallbackPrefix = "生成小结失败",
-            genericFallbackMsg = "生成今日小结失败，请稍后重试",
+            language = language,
+            networkErrorMsg = if (isJa) "ネットワークに接続できません。接続を確認して再試行してください" else "无法连接网络，请检查网络连接后重试",
+            timeoutErrorMsg = if (isJa) "まとめの生成がタイムアウトしました。再試行してください" else "生成小结超时，请稍后重试",
+            httpFallbackPrefix = if (isJa) "まとめ生成失敗" else "生成小结失败",
+            genericFallbackMsg = if (isJa) "今日のまとめの生成に失敗しました。再試行してください" else "生成今日小结失败，请稍后重试",
         ).mapCatching { responseText ->
             parseDailySummaryResponse(responseText)
         }
@@ -327,11 +532,13 @@ class GeminiApiClient {
         apiKey: String,
         modelName: String,
         payload: JSONObject,
+        language: ResolvedAppLanguage,
         networkErrorMsg: String,
         timeoutErrorMsg: String,
         httpFallbackPrefix: String,
         genericFallbackMsg: String,
     ): Result<String> {
+        val isJa = language == ResolvedAppLanguage.JA
         val encodedModel = Uri.encode(modelName.trim())
         val endpoint =
             "https://generativelanguage.googleapis.com/v1beta/models/$encodedModel:generateContent"
@@ -361,14 +568,31 @@ class GeminiApiClient {
             )
 
             if (statusCode !in 200..299) {
-                val apiError = extractApiErrorMessage(responseText)
-                val friendlyError = when (statusCode) {
-                    400 -> "请求参数错误（400）：$apiError"
-                    401, 403 -> "API Key 无效或无权限（$statusCode）：$apiError"
-                    404 -> "所选模型「$modelName」不可用（404）：$apiError"
-                    429 -> "请求过于频繁或配额已用尽（429），请稍后再试"
-                    in 500..599 -> "Gemini 服务端暂时异常（$statusCode），请稍后重试"
-                    else -> "$httpFallbackPrefix（HTTP $statusCode）：$apiError"
+                val apiError = extractApiErrorMessage(responseText, language)
+                if (statusCode == 429) {
+                    return Result.failure(
+                        GeminiRateLimitException(
+                            if (isJa) "リクエスト超過または無料枠上限（429）です。flash-lite 切替やオフラインデッキをご利用ください"
+                            else "请求过于频繁或配额已用尽（429），可切换至 flash-lite 或改用离线词库",
+                        ),
+                    )
+                }
+                val friendlyError = if (isJa) {
+                    when (statusCode) {
+                        400 -> "リクエストパラメータエラー（400）：$apiError"
+                        401, 403 -> "APIキーが無効または権限不足です（$statusCode）：$apiError"
+                        404 -> "選択中のモデル「$modelName」は利用できません（404）：$apiError"
+                        in 500..599 -> "Gemini サーバーで一時的なエラーが発生しました（$statusCode）"
+                        else -> "$httpFallbackPrefix（HTTP $statusCode）：$apiError"
+                    }
+                } else {
+                    when (statusCode) {
+                        400 -> "请求参数错误（400）：$apiError"
+                        401, 403 -> "API Key 无效或无权限（$statusCode）：$apiError"
+                        404 -> "所选模型「$modelName」不可用（404）：$apiError"
+                        in 500..599 -> "Gemini 服务端暂时异常（$statusCode），请稍后重试"
+                        else -> "$httpFallbackPrefix（HTTP $statusCode）：$apiError"
+                    }
                 }
                 return Result.failure(IllegalStateException(friendlyError))
             }
@@ -510,8 +734,13 @@ class GeminiApiClient {
         }
     }
 
-    private fun extractApiErrorMessage(errorBody: String): String {
-        if (errorBody.isBlank()) return "无详细错误信息"
+    private fun extractApiErrorMessage(
+        errorBody: String,
+        language: ResolvedAppLanguage = ResolvedAppLanguage.ZH,
+    ): String {
+        if (errorBody.isBlank()) {
+            return if (language == ResolvedAppLanguage.JA) "詳細エラー情報なし" else "无详细错误信息"
+        }
         return runCatching {
             val obj = JSONObject(errorBody)
             obj.optJSONObject("error")?.optString("message").takeIf { !it.isNullOrBlank() }
@@ -522,5 +751,21 @@ class GeminiApiClient {
     private companion object {
         const val CONNECT_TIMEOUT_MS = 20_000
         const val READ_TIMEOUT_MS = 60_000
+        const val MODEL_LIST_READ_TIMEOUT_MS = 20_000
+
+        val NON_TEXT_MODEL_KEYWORDS = listOf(
+            "tts",
+            "image",
+            "imagen",
+            "veo",
+            "embedding",
+            "aqa",
+            "audio",
+            "live",
+            "robotics",
+            "computer-use",
+            "deep-research",
+            "vision",
+        )
     }
 }

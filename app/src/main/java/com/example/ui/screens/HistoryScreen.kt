@@ -40,9 +40,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.example.R
+import com.example.data.LocalAppLanguage
 import com.example.model.HistoryFilter
 import com.example.model.StudyCard
 import com.example.model.StudyScenario
@@ -135,7 +138,7 @@ fun HistoryScreen(
                         isRecallMaskEnabled = uiState.isRecallMaskEnabled,
                         onToggleRecallMask = onToggleRecallMask,
                         onSavePersonalNote = onSavePersonalNote,
-                        bannerTitle = "到期复习 · 返回历史",
+                        bannerTitle = stringResource(R.string.history_due_review_banner_title),
                         bannerTestTag = "history_due_review_mode_banner",
                     )
                 } else {
@@ -178,9 +181,10 @@ private fun HistoryListContent(
     onDeleteCard: (cardId: String) -> Unit,
     onOpenDeckBrowserWithQuery: (String) -> Unit,
 ) {
+    val appLanguage = LocalAppLanguage.current
     val filteredCards = uiState.filteredHistoryCards
-    val groupedSections = remember(filteredCards, uiState.todayDate) {
-        StudyCardOperations.groupHistoryCardsByDate(filteredCards, uiState.todayDate)
+    val groupedSections = remember(filteredCards, uiState.todayDate, appLanguage) {
+        StudyCardOperations.groupHistoryCardsByDate(filteredCards, uiState.todayDate, appLanguage)
     }
     var pendingDeleteCard by remember { mutableStateOf<StudyCard?>(null) }
     var isScenarioDrawerExpanded by rememberSaveable { mutableStateOf(false) }
@@ -313,8 +317,9 @@ private fun HistoryListContent(
                                 card.nextReviewDate,
                                 card.createdDate,
                                 uiState.todayDate,
+                                appLanguage,
                             ) {
-                                StudyCardOperations.buildSrsStatusInfo(card, uiState.todayDate)
+                                StudyCardOperations.buildSrsStatusInfo(card, uiState.todayDate, appLanguage)
                             }
                             HistoryCardItem(
                                 card = card,
@@ -346,20 +351,28 @@ private fun HistoryListContent(
     }
 
     pendingDeleteCard?.let { cardToDelete ->
+        val favLabel = stringResource(R.string.badge_favorited_star)
+        val statusLabel = stringResource(
+            if (cardToDelete.isMastered) R.string.badge_mastered else R.string.badge_pending_review,
+        )
         val statusTags = buildList {
-            if (cardToDelete.isFavorite) add("已收藏星标")
-            if (cardToDelete.isMastered) add("已掌握") else add("待复习")
+            if (cardToDelete.isFavorite) add(favLabel)
+            add(statusLabel)
         }.joinToString(" · ")
 
         DangerousActionConfirmDialog(
             dangerLevel = DangerLevel.CAUTION,
-            title = "删除词卡「${cardToDelete.targetTerm}」？",
-            description = "将从本地学习历史中移除这张卡片（删除后仍可在底部提示条点击「撤销」快速恢复）。",
+            title = stringResource(R.string.history_delete_card_title, cardToDelete.targetTerm),
+            description = stringResource(R.string.history_delete_card_desc),
             impactPoints = listOf(
-                "当前状态：$statusTags（${cardToDelete.category}）",
-                "若该词条属于内置或自建离线词库，删除后将重新回到待学池",
+                stringResource(
+                    R.string.history_delete_card_impact_status,
+                    statusTags,
+                    "（${cardToDelete.category}）",
+                ),
+                stringResource(R.string.history_delete_card_impact_pool),
             ),
-            confirmLabel = "确认删除",
+            confirmLabel = stringResource(R.string.history_delete_confirm),
             dialogTestTag = "delete_card_confirm_dialog",
             confirmButtonTestTag = "confirm_delete_card_button",
             onConfirm = {
@@ -396,10 +409,10 @@ private fun HistoryEmptyState(
             )
             Text(
                 text = when {
-                    uiState.allCards.isEmpty() -> "还没有任何历史卡片"
-                    uiState.historyFilter == HistoryFilter.DUE -> "当前没有到期复习词条"
-                    uiState.historyFilter == HistoryFilter.MISTAKES -> "当前暂无错题记录"
-                    else -> "已学历史中未找到匹配卡片"
+                    uiState.allCards.isEmpty() -> stringResource(R.string.history_empty_no_cards_title)
+                    uiState.historyFilter == HistoryFilter.DUE -> stringResource(R.string.history_empty_no_due_title)
+                    uiState.historyFilter == HistoryFilter.MISTAKES -> stringResource(R.string.history_empty_no_mistakes_title)
+                    else -> stringResource(R.string.history_empty_no_match_title)
                 },
                 style = MaterialTheme.typography.titleMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -407,14 +420,10 @@ private fun HistoryEmptyState(
             )
             Text(
                 text = when {
-                    uiState.allCards.isEmpty() ->
-                        "在「今日卡片」抽卡或生成词条后，所有记录都会自动归档在这里方便随时复习。"
-                    uiState.historyFilter == HistoryFilter.DUE ->
-                        "已掌握的卡片将按 1 → 3 → 7 → 14 → 30 天间隔自动回归提醒。"
-                    uiState.historyFilter == HistoryFilter.MISTAKES ->
-                        "在卡片自测中答错的词条会自动收入错题本，便于集中攻克。"
-                    else ->
-                        "尝试调整筛选条件，或前往内置 ${uiState.totalBuiltInDeckCount} 词库与自建词库检索。"
+                    uiState.allCards.isEmpty() -> stringResource(R.string.history_empty_no_cards_desc)
+                    uiState.historyFilter == HistoryFilter.DUE -> stringResource(R.string.history_empty_no_due_desc)
+                    uiState.historyFilter == HistoryFilter.MISTAKES -> stringResource(R.string.history_empty_no_mistakes_desc)
+                    else -> stringResource(R.string.history_empty_no_match_desc)
                 },
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -426,7 +435,7 @@ private fun HistoryEmptyState(
                     onClick = onResetFilters,
                     modifier = Modifier.testTag("history_reset_filters_button"),
                 ) {
-                    Text("重置筛选条件")
+                    Text(stringResource(R.string.deck_browser_reset_filters))
                 }
             }
 
@@ -455,9 +464,9 @@ private fun HistoryEmptyState(
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
                         text = if (queryTrimmed.isNotEmpty()) {
-                            "去全量词库（${uiState.totalBuiltInDeckCount}+）检索「${queryTrimmed.take(12)}」"
+                            stringResource(R.string.history_empty_search_all_decks_query, queryTrimmed.take(12))
                         } else {
-                            "浏览全部词库（${uiState.totalBuiltInDeckCount}+）"
+                            stringResource(R.string.history_empty_browse_all_decks)
                         },
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,

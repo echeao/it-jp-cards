@@ -24,9 +24,11 @@
   ```bash
   gradle :app:assembleDebug
   ```
-- **运行本地 JVM 单元测试与 Robolectric 测试**（含 `ExampleUnitTest`、`ExampleRobolectricTest`、`OfflineCardRepositoryTest`、`CloudTtsAndCodecTest`、`StudyViewModelTest`、`SettingsAndMotionUiTest`）：
+- **运行本地 JVM 单元测试与 Robolectric 测试**（含 `ExampleUnitTest`、`LocalizationUnitTest`、`GeminiModelAndQuotaUnitTest`、`BuiltInDeckIntegrityUnitTest`、`ExampleRobolectricTest`、`OfflineCardRepositoryTest`、`CloudTtsAndCodecTest`、`StudyViewModelTest`、`SettingsAndMotionUiTest`）：
   ```bash
   gradle :app:testDebugUnitTest
+  # 离线容器下可单独运行零网络依赖的纯 JVM 单测：
+  gradle :app:testDebugUnitTest --tests "*UnitTest*"
   ```
 - **禁止随意运行 `gradle clean`**：会大幅拖慢增量构建速度。
 
@@ -34,10 +36,10 @@
 
 ## 2. 常见需求的标准扩展路径
 
-### 2.1 新增或自定义 Gemini 模型选项
+### 2.1 新增、拉取或自定义 Gemini 模型与免费额度
 
-1. 在 `model/StudyModels.kt` 的 `GeminiModelOptions.presetModels` 列表中添加新预设项（含 `id`、`badge`、`description`，如需设为默认同步更新 `DEFAULT_MODEL`）。
-2. 用户亦可直接在「设置 / 备份 → Gemini API 与模型」下拉选择「自定义模型 ID…」手动输入任意 Gemini 模型名（自动去除 `models/` 前缀），`GeminiModelOptions.sanitizeModelName()` 会自动放行合法自定义模型并迁移历史占位符模型名。
+1. 在 `model/StudyModels.kt` 的 `GeminiModelOptions.supportedModels` 中维护当前有效预设（并同步维护 `DEFAULT_MODEL`、`modelBadge()` 与 `defaultFreeTierRpd()` 免费参考上限，已停服模型加入 `retiredLegacyModels` / `isDeprecatedLegacyModel()` 自动迁移）。
+2. 用户亦可在「设置 / 备份 → Gemini AI 引擎」点击「联网拉取」实时同步当前 API Key 账号下可用的 Gemini 文本模型，或下拉选择「自定义模型 ID…」手填任意现役模型名（自动去除 `models/` 前缀），并在额度卡内自由调整每日上限或校准今日已用次数。
 
 ### 2.2 新增一个职场训练场景
 
@@ -47,9 +49,15 @@
 
 ### 2.3 扩充内置离线词库或批量生成 500+ 自建大词库
 
-- **模块化内置离线词库（APK 内置，当前 549 张）**：`OfflineCardRepository` 会自动加载 `assets/offline_it_jp_deck.json`（20 张）与 `assets/decks/*.json`（40 张核心扩充 + 489 张精校大词库）下全部词库并按 `target_term` 自动去重。直接向 `app/src/main/assets/decks/` 放入新的 JSON 文件即可无缝扩容。
-- **500+ 自建大词库批量生成与校验脚本（推荐）**：使用仓库根目录的零依赖 Python 3 脚本 `scripts/generate_offline_deck.py`（支持 12 大 IT 职场子主题、断点续跑与自动排除内置词条）：
+- **模块化内置离线词库（APK 内置，当前 1,000 张）**：`OfflineCardRepository` 会自动加载 `assets/offline_it_jp_deck.json`（20 张）与 `assets/decks/*.json`（40 张核心扩充 + 489 张精校大词库 + 5 个 N2–N1 高痛点实战专题包共 451 张）下全部词库并按 `target_term` 自动去重。直接向 `app/src/main/assets/decks/` 放入新的 JSON 文件即可无缝扩容。
+- **自建大词库批量生成与全库质量门禁脚本（推荐）**：使用仓库根目录的零依赖 Python 3 脚本 `scripts/generate_offline_deck.py`（支持 12 大 IT 职场子主题、断点续跑、全库跨包去重与质量门禁校验、自测选项均衡重排）：
   ```bash
+  # 全量校验所有内置词库（唯一性、四大场景分布、示例词库防碰撞、假名纯度、JIS 汉字与自测均衡）
+  python3 scripts/generate_offline_deck.py --validate-all-builtin
+
+  # 按 0/1/2 均衡重排指定词库包的自测选项顺序
+  python3 scripts/generate_offline_deck.py --rebalance-quizzes app/src/main/assets/decks/my_pack.json
+
   # 在本地终端批量生成 500 张 IT 日语离线词库（支持中断后重跑自动续传）
   GEMINI_API_KEY="你的Key" python3 scripts/generate_offline_deck.py --target 500 --output my_it_jp_500.json
 
@@ -82,6 +90,12 @@ python3 scripts/generate_bundled_audio.py --engine edge --edge-voice ja-JP-Nanam
 
 生成完成后直接重新编译 APK 即可，`CloudJapaneseTtsClient` 会自动发现并作为 Priority #0 零延迟离线播放。
 
+### 2.6 新增或修改多语言 UI 文案（简体中文 / 日本語）
+
+1. 所有界面可见文案、弹窗、无障碍 `contentDescription`、Toast 提示、每日通知与桌面小组件文案必须同步添加至 `app/src/main/res/values/strings.xml`（简体中文默认）与 `app/src/main/res/values-ja/strings.xml`（日本語），确保键名与格式占位符 1:1 对称。
+2. Compose 界面直接使用 `stringResource(R.string.*)`，纯函数日期/SRS/周历格式化通过 `LocalAppLanguage.current` 读取当前已解析语言；ViewModel、TTS、通知与桌面小组件统一经 `AppLocaleManager.localizedContext(context, appLanguage)` 解析文案。
+3. 闪卡学习内容本身（`meaningCn`、`logicBreakdown`、`exampleTranslation`、自测题解析、内置词库与 AI 制卡/小结输出）保持中文不变。
+
 ---
 
 ## 3. 核心 UI `testTag` 速查表
@@ -106,7 +120,7 @@ python3 scripts/generate_bundled_audio.py --engine edge --edge-voice ja-JP-Nanam
 - `toggle_generator_button` — 顶行 `抽卡` 主胶囊（呼出抽卡底部弹窗）
 - `generator_panel`、`generator_mode_segmented`、`generator_mode_offline_draw`、`generator_mode_paste_analyze`
 - `scenario_dropdown`、`batch_count_segmented`、`batch_count_1/3/5`
-- `offline_draw_primary_button`、`generate_cards_button`、`today_open_deck_browser_button`、`goto_settings_inline_button`
+- `offline_draw_primary_button`、`generate_cards_button`、`generator_ai_quota_strip`、`today_open_deck_browser_button`、`goto_settings_inline_button`
 - `paste_source_input`、`clear_paste_source_button`、`paste_extract_count_segmented`、`paste_extract_count_1/3/5`、`auto_favorite_pasted_switch`、`extract_from_text_button`
 - `empty_draw_offline_button`、`empty_goto_settings_button` — 空状态主抽卡与配置入口按钮
 - `today_cards_pager` — `HorizontalPager` 容器
@@ -161,9 +175,9 @@ python3 scripts/generate_bundled_audio.py --engine edge --edge-voice ja-JP-Nanam
 
 - **设置首页**：`settings_overview_header`（单行品牌状态栏）、`appearance_settings_card`、`appearance_settings_row`、`tts_settings_card`、`test_tts_voice_button`、`daily_reminder_card`、`reminder_time_row`、`reminder_time_text`、`daily_reminder_switch`、`api_config_expand_row`、`open_deck_browser_button`、`backup_sheet_row`、`advanced_maintenance_row`
 - **底部弹窗（ModalBottomSheet）**：
-  - 外观与字号：`appearance_sheet_content`、`theme_mode_segmented`、`theme_mode_system/light/dark`、`font_scale_segmented`、`font_scale_standard/large`
+  - 显示与语言（原外观与字号）：`appearance_sheet_content`、`app_language_segmented`、`app_language_system/zh/ja`、`theme_mode_segmented`、`theme_mode_system/light/dark`、`font_scale_segmented`、`font_scale_standard/large`
   - 日语语音：`voice_sheet_content`、`sheet_test_tts_voice_button`、`bundled_audio_pack_status`、`active_fallback_tts_status`、`tts_speed_segmented`、`tts_speed_slow/natural/native`、`tts_mode_segmented`、`tts_mode_auto/cloud_free/system_only`、`gemini_tts_voice_dropdown`、`tts_voice_dropdown`、`sheet_clear_tts_cache_button`、`open_tts_system_settings_button`
-  - Gemini AI：`ai_config_sheet_content`、`api_key_input`、`toggle_api_key_visibility_button`、`model_dropdown`、`model_option_custom`、`custom_model_input`、`save_settings_button`
+  - Gemini AI（`SettingsAiConfigSheet.kt`）：`ai_config_sheet_content`、`api_key_input`、`toggle_api_key_visibility_button`、`live_models_synced_badge`、`fetch_live_models_button`、`model_dropdown`、`model_option_<modelId>`、`model_option_custom`、`custom_model_input`、`ai_quota_summary_card`、`ai_quota_remaining_text`、`ai_quota_edit_toggle_button`、`ai_quota_editor_panel`、`ai_quota_preset_<20|50|100|250>`、`ai_quota_custom_limit_input`、`ai_quota_apply_limit_button`、`ai_quota_reset_used_button`、`ai_quota_restore_default_button`、`save_settings_button`
   - 备份与恢复：`backup_sheet_content`、`export_json_button`、`import_json_button`
 - **二级页「高级与数据维护」（`SettingsMaintenanceScreen`）**：
   - `settings_maintenance_screen`、`maintenance_back_button`、`offline_prefetch_card`、`builtin_inventory_tile`、`custom_inventory_tile`、`prefetch_inventory_tile`、`builtin_remaining_count_text`、`custom_deck_remaining_count_text`、`prefetch_queue_count_text`、`prefetch_offline_button`、`import_offline_deck_button`
@@ -176,12 +190,15 @@ python3 scripts/generate_bundled_audio.py --engine edge --edge-voice ja-JP-Nanam
 ## 4. 常见问题排查
 
 1. **为什么离线抽卡抽不到新卡？**
-   - 检查 `offline_queue.json`、`custom_offline_deck.json` 与内置 549 张词库（`assets/offline_it_jp_deck.json` + `assets/decks/*.json`）中的词条是否都已出现在当前 `allCards` 中（去重按归一化后的 `targetTerm` 判断）。在设置页导入通过 `scripts/generate_offline_deck.py` 生成的扩展离线词库 JSON，或在联网时预缓存新卡片即可恢复。
+   - 检查 `offline_queue.json`、`custom_offline_deck.json` 与内置 1,000 张词库（`assets/offline_it_jp_deck.json` + `assets/decks/*.json`）中的词条是否都已出现在当前 `allCards` 中（去重按归一化后的 `targetTerm` 判断）。在设置页导入通过 `scripts/generate_offline_deck.py` 生成的扩展离线词库 JSON，或在联网时预缓存新卡片即可恢复。
 2. **手机只有中文语音包（无日语系统 TTS）怎么办？语音缓存规则是什么？**
-   - APK 已内置 **1,123 条** `ja-JP-NanamiNeural` 神经日语真人 `.m4a` 离线音频（12.68 MB，100% 覆盖 549 内置词卡 + 16 示例卡 + 设置试听句），完全断网、无系统日语包也能零延迟秒播；
-   - 对于用户新粘贴原文生成的词卡，默认采用「AI 真人优先」管线：已配置 Gemini API Key 时调用 Gemini 原生真人日语并**永久缓存到本机 `filesDir/tts_audio_cache/gm_*.wav`**；未配 Key 或选择「免 Key 云端」时走 Google 免 Key 云端实时流式播放（**仅在线播报、绝不占用本机离线缓存**，播放结束自动清理临时文件）。
+   - APK 已内置 **1,123 条** `ja-JP-NanamiNeural` 神经日语真人 `.m4a` 离线音频（12.68 MB，覆盖原 549 内置词卡 + 16 示例卡 + 设置试听句），完全断网、无系统日语包也能零延迟秒播；
+   - 对于新增 451 词及用户新粘贴原文生成的词卡，默认采用「AI 真人优先」按需联网管线：已配置 Gemini API Key 时调用 Gemini 原生真人日语并**永久缓存到本机 `filesDir/tts_audio_cache/gm_*.wav`**；未配 Key 或选择「免 Key 云端」时走 Google 免 Key 云端实时流式播放（**仅在线播报、绝不占用本机离线缓存**，播放结束自动清理临时文件）。
 3. **为什么不直接把依赖全取消注释？**
    - `app/build.gradle.kts` 中注释掉的依赖（Room、Retrofit、Firebase 等）是为了控制 APK 体积和加速构建；仅当新需求确实引入对应能力时再按需取消注释。
 4. **动效与无障碍 / UI 断言注意事项**：
    - 应用通过 `LocalReducedMotion` 自动读取系统 `Settings.Global.ANIMATOR_DURATION_SCALE == 0f` 降级动画，无需在设置页新增开关；
    - 凡使用 `RollingCounterText` 的进度徽章（如 `today_progress_text`）均通过外层 `clearAndSetSemantics { text = AnnotatedString(...) }` 保持完整文本语义，使用 `StationeryAudioWave` 的朗读按钮均显式透传 `contentDescription`，确保无障碍朗读与 UI 文本断言稳定兼容。
+5. **多语言热切换防闪退红线（`LocalContext` 不可替换为原始 `createConfigurationContext`）**：
+   - `baseContext.createConfigurationContext(config)` 返回的底层 `ContextImpl` 不继承 `ContextWrapper` 且不包含 `MainActivity`，若直接覆写 `LocalContext` 会导致 `rememberLauncherForActivityResult`（`LocalActivityResultRegistryOwner`）与 `BackHandler`（`LocalOnBackPressedDispatcherOwner`）在进入设置页时抛出 `IllegalStateException`；
+   - 必须始终经由 `AppLocaleManager.localizedContext()` 返回的 `LocalizedContextWrapper`（保留 `baseContext = MainActivity`，仅覆写 `getResources()` / `getAssets()`）并在 `MainActivity` 显式透传宿主 `Owner`，同时对所有 SAF / 权限 `.launch()` 调用做好 `runCatching` 防 `ActivityNotFoundException`。

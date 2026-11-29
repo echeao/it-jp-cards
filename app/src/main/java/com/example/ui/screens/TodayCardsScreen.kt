@@ -61,6 +61,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.text
@@ -69,6 +70,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.lerp
+import com.example.R
 import com.example.model.StudyScenario
 import com.example.ui.components.DailySummaryDialog
 import com.example.ui.components.FlashcardView
@@ -181,12 +183,12 @@ fun TodayCardsScreen(
                         ) {
                             Icon(
                                 imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                                contentDescription = "返回今日",
+                                contentDescription = stringResource(R.string.cd_back_today),
                                 tint = MaterialTheme.colorScheme.inversePrimary,
                                 modifier = Modifier.size(18.dp),
                             )
                             Text(
-                                text = "历史复习 · 返回今日",
+                                text = stringResource(R.string.today_history_review_banner),
                                 style = MaterialTheme.typography.labelLarge,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
@@ -301,6 +303,11 @@ fun TodayCardsScreen(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 ) {
+                                    val progressSemantics = stringResource(
+                                        R.string.today_progress_semantics,
+                                        masteredToday,
+                                        totalToday,
+                                    )
                                     Row(
                                         verticalAlignment = Alignment.CenterVertically,
                                         modifier = Modifier
@@ -309,12 +316,12 @@ fun TodayCardsScreen(
                                                 scaleY = progressPopScale.value
                                             }
                                             .clearAndSetSemantics {
-                                                text = AnnotatedString("今日 $masteredToday/$totalToday")
+                                                text = AnnotatedString(progressSemantics)
                                             }
                                             .testTag("today_progress_text"),
                                     ) {
                                         Text(
-                                            text = "今日 ",
+                                            text = stringResource(R.string.today_progress_prefix),
                                             style = MaterialTheme.typography.titleMedium.copy(
                                                 fontWeight = FontWeight.SemiBold,
                                             ),
@@ -354,7 +361,7 @@ fun TodayCardsScreen(
                                 ) {
                                     if (todayCards.isNotEmpty()) {
                                         TodayTopActionPill(
-                                            label = "小结",
+                                            label = stringResource(R.string.today_action_summary),
                                             icon = Icons.Rounded.Summarize,
                                             isPrimary = false,
                                             onClick = onOpenDailySummary,
@@ -363,7 +370,7 @@ fun TodayCardsScreen(
                                     }
 
                                     TodayTopActionPill(
-                                        label = "抽卡",
+                                        label = stringResource(R.string.today_action_draw),
                                         icon = Icons.Rounded.Add,
                                         isPrimary = true,
                                         onClick = onToggleGeneratorPanel,
@@ -428,15 +435,21 @@ fun TodayCardsScreen(
                                                 tint = MaterialTheme.colorScheme.tertiary,
                                                 modifier = Modifier.size(14.dp),
                                             )
-                                            val dueLabel = buildString {
-                                                append("待复习 ${uiState.dueReviewCount} 张")
-                                                if (uiState.mistakeCount > 0) {
-                                                    append(" · 错题 ${uiState.mistakeCount}")
-                                                }
-                                                if (!uiState.isOnline) {
-                                                    append(" · 离线")
-                                                }
+                                            val duePrefix = stringResource(
+                                                R.string.today_due_banner_prefix,
+                                                uiState.dueReviewCount,
+                                            )
+                                            val dueMistakes = if (uiState.mistakeCount > 0) {
+                                                stringResource(R.string.today_due_banner_mistakes, uiState.mistakeCount)
+                                            } else {
+                                                ""
                                             }
+                                            val dueOffline = if (!uiState.isOnline) {
+                                                stringResource(R.string.today_due_banner_offline)
+                                            } else {
+                                                ""
+                                            }
+                                            val dueLabel = duePrefix + dueMistakes + dueOffline
                                             Text(
                                                 text = dueLabel,
                                                 style = MaterialTheme.typography.labelMedium.copy(
@@ -447,7 +460,7 @@ fun TodayCardsScreen(
                                             )
                                         }
                                         Text(
-                                            text = "去复习 →",
+                                            text = stringResource(R.string.today_due_banner_cta),
                                             style = MaterialTheme.typography.labelMedium.copy(
                                                 fontWeight = FontWeight.SemiBold,
                                             ),
@@ -480,7 +493,10 @@ fun TodayCardsScreen(
                                             modifier = Modifier.size(14.dp),
                                         )
                                         Text(
-                                            text = "离线模式 · 本地词库余 ${uiState.totalOfflineAvailableCount} 张",
+                                            text = stringResource(
+                                                R.string.today_offline_banner,
+                                                uiState.totalOfflineAvailableCount,
+                                            ),
                                             style = MaterialTheme.typography.labelMedium,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis,
@@ -659,6 +675,7 @@ fun TodayCardsScreen(
                 isOnline = uiState.isOnline,
                 hasApiKey = uiState.apiKey.isNotBlank(),
                 modelName = uiState.modelName,
+                currentModelQuota = uiState.currentModelQuota,
                 prefetchQueueCount = uiState.prefetchQueueCount,
                 availableCustomDeckCount = uiState.availableCustomDeckCount,
                 availableBuiltInCount = uiState.availableBuiltInCount,
@@ -840,7 +857,7 @@ private fun TodayFloatingStudyDock(
                 ) {
                     Icon(
                         imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowLeft,
-                        contentDescription = "上一张",
+                        contentDescription = stringResource(R.string.cd_prev_card),
                         modifier = Modifier.size(22.dp),
                     )
                 }
@@ -898,7 +915,7 @@ private fun TodayFloatingStudyDock(
                 ) {
                     Icon(
                         imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
-                        contentDescription = "下一张",
+                        contentDescription = stringResource(R.string.cd_next_card),
                         modifier = Modifier.size(22.dp),
                     )
                 }

@@ -11,6 +11,10 @@ import android.os.Bundle
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import android.speech.tts.Voice
+import androidx.annotation.StringRes
+import com.example.R
+import com.example.data.AppLocaleManager
+import com.example.model.AppLanguage
 import com.example.model.GeminiTtsVoice
 import com.example.model.TtsPlaybackMode
 import com.example.model.TtsSpeechSpeed
@@ -70,8 +74,14 @@ class JapaneseTtsManager(
     private var geminiVoice: GeminiTtsVoice = GeminiTtsVoice.KORE
     private var geminiApiKey: String = ""
     private var isDeviceOnline: Boolean = true
+    private var appLanguage: AppLanguage = AppLanguage.SYSTEM
     private var discoveredSystemVoices: List<Voice> = emptyList()
     private var audioFocusRequest: AudioFocusRequest? = null
+
+    private fun localizedCtx(): Context = AppLocaleManager.localizedContext(appContext, appLanguage)
+
+    private fun str(@StringRes id: Int, vararg args: Any): String =
+        if (args.isEmpty()) localizedCtx().getString(id) else localizedCtx().getString(id, *args)
 
     /** 大模型离线缓存数量内存快照，在 IO 线程刷新，避免主线程频繁 listFiles。 */
     @Volatile
@@ -189,6 +199,7 @@ class JapaneseTtsManager(
         geminiTtsVoice: GeminiTtsVoice,
         apiKey: String,
         isOnline: Boolean,
+        appLanguage: AppLanguage = this.appLanguage,
     ) {
         val systemVoiceChanged = preferredSystemVoiceId != systemVoiceId.trim() || isDeviceOnline != isOnline
         speechSpeed = speed
@@ -197,6 +208,7 @@ class JapaneseTtsManager(
         geminiVoice = geminiTtsVoice
         geminiApiKey = apiKey.trim()
         isDeviceOnline = isOnline
+        this.appLanguage = appLanguage
 
         val engine = tts
         if (isSystemTtsReady && engine != null) {
@@ -218,9 +230,9 @@ class JapaneseTtsManager(
             cachedClipCountSnapshot = withContext(Dispatchers.IO) { cloudClient.countCachedClips() }
             publishStatus()
             if (removed > 0) {
-                onStatusMessage("已清空 $removed 条大模型离线语音缓存")
+                onStatusMessage(str(R.string.tts_toast_cache_cleared, removed))
             } else {
-                onStatusMessage("当前暂无大模型语音缓存")
+                onStatusMessage(str(R.string.tts_toast_cache_empty))
             }
         }
     }
@@ -320,9 +332,9 @@ class JapaneseTtsManager(
             if (!speakWithSystemTts(rawKey = rawKey, naturalText = naturalText)) {
                 _speakingText.value = null
                 val hint = if (playbackMode == TtsPlaybackMode.CLOUD_FREE) {
-                    "免 Key 云端语音不进行离线缓存；如需离线收听，请联网或切换「AI 真人」缓存大模型语音"
+                    str(R.string.tts_toast_offline_free_no_cache)
                 } else {
-                    "当前离线且该词条尚未缓存大模型真人发音，联网用 Gemini 朗读一次后即可永久离线收听"
+                    str(R.string.tts_toast_offline_gemini_uncached)
                 }
                 onStatusMessage(hint)
             }
@@ -333,7 +345,11 @@ class JapaneseTtsManager(
         //    - Gemini Human TTS (persisted to offline cache)
         //    - Google Free Cloud TTS (ephemeral stream, NEVER persisted to offline cache)
         _speakingText.value = rawKey
-        lastPlayedSourceLabel = if (useGeminiFirst) "Gemini · ${geminiVoice.voiceName}" else "免 Key 云端"
+        lastPlayedSourceLabel = if (useGeminiFirst) {
+            "Gemini · ${geminiVoice.voiceName}"
+        } else {
+            str(R.string.tts_fallback_badge_free)
+        }
         publishStatus()
         activeCloudJob = scope.launch {
             val clip: CloudAudioClip? = if (useGeminiFirst) {
@@ -367,33 +383,40 @@ class JapaneseTtsManager(
             } else {
                 _speakingText.value = null
                 if (!speakWithSystemTts(rawKey = rawKey, naturalText = naturalText)) {
-                    onStatusMessage("云端日语语音请求失败，请检查网络连接（需可访问 Google 服务）")
+                    onStatusMessage(str(R.string.tts_toast_cloud_request_failed))
                 }
             }
         }
     }
 
     private fun playAudioClip(rawKey: String, clip: CloudAudioClip) {
-        lastPlayedSourceLabel = clip.sourceLabel
+        lastPlayedSourceLabel = when (clip.sourceType) {
+            CloudAudioSourceType.GEMINI_CACHE ->
+                str(R.string.tts_source_gemini_cache, clip.voiceName ?: geminiVoice.voiceName)
+            CloudAudioSourceType.GEMINI_LIVE ->
+                str(R.string.tts_source_gemini_live, clip.voiceName ?: geminiVoice.voiceName)
+            CloudAudioSourceType.GOOGLE_FREE ->
+                str(R.string.tts_source_google_free)
+        }
         publishStatus()
         startMediaPlayer(
             rawKey = rawKey,
             ephemeralFile = if (clip.isEphemeral) clip.file else null,
-            errorMessage = "音频播放失败，请重试",
-            decodeErrorMessage = "音频解码失败，请重试",
+            errorMessage = str(R.string.tts_toast_playback_failed),
+            decodeErrorMessage = str(R.string.tts_toast_decode_failed),
         ) { player ->
             player.setDataSource(clip.file.absolutePath)
         }
     }
 
     private fun playBundledAsset(rawKey: String, assetPath: String) {
-        lastPlayedSourceLabel = "内置离线真人包"
+        lastPlayedSourceLabel = str(R.string.tts_source_bundled)
         publishStatus()
         startMediaPlayer(
             rawKey = rawKey,
             ephemeralFile = null,
-            errorMessage = "内置音频播放失败，请重试",
-            decodeErrorMessage = "内置音频读取失败，请重试",
+            errorMessage = str(R.string.tts_toast_bundled_playback_failed),
+            decodeErrorMessage = str(R.string.tts_toast_bundled_read_failed),
         ) { player ->
             val fdOpened = runCatching {
                 appContext.assets.openFd(assetPath).use { afd ->
@@ -497,7 +520,7 @@ class JapaneseTtsManager(
             abandonAudioFocus()
             return false
         }
-        lastPlayedSourceLabel = "本机系统日语"
+        lastPlayedSourceLabel = str(R.string.tts_fallback_badge_system)
         publishStatus()
         return true
     }
@@ -560,11 +583,13 @@ class JapaneseTtsManager(
     }
 
     private fun publishStatus() {
+        val ctx = localizedCtx()
         val voiceOptions = discoveredSystemVoices.mapIndexed { idx, voice ->
             SystemVoiceSelector.toVoiceOption(
                 voice = voice,
                 fallbackIndex = idx + 1,
                 isUsingGoogleEngine = isUsingGoogleEngine,
+                localizedContext = ctx,
             )
         }
         val activeSystemVoice = runCatching { tts?.voice }.getOrNull()
@@ -574,6 +599,7 @@ class JapaneseTtsManager(
                     voice = voice,
                     fallbackIndex = 1,
                     isUsingGoogleEngine = isUsingGoogleEngine,
+                    localizedContext = ctx,
                 )
         }
         val bundledCount = cloudClient.countBundledClips()
@@ -588,33 +614,36 @@ class JapaneseTtsManager(
             TtsPlaybackMode.AUTO -> {
                 if (geminiApiKey.isNotBlank()) {
                     val detail = if (cachedCount > 0) {
-                        "大模型真人发音，已永久离线缓存 $cachedCount 条"
+                        ctx.getString(R.string.tts_fallback_gemini_cached, cachedCount)
                     } else {
-                        "大模型真人发音，播过一次即永久离线缓存"
+                        ctx.getString(R.string.tts_fallback_gemini_ready)
                     }
                     "Gemini · ${geminiVoice.voiceName}" to detail
                 } else {
-                    "免 Key 云端" to "未配置 API Key 自动回退，在线实时朗读（不缓存）"
+                    ctx.getString(R.string.tts_fallback_badge_free) to
+                        ctx.getString(R.string.tts_fallback_free_auto)
                 }
             }
 
             TtsPlaybackMode.CLOUD_FREE -> {
-                "免 Key 云端" to "免费在线实时朗读标准东京音（不占本机缓存）"
+                ctx.getString(R.string.tts_fallback_badge_free) to
+                    ctx.getString(R.string.tts_fallback_free_mode)
             }
 
             TtsPlaybackMode.SYSTEM_ONLY -> {
-                val sysLabel = activeSystemOption?.displayName ?: "本机系统日语"
-                sysLabel to "使用本机已安装的日语语音包离线朗读"
+                val sysLabel = activeSystemOption?.displayName
+                    ?: ctx.getString(R.string.tts_fallback_badge_system)
+                sysLabel to ctx.getString(R.string.tts_fallback_system_mode)
             }
         }
 
         val engineLabel = if (bundledCount > 0) {
-            "内置离线优先 · 无需系统日语包"
+            ctx.getString(R.string.tts_engine_bundled_priority)
         } else {
             fallbackBadge
         }
         val voiceLabel = if (bundledCount > 0) {
-            "内置 $bundledCount 条真人发音 · 补充：$fallbackBadge"
+            ctx.getString(R.string.tts_engine_bundled_voice_detail, bundledCount, fallbackBadge)
         } else {
             fallbackDetail
         }

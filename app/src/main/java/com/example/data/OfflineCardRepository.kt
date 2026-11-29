@@ -191,7 +191,7 @@ class OfflineCardRepository(context: Context) {
             }
         }
 
-        // Order: User-imported custom deck -> AI prefetch buffer -> Built-in curated 549 -> Personal AI/sample cards
+        // Order: User-imported custom deck -> AI prefetch buffer -> Built-in curated decks -> Personal AI/sample cards
         appendPool(customDeck, DeckOrigin.CUSTOM)
         appendPool(prefetchQueue, DeckOrigin.PREFETCH)
         appendPool(builtInDeck, DeckOrigin.BUILTIN)

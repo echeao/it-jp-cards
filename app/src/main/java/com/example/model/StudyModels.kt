@@ -38,51 +38,137 @@ enum class StudyScenario(
 }
 
 object GeminiModelOptions {
-    const val DEFAULT_MODEL = "gemini-2.5-flash"
+    const val DEFAULT_MODEL = "gemini-3.8-flash"
 
     val supportedModels: List<String> = listOf(
+        "gemini-3.8-flash",
+        "gemini-3.5-flash-lite",
+        "gemini-3.6-flash",
+        "gemini-4-hydrogen",
+        "gemini-4-neon",
+    )
+
+    val quickQuotaLimitPresets: List<Int> = listOf(20, 50, 100, 250)
+
+    private val retiredLegacyModels: Set<String> = setOf(
         "gemini-2.5-flash",
         "gemini-2.5-flash-lite",
         "gemini-2.5-pro",
         "gemini-2.0-flash",
-    )
-
-    private val legacyPlaceholderModels: Set<String> = setOf(
-        "gemini-3.5-flash-lite",
-        "gemini-3.8-flash",
-        "gemini-3.6-flash",
-        "gemini-4-hydrogen",
+        "gemini-2.0-flash-lite",
+        "gemini-2.0-flash-exp",
+        "gemini-1.5-flash",
+        "gemini-1.5-pro",
+        "gemini-pro",
     )
 
     val batchCounts: List<Int> = listOf(1, 3, 5)
 
     fun isPresetModel(modelName: String): Boolean = modelName in supportedModels
 
-    fun modelBadge(modelName: String): String = when (modelName) {
-        "gemini-2.5-flash" -> "推荐 · 均衡"
-        "gemini-2.5-flash-lite" -> "极速低费"
-        "gemini-2.5-pro" -> "深度精解"
-        "gemini-2.0-flash" -> "经典稳定"
-        else -> "自定义"
+    fun isDeprecatedLegacyModel(modelName: String): Boolean {
+        val cleaned = modelName.trim().removePrefix("models/").trim().lowercase()
+        if (cleaned in retiredLegacyModels) return true
+        return cleaned.startsWith("gemini-1.") ||
+            cleaned.startsWith("gemini-2.0-") ||
+            cleaned.startsWith("gemini-2.5-")
+    }
+
+    fun shortDisplayName(modelName: String): String =
+        modelName.trim().removePrefix("models/").removePrefix("gemini-").ifBlank { modelName }
+
+    fun modelBadge(modelName: String): String {
+        val normalized = modelName.trim().removePrefix("models/").trim()
+        return when (normalized) {
+            "gemini-3.8-flash" -> "推荐 · 主力"
+            "gemini-3.5-flash-lite" -> "极速 · 高额度"
+            "gemini-3.6-flash" -> "稳定 Flash"
+            "gemini-4-hydrogen" -> "新一代高速"
+            "gemini-4-neon" -> "深度精解"
+            else -> when {
+                normalized.contains("flash-lite", ignoreCase = true) -> "轻量高速"
+                normalized.contains("flash", ignoreCase = true) -> "Flash"
+                normalized.contains("neon", ignoreCase = true) ||
+                    normalized.contains("carbon", ignoreCase = true) ||
+                    normalized.contains("pro", ignoreCase = true) -> "高阶推理"
+                else -> "自定义"
+            }
+        }
     }
 
     /**
-     * 规范化模型名称：支持用户填写任意自定义 Gemini 模型 ID（自动去除首尾空白及 `models/` 前缀）；
-     * 若命中早期模板占位模型名或非法空值，自动迁移回官方默认稳定模型。
+     * 各模型当前免费版（Free Tier）每日参考请求上限（RPD）。
+     * Google 会按账号与算力动态调整免费额度，应用支持用户在设置页随时自定义与校准。
+     */
+    fun defaultFreeTierRpd(modelName: String): Int {
+        val normalized = modelName.trim().removePrefix("models/").trim().lowercase()
+        return when {
+            normalized.contains("flash-lite") -> 100
+            normalized == "gemini-3.6-flash" -> 50
+            normalized == "gemini-3.8-flash" -> 20
+            normalized.startsWith("gemini-4-") -> 20
+            normalized.contains("flash") -> 20
+            else -> 20
+        }
+    }
+
+    /**
+     * 规范化模型名称：支持用户填写任意现役自定义 Gemini 模型 ID（自动去除首尾空白及 `models/` 前缀）；
+     * 若命中已停服/弃用的 Gemini 1.x / 2.0 / 2.5 旧模型或非法空值，自动平滑迁移至当前默认主力模型。
      */
     fun sanitizeModelName(raw: String?): String {
         val cleaned = raw.orEmpty()
             .trim()
             .removePrefix("models/")
             .trim()
-        if (cleaned.isEmpty() || cleaned in legacyPlaceholderModels) {
+        if (cleaned.isEmpty() || isDeprecatedLegacyModel(cleaned)) {
             return DEFAULT_MODEL
         }
         val safe = cleaned.filter { ch ->
             ch.isLetterOrDigit() || ch == '-' || ch == '.' || ch == '_'
         }
-        return safe.ifEmpty { DEFAULT_MODEL }
+        return if (safe.isEmpty() || isDeprecatedLegacyModel(safe)) DEFAULT_MODEL else safe
     }
+}
+
+data class GeminiModelDescriptor(
+    val id: String,
+    val displayName: String = "",
+    val isFromLiveApi: Boolean = false,
+)
+
+enum class AiQuotaStatusLevel {
+    HEALTHY,
+    LOW,
+    EXHAUSTED,
+}
+
+data class AiModelQuotaSnapshot(
+    val modelId: String = GeminiModelOptions.DEFAULT_MODEL,
+    val quotaDatePt: String = "",
+    val usedToday: Int = 0,
+    val dailyLimit: Int = GeminiModelOptions.defaultFreeTierRpd(GeminiModelOptions.DEFAULT_MODEL),
+    val defaultReferenceLimit: Int = GeminiModelOptions.defaultFreeTierRpd(GeminiModelOptions.DEFAULT_MODEL),
+    val isCustomLimit: Boolean = false,
+    val hitRateLimitToday: Boolean = false,
+) {
+    val remainingToday: Int
+        get() = if (hitRateLimitToday) 0 else (dailyLimit - usedToday).coerceAtLeast(0)
+
+    val usageRatio: Float
+        get() = when {
+            hitRateLimitToday -> 1f
+            dailyLimit <= 0 -> 1f
+            else -> (usedToday.toFloat() / dailyLimit.toFloat()).coerceIn(0f, 1f)
+        }
+
+    val statusLevel: AiQuotaStatusLevel
+        get() = when {
+            hitRateLimitToday || remainingToday <= 0 -> AiQuotaStatusLevel.EXHAUSTED
+            remainingToday <= 3 || remainingToday.toFloat() / dailyLimit.coerceAtLeast(1) <= 0.20f ->
+                AiQuotaStatusLevel.LOW
+            else -> AiQuotaStatusLevel.HEALTHY
+        }
 }
 
 data class CardQuiz(
@@ -164,6 +250,22 @@ enum class AppThemeMode(val label: String) {
         fun fromNameOrDefault(name: String?): AppThemeMode =
             entries.firstOrNull { it.name == name } ?: SYSTEM
     }
+}
+
+enum class AppLanguage(val label: String) {
+    SYSTEM("跟随系统"),
+    ZH("简体中文"),
+    JA("日本語");
+
+    companion object {
+        fun fromNameOrDefault(name: String?): AppLanguage =
+            entries.firstOrNull { it.name == name } ?: SYSTEM
+    }
+}
+
+enum class ResolvedAppLanguage {
+    ZH,
+    JA,
 }
 
 enum class ReadingFontScale(val label: String, val multiplier: Float) {

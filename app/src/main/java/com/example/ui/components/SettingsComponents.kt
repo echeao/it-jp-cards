@@ -151,7 +151,7 @@ fun SettingsOverviewHeader(
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
-                    text = "已学 $totalCards · 掌握 $masteredCards",
+                    text = stringResource(R.string.settings_header_stats, totalCards, masteredCards),
                     style = MaterialTheme.typography.labelSmall.copy(
                         fontFamily = JetBrainsMonoFontFamily,
                         fontSize = 11.sp,
@@ -167,7 +167,11 @@ fun SettingsOverviewHeader(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 StatusDotPill(
-                    label = if (isApiConfigured) "AI 就绪" else "未配 Key",
+                    label = if (isApiConfigured) {
+                        stringResource(R.string.settings_status_ai_ready)
+                    } else {
+                        stringResource(R.string.settings_status_no_key)
+                    },
                     dotColor = if (isApiConfigured) {
                         MaterialTheme.colorScheme.secondary
                     } else {
@@ -186,7 +190,11 @@ fun SettingsOverviewHeader(
                     onClick = onAiStatusClick,
                 )
                 StatusDotPill(
-                    label = if (isOnline) "在线" else "离线",
+                    label = if (isOnline) {
+                        stringResource(R.string.settings_status_online)
+                    } else {
+                        stringResource(R.string.settings_status_offline)
+                    },
                     dotColor = if (isOnline) {
                         MaterialTheme.colorScheme.primary
                     } else {

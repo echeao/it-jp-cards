@@ -198,12 +198,12 @@ class CloudTtsAndCodecTest {
     }
 
     @Test
-    fun `settingsStorage migrates legacy placeholder model supports custom model IDs and persists recall mask`() {
+    fun `settingsStorage migrates retired 2_x models preserves active Flash models and persists quota and live models`() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val prefs = context.getSharedPreferences("it_jp_cards_prefs", Context.MODE_PRIVATE)
         prefs.edit()
             .clear()
-            .putString("gemini_model_name", "gemini-3.5-flash-lite")
+            .putString("gemini_model_name", "gemini-2.5-flash")
             .apply()
 
         val storage = SettingsStorage(context)
@@ -211,10 +211,41 @@ class CloudTtsAndCodecTest {
         assertEquals(com.example.model.GeminiModelOptions.DEFAULT_MODEL, migrated.modelName)
         assertEquals(false, migrated.isRecallMaskEnabled)
 
-        storage.saveApiConfig("", "  models/gemini-2.5-flash-preview-05-20  ")
+        // 现役 Flash 模型（如 gemini-3.5-flash-lite）与自定义模型 ID 必须原样保留且剥离 models/ 前缀
+        storage.saveApiConfig("", "gemini-3.5-flash-lite")
+        assertEquals("gemini-3.5-flash-lite", storage.load().modelName)
+
+        storage.saveApiConfig("", "  models/gemini-3.8-flash-custom  ")
         storage.saveRecallMaskEnabled(true)
         val reloaded = storage.load()
-        assertEquals("gemini-2.5-flash-preview-05-20", reloaded.modelName)
+        assertEquals("gemini-3.8-flash-custom", reloaded.modelName)
         assertTrue(reloaded.isRecallMaskEnabled)
+
+        // 持久化免费额度账本与在线拉取模型缓存
+        val ledger = com.example.data.AiQuotaLedger(
+            quotaDatePt = "2026-11-28",
+            usedByModel = mapOf("gemini-3.8-flash" to 7),
+            rateLimitedModels = setOf("gemini-3.6-flash"),
+            customDailyLimits = mapOf("gemini-3.8-flash" to 50),
+        )
+        storage.saveQuotaLedger(ledger)
+        val loadedLedger = storage.loadQuotaLedger(currentPtDate = "2026-11-28")
+        assertEquals(7, loadedLedger.usedByModel["gemini-3.8-flash"])
+        assertEquals(50, loadedLedger.customDailyLimits["gemini-3.8-flash"])
+        assertTrue("gemini-3.6-flash" in loadedLedger.rateLimitedModels)
+
+        val liveModels = listOf(
+            com.example.model.GeminiModelDescriptor(
+                id = "gemini-3.8-flash",
+                displayName = "Gemini 3.8 Flash",
+                isFromLiveApi = true,
+            ),
+        )
+        storage.saveCachedLiveModels(liveModels)
+        val loadedLive = storage.loadCachedLiveModels()
+        assertEquals(1, loadedLive.size)
+        assertEquals("gemini-3.8-flash", loadedLive.first().id)
+        assertEquals("Gemini 3.8 Flash", loadedLive.first().displayName)
+        assertTrue(loadedLive.first().isFromLiveApi)
     }
 }

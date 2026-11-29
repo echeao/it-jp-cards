@@ -87,6 +87,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
+import com.example.data.labelRes
+import com.example.data.shortLabelRes
 import com.example.model.HistoryFilter
 import com.example.model.StudyCard
 import com.example.model.StudyScenario
@@ -172,7 +174,7 @@ internal fun HistoryCompactToolbar(
                 ) {
                     if (searchQuery.isEmpty()) {
                         Text(
-                            text = "搜索词条、假名、释义或备注…",
+                            text = stringResource(R.string.history_search_hint),
                             style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp),
                             color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.78f),
                             maxLines = 1,
@@ -257,7 +259,7 @@ internal fun HistoryCompactToolbar(
                     modifier = Modifier.size(14.dp),
                 )
                 Text(
-                    text = "全库",
+                    text = stringResource(R.string.history_all_decks_pill),
                     style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
                     maxLines = 1,
                     softWrap = false,
@@ -393,7 +395,11 @@ internal fun HistoryFilterBar(
                         )
                     }
                     Text(
-                        text = if (hasScenarioFilter) selectedScenario.shortLabel else "场景",
+                        text = if (hasScenarioFilter) {
+                            stringResource(selectedScenario.shortLabelRes())
+                        } else {
+                            stringResource(R.string.history_scenario_pill)
+                        },
                         style = MaterialTheme.typography.labelSmall.copy(
                             fontWeight = if (hasScenarioFilter || isScenarioDrawerExpanded) {
                                 FontWeight.SemiBold
@@ -406,7 +412,13 @@ internal fun HistoryFilterBar(
                     )
                     Icon(
                         imageVector = Icons.Rounded.KeyboardArrowDown,
-                        contentDescription = if (isScenarioDrawerExpanded) "收起场景筛选" else "展开场景筛选",
+                        contentDescription = stringResource(
+                            if (isScenarioDrawerExpanded) {
+                                R.string.cd_collapse_scenario_filter
+                            } else {
+                                R.string.cd_expand_scenario_filter
+                            },
+                        ),
                         modifier = Modifier
                             .size(15.dp)
                             .rotate(chevronRotation),
@@ -515,9 +527,9 @@ private fun HistoryStatusPill(
             horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             val shortLabel = when (filter) {
-                HistoryFilter.DUE -> "到期"
-                HistoryFilter.MISTAKES -> "错题"
-                else -> filter.label
+                HistoryFilter.DUE -> stringResource(R.string.history_filter_due_short)
+                HistoryFilter.MISTAKES -> stringResource(R.string.history_filter_mistakes_short)
+                else -> stringResource(filter.labelRes())
             }
             Text(
                 text = shortLabel,
@@ -617,7 +629,11 @@ private fun HistoryScenarioDotPill(
                 )
             }
             Text(
-                text = if (isAll) "全部场景" else scenario.shortLabel,
+                text = if (isAll) {
+                    stringResource(R.string.history_filter_all_scenarios)
+                } else {
+                    stringResource(scenario.shortLabelRes())
+                },
                 style = MaterialTheme.typography.labelSmall.copy(
                     fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
                 ),
@@ -732,7 +748,11 @@ internal fun HistoryArchiveOverviewCard(
                     verticalArrangement = Arrangement.spacedBy(1.dp),
                 ) {
                     Text(
-                        text = if (hasDue) "今日到期复习 $dueCount 张" else "ARCHIVE · 个人学习档案",
+                        text = if (hasDue) {
+                            stringResource(R.string.history_archive_due_title, dueCount)
+                        } else {
+                            stringResource(R.string.history_archive_default_title)
+                        },
                         style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
                         color = MaterialTheme.colorScheme.onSurface,
                         maxLines = 1,
@@ -741,11 +761,11 @@ internal fun HistoryArchiveOverviewCard(
                     Text(
                         text = when {
                             hasDue && mistakeCount > 0 ->
-                                "优先巩固 $mistakeCount 条错题与艾宾浩斯到期词条"
+                                stringResource(R.string.history_archive_due_mistakes_sub, mistakeCount)
                             hasDue ->
-                                "按 1→3→7→14→30 天曲线排期 · 建议今日巩固"
+                                stringResource(R.string.history_archive_due_sub)
                             else ->
-                                "当前无到期积压 · 随时按日期或场景回看"
+                                stringResource(R.string.history_archive_idle_sub, mistakeCount, pendingCount)
                         },
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -778,7 +798,7 @@ internal fun HistoryArchiveOverviewCard(
                         )
                         Spacer(modifier = Modifier.width(2.dp))
                         Text(
-                            text = "开始复习",
+                            text = stringResource(R.string.action_start_review),
                             style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
                             maxLines = 1,
                             softWrap = false,
@@ -788,12 +808,18 @@ internal fun HistoryArchiveOverviewCard(
             }
 
             // 底部等宽统计行 + 条件重置筛选入口
-            val statsSummary = buildString {
-                append("共 $totalCount 张 · 已掌握 $masteredCount · 待复习 $pendingCount")
-                if (hasActiveFilter) {
-                    append(" · 匹配 $filteredCount")
-                }
+            val baseSummary = stringResource(
+                R.string.history_stats_fmt,
+                totalCount,
+                masteredCount,
+                pendingCount,
+            )
+            val matchedSuffix = if (hasActiveFilter) {
+                stringResource(R.string.stats_matched_suffix, filteredCount)
+            } else {
+                ""
             }
+            val statsSummary = baseSummary + matchedSuffix
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -830,7 +856,7 @@ internal fun HistoryArchiveOverviewCard(
                             .testTag("history_inline_reset_button"),
                     ) {
                         Text(
-                            text = "重置",
+                            text = stringResource(R.string.action_reset),
                             style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
                         )
@@ -880,7 +906,7 @@ internal fun HistoryDateSectionHeader(
         )
 
         Text(
-            text = "$count 张",
+            text = stringResource(R.string.history_group_count, count),
             style = MaterialTheme.typography.labelSmall.copy(
                 fontFamily = JetBrainsMonoFontFamily,
             ),
@@ -1024,7 +1050,7 @@ internal fun HistoryCardItem(
                             contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
                         ) {
                             Text(
-                                text = "到期",
+                                text = stringResource(R.string.badge_due),
                                 style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
                                 maxLines = 1,
                                 softWrap = false,
@@ -1048,7 +1074,7 @@ internal fun HistoryCardItem(
                                     modifier = Modifier.size(11.dp),
                                 )
                                 Text(
-                                    text = "已掌握",
+                                    text = stringResource(R.string.badge_mastered),
                                     style = MaterialTheme.typography.labelSmall,
                                     maxLines = 1,
                                     softWrap = false,
@@ -1064,7 +1090,7 @@ internal fun HistoryCardItem(
                             contentColor = MaterialTheme.colorScheme.onErrorContainer,
                         ) {
                             Text(
-                                text = "错${card.wrongCount}",
+                                text = stringResource(R.string.badge_wrong_compact, card.wrongCount),
                                 style = MaterialTheme.typography.labelSmall.copy(
                                     fontFamily = JetBrainsMonoFontFamily,
                                     fontWeight = FontWeight.SemiBold,
@@ -1151,7 +1177,7 @@ internal fun HistoryCardItem(
                         ) {
                             Icon(
                                 imageVector = Icons.Rounded.MoreVert,
-                                contentDescription = "更多操作",
+                                contentDescription = stringResource(R.string.cd_more_actions),
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f),
                                 modifier = Modifier.size(18.dp),
                             )
@@ -1163,7 +1189,7 @@ internal fun HistoryCardItem(
                             shape = RoundedCornerShape(14.dp),
                         ) {
                             DropdownMenuItem(
-                                text = { Text("打开闪卡复习") },
+                                text = { Text(stringResource(R.string.history_menu_open_review)) },
                                 leadingIcon = {
                                     Icon(
                                         imageVector = Icons.Rounded.PlayArrow,
@@ -1177,7 +1203,17 @@ internal fun HistoryCardItem(
                                 },
                             )
                             DropdownMenuItem(
-                                text = { Text(if (card.isFavorite) "取消收藏" else "加入收藏") },
+                                text = {
+                                    Text(
+                                        stringResource(
+                                            if (card.isFavorite) {
+                                                R.string.history_menu_remove_favorite
+                                            } else {
+                                                R.string.history_menu_add_favorite
+                                            },
+                                        ),
+                                    )
+                                },
                                 leadingIcon = {
                                     Icon(
                                         imageVector = if (card.isFavorite) Icons.Rounded.Star else Icons.Rounded.StarOutline,
@@ -1198,7 +1234,7 @@ internal fun HistoryCardItem(
                             DropdownMenuItem(
                                 text = {
                                     Text(
-                                        text = "删除词卡",
+                                        text = stringResource(R.string.history_menu_delete_card),
                                         color = MaterialTheme.colorScheme.error,
                                     )
                                 },
@@ -1277,7 +1313,7 @@ internal fun HistoryCardItem(
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.EditNote,
-                            contentDescription = "个人项目备注",
+                            contentDescription = stringResource(R.string.cd_personal_note),
                             tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.82f),
                             modifier = Modifier.size(14.dp),
                         )

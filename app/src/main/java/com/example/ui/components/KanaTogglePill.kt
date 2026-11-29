@@ -166,7 +166,7 @@ fun KanaTogglePill(
                             .background(dotColor),
                     )
                     Text(
-                        text = "假名",
+                        text = stringResource(R.string.pill_kana),
                         style = MaterialTheme.typography.labelMedium.copy(
                             fontWeight = if (showKana) FontWeight.SemiBold else FontWeight.Medium,
                         ),
@@ -212,7 +212,7 @@ fun KanaTogglePill(
                         .background(dotColor),
                 )
                 Text(
-                    text = "假名",
+                    text = stringResource(R.string.pill_kana),
                     style = MaterialTheme.typography.labelMedium.copy(
                         fontWeight = if (showKana) FontWeight.SemiBold else FontWeight.Medium,
                     ),
@@ -331,7 +331,7 @@ fun RecallMaskTogglePill(
                         )
                     }
                     Text(
-                        text = "遮罩",
+                        text = stringResource(R.string.pill_mask),
                         style = MaterialTheme.typography.labelMedium.copy(
                             fontWeight = if (isRecallMaskEnabled) FontWeight.SemiBold else FontWeight.Medium,
                         ),
@@ -386,7 +386,7 @@ fun RecallMaskTogglePill(
                     )
                 }
                 Text(
-                    text = "遮罩",
+                    text = stringResource(R.string.pill_mask),
                     style = MaterialTheme.typography.labelMedium.copy(
                         fontWeight = if (isRecallMaskEnabled) FontWeight.SemiBold else FontWeight.Medium,
                     ),
@@ -411,11 +411,9 @@ fun QuickSwipeTogglePill(
     val view = LocalView.current
     val reducedMotion = LocalReducedMotion.current
     val interactionSource = remember { MutableInteractionSource() }
-    val accessibilityLabel = if (isQuickSwipeMarkEnabled) {
-        "已开启左右划卡标记，点击切换为自由滑页"
-    } else {
-        "当前为自由滑页，点击开启左右划卡标记"
-    }
+    val accessibilityLabel = stringResource(
+        if (isQuickSwipeMarkEnabled) R.string.quick_swipe_on else R.string.quick_swipe_off,
+    )
 
     val containerColor by animateColorAsState(
         targetValue = if (isQuickSwipeMarkEnabled) {
@@ -502,7 +500,7 @@ fun QuickSwipeTogglePill(
                     label = "swipe_dock_label_morph",
                 ) { quickSwipe ->
                     Text(
-                        text = if (quickSwipe) "划卡" else "滑页",
+                        text = stringResource(if (quickSwipe) R.string.pill_swipe_mark else R.string.pill_swipe_page),
                         style = MaterialTheme.typography.labelMedium.copy(
                             fontWeight = if (quickSwipe) FontWeight.SemiBold else FontWeight.Medium,
                         ),

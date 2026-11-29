@@ -5,6 +5,8 @@ import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.LocalActivityResultRegistryOwner
+import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.animation.AnimatedContent
@@ -38,6 +40,7 @@ import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
@@ -46,6 +49,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
@@ -62,6 +66,9 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
+import com.example.data.AppLocaleManager
+import com.example.data.LocalAppLanguage
+import com.example.model.AppLanguage
 import com.example.model.AppTab
 import com.example.model.AppThemeMode
 import com.example.model.DeckSourceFilter
@@ -116,10 +123,28 @@ fun ItJapaneseCardsRoot(
     pendingWidgetCardIdFlow: StateFlow<String?> = remember { MutableStateFlow(null) },
     onConsumeWidgetCardId: () -> Unit = {},
 ) {
-    // 仅订阅 themeMode 切片，避免搜索输入、朗读状态等局部变动触发根部主题与系统栏频繁重组
+    // 仅订阅 themeMode / appLanguage 切片，避免搜索输入、朗读状态等局部变动触发根部主题与系统栏频繁重组
     val themeMode by remember(viewModel) {
         viewModel.uiState.map { it.themeMode }.distinctUntilChanged()
     }.collectAsStateWithLifecycle(initialValue = AppThemeMode.SYSTEM)
+    val appLanguage by remember(viewModel) {
+        viewModel.uiState.map { it.appLanguage }.distinctUntilChanged()
+    }.collectAsStateWithLifecycle(initialValue = AppLanguage.SYSTEM)
+
+    val baseContext = LocalContext.current
+    val baseConfig = LocalConfiguration.current
+    val activityResultRegistryOwner = LocalActivityResultRegistryOwner.current
+    val onBackPressedDispatcherOwner = LocalOnBackPressedDispatcherOwner.current
+    val localizedConfig = remember(baseConfig, appLanguage) {
+        AppLocaleManager.localizedConfiguration(baseConfig, appLanguage)
+    }
+    val localizedContext = remember(baseContext, appLanguage, baseConfig) {
+        AppLocaleManager.localizedContext(baseContext, appLanguage)
+    }
+    val resolvedLanguage = remember(baseContext, appLanguage, baseConfig) {
+        AppLocaleManager.resolve(appLanguage, AppLocaleManager.systemLocaleFrom(baseContext))
+    }
+
     val systemDark = isSystemInDarkTheme()
     val useDarkTheme = when (themeMode) {
         AppThemeMode.SYSTEM -> systemDark
@@ -139,12 +164,26 @@ fun ItJapaneseCardsRoot(
         }
     }
 
-    ItJapaneseCardsTheme(darkTheme = useDarkTheme) {
-        ItJapaneseCardsApp(
-            viewModel = viewModel,
-            pendingWidgetCardIdFlow = pendingWidgetCardIdFlow,
-            onConsumeWidgetCardId = onConsumeWidgetCardId,
-        )
+    val providedLocals = buildList {
+        add(LocalConfiguration provides localizedConfig)
+        add(LocalContext provides localizedContext)
+        add(LocalAppLanguage provides resolvedLanguage)
+        if (activityResultRegistryOwner != null) {
+            add(LocalActivityResultRegistryOwner provides activityResultRegistryOwner)
+        }
+        if (onBackPressedDispatcherOwner != null) {
+            add(LocalOnBackPressedDispatcherOwner provides onBackPressedDispatcherOwner)
+        }
+    }.toTypedArray()
+
+    CompositionLocalProvider(*providedLocals) {
+        ItJapaneseCardsTheme(darkTheme = useDarkTheme) {
+            ItJapaneseCardsApp(
+                viewModel = viewModel,
+                pendingWidgetCardIdFlow = pendingWidgetCardIdFlow,
+                onConsumeWidgetCardId = onConsumeWidgetCardId,
+            )
+        }
     }
 }
 
@@ -169,9 +208,10 @@ fun ItJapaneseCardsApp(
         }
     }
 
-    val ttsManager = remember(context) {
+    val appContext = context.applicationContext
+    val ttsManager = remember(appContext) {
         JapaneseTtsManager(
-            context = context,
+            context = appContext,
             onStatusMessage = { msg -> viewModel.notifyMessage(msg) },
         )
     }
@@ -185,6 +225,7 @@ fun ItJapaneseCardsApp(
         uiState.geminiTtsVoice,
         uiState.apiKey,
         uiState.isOnline,
+        uiState.appLanguage,
     ) {
         ttsManager.updatePreferences(
             speed = uiState.ttsSpeechSpeed,
@@ -193,6 +234,7 @@ fun ItJapaneseCardsApp(
             geminiTtsVoice = uiState.geminiTtsVoice,
             apiKey = uiState.apiKey,
             isOnline = uiState.isOnline,
+            appLanguage = uiState.appLanguage,
         )
     }
 
@@ -327,7 +369,7 @@ fun ItJapaneseCardsApp(
                                 unselectedIcon = Icons.Outlined.Style,
                             )
                         },
-                        label = { Text(stringResource(R.string.tab_today)) },
+                        label = { Text(stringResource(R.string.nav_today)) },
                         modifier = Modifier.testTag("nav_tab_today"),
                     )
                     NavigationBarItem(
@@ -345,7 +387,7 @@ fun ItJapaneseCardsApp(
                                 unselectedIcon = Icons.Outlined.StarBorder,
                             )
                         },
-                        label = { Text(stringResource(R.string.tab_favorites)) },
+                        label = { Text(stringResource(R.string.nav_favorites)) },
                         modifier = Modifier.testTag("nav_tab_favorites"),
                     )
                     NavigationBarItem(
@@ -363,7 +405,7 @@ fun ItJapaneseCardsApp(
                                 unselectedIcon = Icons.Outlined.History,
                             )
                         },
-                        label = { Text(stringResource(R.string.tab_history)) },
+                        label = { Text(stringResource(R.string.nav_history)) },
                         modifier = Modifier.testTag("nav_tab_history"),
                     )
                     NavigationBarItem(
@@ -381,7 +423,7 @@ fun ItJapaneseCardsApp(
                                 unselectedIcon = Icons.Outlined.Tune,
                             )
                         },
-                        label = { Text(stringResource(R.string.tab_settings)) },
+                        label = { Text(stringResource(R.string.nav_settings)) },
                         modifier = Modifier.testTag("nav_tab_settings"),
                     )
                 }
@@ -556,8 +598,12 @@ fun ItJapaneseCardsApp(
                         ttsStatus = ttsStatus,
                         speakingText = speakingText,
                         onSaveApiConfig = viewModel::saveApiSettings,
+                        onFetchLiveModels = viewModel::fetchLiveAvailableModels,
+                        onUpdateModelDailyLimit = viewModel::setModelDailyQuotaLimit,
+                        onCalibrateModelUsedCount = viewModel::calibrateModelUsedCount,
                         onSelectThemeMode = viewModel::selectThemeMode,
                         onSelectFontScale = viewModel::selectFontScale,
+                        onSelectAppLanguage = viewModel::selectAppLanguage,
                         onSelectTtsSpeechSpeed = viewModel::selectTtsSpeechSpeed,
                         onSelectTtsPreferredVoice = viewModel::selectTtsPreferredVoice,
                         onSelectTtsPlaybackMode = viewModel::selectTtsPlaybackMode,
@@ -565,15 +611,18 @@ fun ItJapaneseCardsApp(
                         onTestTtsVoice = ttsManager::speakSampleSentence,
                         onClearTtsAudioCache = ttsManager::clearAudioCache,
                         onOpenSystemTtsSettings = {
-                            if (!JapaneseTtsManager.openSystemTtsSettings(context)) {
-                                viewModel.notifyMessage("无法直接打开系统语音设置，请在系统设置中搜索「文字转语音」")
+                            if (!JapaneseTtsManager.openSystemTtsSettings(view.context)) {
+                                viewModel.notifyMessage(context.getString(R.string.toast_tts_no_system_settings))
                             }
                         },
                         onSetReminderEnabled = viewModel::setReminderEnabled,
                         onSetReminderTime = viewModel::setReminderTime,
                         onSendTestReminder = viewModel::sendTestReminderNotification,
                         onNotificationPermissionDenied = {
-                            viewModel.notifyMessage("未获得通知权限，请在系统设置中允许通知后再开启每日提醒")
+                            viewModel.notifyMessage(context.getString(R.string.toast_reminder_permission_denied))
+                        },
+                        onSystemPickerUnavailable = {
+                            viewModel.notifyMessage(context.getString(R.string.toast_system_picker_unavailable))
                         },
                         onPrefetchOfflineCards = { viewModel.prefetchOfflineCards(5) },
                         onClearPrefetchQueue = viewModel::clearPrefetchQueue,

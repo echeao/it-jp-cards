@@ -102,9 +102,21 @@ fun resolveToastTone(
     if (isFavoriteUndo) return StationeryToastTone.FAVORITE_REMOVED
 
     return when {
-        message.contains("取消收藏") || message.contains("移出收藏") -> StationeryToastTone.FAVORITE_REMOVED
-        message.contains("已收藏") || message.contains("恢复收藏") -> StationeryToastTone.FAVORITE_ADDED
-        message.contains("已删除") || message.contains("已清空") || message.contains("移除「") -> StationeryToastTone.DELETED
+        message.contains("取消收藏") ||
+            message.contains("移出收藏") ||
+            message.contains("お気に入りから解除") ||
+            message.contains("お気に入りを解除") -> StationeryToastTone.FAVORITE_REMOVED
+
+        message.contains("已收藏") ||
+            message.contains("恢复收藏") ||
+            message.contains("お気に入りに追加") -> StationeryToastTone.FAVORITE_ADDED
+
+        message.contains("已删除") ||
+            message.contains("已清空") ||
+            message.contains("移除「") ||
+            message.contains("を削除しました") ||
+            message.contains("をクリアしました") -> StationeryToastTone.DELETED
+
         message.contains("失败") ||
             message.contains("尚未") ||
             message.contains("未获得") ||
@@ -115,7 +127,25 @@ fun resolveToastTone(
             message.contains("错误") ||
             message.contains("异常") ||
             message.contains("无效") ||
-            message.contains("暂不可用") -> StationeryToastTone.WARNING
+            message.contains("暂不可用") ||
+            message.contains("额度已用尽") ||
+            message.contains("配额已用尽") ||
+            message.contains("仅剩") ||
+            message.contains("429") ||
+            message.contains("失敗") ||
+            message.contains("できません") ||
+            message.contains("未設定") ||
+            message.contains("オフライン") ||
+            message.contains("エラー") ||
+            message.contains("無効") ||
+            message.contains("先に") ||
+            message.contains("使い切りました") ||
+            message.contains("上限") ||
+            message.contains("権限が許可されていない") ||
+            message.contains("見つかりません") ||
+            message.contains("開けませんでした") ||
+            message.contains("残り") -> StationeryToastTone.WARNING
+
         message.contains("成功") ||
             message.contains("已保存") ||
             message.contains("已开启") ||
@@ -130,7 +160,29 @@ fun resolveToastTone(
             message.contains("已设定") ||
             message.contains("已更新") ||
             message.contains("已掌握") ||
-            message.contains("已加入") -> StationeryToastTone.SUCCESS
+            message.contains("已加入") ||
+            message.contains("保存しました") ||
+            message.contains("有効にしました") ||
+            message.contains("エクスポートしました") ||
+            message.contains("インポート") ||
+            message.contains("読み込みました") ||
+            message.contains("先読みしました") ||
+            message.contains("追加しました") ||
+            message.contains("作成しました") ||
+            message.contains("生成しました") ||
+            message.contains("送信しました") ||
+            message.contains("更新しました") ||
+            message.contains("設定しました") ||
+            message.contains("習得済みに") ||
+            message.contains("抽出しました") ||
+            message.contains("抽出完了") ||
+            message.contains("同期しました") ||
+            message.contains("取込完了") ||
+            message.contains("調整しました") ||
+            message.contains("リセットしました") ||
+            message.contains("切り替えました") ||
+            message.contains("戻しました") -> StationeryToastTone.SUCCESS
+
         else -> StationeryToastTone.INFO
     }
 }

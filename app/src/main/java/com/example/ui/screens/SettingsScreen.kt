@@ -68,6 +68,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.data.CardJsonCodec
+import com.example.data.labelRes
+import com.example.data.segmentLabelRes
+import com.example.model.AppLanguage
 import com.example.model.AppThemeMode
 import com.example.model.DeckSourceFilter
 import com.example.model.GeminiTtsVoice
@@ -110,8 +113,12 @@ fun SettingsScreen(
     ttsStatus: TtsEngineStatus,
     speakingText: String?,
     onSaveApiConfig: (apiKey: String, modelName: String) -> Unit,
+    onFetchLiveModels: (apiKeyDraft: String) -> Unit = {},
+    onUpdateModelDailyLimit: (modelId: String, dailyLimit: Int?) -> Unit = { _, _ -> },
+    onCalibrateModelUsedCount: (modelId: String, usedCount: Int) -> Unit = { _, _ -> },
     onSelectThemeMode: (AppThemeMode) -> Unit,
     onSelectFontScale: (ReadingFontScale) -> Unit,
+    onSelectAppLanguage: (AppLanguage) -> Unit,
     onSelectTtsSpeechSpeed: (TtsSpeechSpeed) -> Unit,
     onSelectTtsPreferredVoice: (String) -> Unit,
     onSelectTtsPlaybackMode: (TtsPlaybackMode) -> Unit,
@@ -123,6 +130,7 @@ fun SettingsScreen(
     onSetReminderTime: (hour: Int, minute: Int) -> Unit,
     onSendTestReminder: () -> Unit,
     onNotificationPermissionDenied: () -> Unit,
+    onSystemPickerUnavailable: () -> Unit = {},
     onPrefetchOfflineCards: () -> Unit,
     onClearPrefetchQueue: () -> Unit,
     onOpenDeckBrowser: (DeckSourceFilter) -> Unit,
@@ -201,7 +209,12 @@ fun SettingsScreen(
             }
         } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             pendingNotificationAction = action
-            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+            runCatching {
+                notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+            }.onFailure {
+                pendingNotificationAction = null
+                onNotificationPermissionDenied()
+            }
         } else {
             onNotificationPermissionDenied()
         }
@@ -235,7 +248,11 @@ fun SettingsScreen(
                     onOpenDeckBrowser = onOpenDeckBrowser,
                     onPrefetchOfflineCards = onPrefetchOfflineCards,
                     onRequestImportOfflineDeck = {
-                        importOfflineDeckLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
+                        runCatching {
+                            importOfflineDeckLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
+                        }.onFailure {
+                            onSystemPickerUnavailable()
+                        }
                     },
                     onLoadSampleTestData = onLoadSampleTestData,
                     onSendTestReminderClick = {
@@ -293,8 +310,10 @@ fun SettingsScreen(
             when (currentSheet) {
                 SettingsModalSheet.APPEARANCE -> {
                     SettingsAppearanceSheetContent(
+                        appLanguage = uiState.appLanguage,
                         themeMode = uiState.themeMode,
                         fontScale = uiState.fontScale,
+                        onSelectAppLanguage = onSelectAppLanguage,
                         onSelectThemeMode = onSelectThemeMode,
                         onSelectFontScale = onSelectFontScale,
                     )
@@ -325,8 +344,15 @@ fun SettingsScreen(
                         savedModelName = uiState.modelName,
                         apiKeyDraft = apiKeyDraft,
                         modelDraft = modelDraft,
+                        isOnline = uiState.isOnline,
+                        liveAvailableModels = uiState.liveAvailableModels,
+                        isFetchingModels = uiState.isFetchingModels,
+                        quotaForModel = uiState::quotaSnapshotFor,
                         onApiKeyDraftChange = { apiKeyDraft = it },
                         onModelDraftChange = { modelDraft = it },
+                        onFetchLiveModels = onFetchLiveModels,
+                        onUpdateModelDailyLimit = onUpdateModelDailyLimit,
+                        onCalibrateModelUsedCount = onCalibrateModelUsedCount,
                         onSaveClick = {
                             val trimmedDraft = apiKeyDraft.trim()
                             if (uiState.apiKey.isNotBlank() && trimmedDraft.isEmpty()) {
@@ -346,11 +372,19 @@ fun SettingsScreen(
                         onRequestExportBackup = {
                             activeSheet = null
                             val dateStamp = CardJsonCodec.todayDateString().replace("-", "")
-                            exportLauncher.launch("it_jp_cards_backup_$dateStamp.json")
+                            runCatching {
+                                exportLauncher.launch("it_jp_cards_backup_$dateStamp.json")
+                            }.onFailure {
+                                onSystemPickerUnavailable()
+                            }
                         },
                         onRequestImportBackup = {
                             activeSheet = null
-                            importLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
+                            runCatching {
+                                importLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
+                            }.onFailure {
+                                onSystemPickerUnavailable()
+                            }
                         },
                     )
                 }
@@ -419,15 +453,35 @@ private fun SettingsHomeContent(
 ) {
     val isTestingSample = speakingText == JapaneseTtsManager.SAMPLE_IT_JAPANESE_SENTENCE
     val fontScaleShort = if (uiState.fontScale == ReadingFontScale.LARGE) "1.16×" else "1.0×"
-    val voicePrimaryLabel = if (ttsStatus.bundledAudioCount > 0) "内置离线" else ttsStatus.fallbackEngineBadge
+    val themeLabel = stringResource(uiState.themeMode.labelRes())
+    val languageShort = stringResource(uiState.appLanguage.segmentLabelRes())
+    val voicePrimaryLabel = if (ttsStatus.bundledAudioCount > 0) {
+        stringResource(R.string.settings_voice_builtin_offline)
+    } else {
+        ttsStatus.fallbackEngineBadge
+    }
     val shortModelLabel = uiState.modelName.removePrefix("gemini-").ifBlank { uiState.modelName }
     val totalDeckPool = uiState.totalBuiltInDeckCount + uiState.totalCustomDeckCount + uiState.prefetchQueueCount
-    val maintenanceValue = buildString {
-        val parts = mutableListOf<String>()
-        if (uiState.prefetchQueueCount > 0) parts += "缓冲 ${uiState.prefetchQueueCount}"
-        if (uiState.totalCustomDeckCount > 0) parts += "自建 ${uiState.totalCustomDeckCount}"
-        if (ttsStatus.cachedAudioCount > 0) parts += "缓存 ${ttsStatus.cachedAudioCount}"
-        append(if (parts.isNotEmpty()) parts.take(2).joinToString(" · ") else "词库 · 清理")
+    val maintPrefetchPart = if (uiState.prefetchQueueCount > 0) {
+        stringResource(R.string.settings_maint_prefetch_part, uiState.prefetchQueueCount)
+    } else {
+        null
+    }
+    val maintCustomPart = if (uiState.totalCustomDeckCount > 0) {
+        stringResource(R.string.settings_maint_custom_part, uiState.totalCustomDeckCount)
+    } else {
+        null
+    }
+    val maintCachePart = if (ttsStatus.cachedAudioCount > 0) {
+        stringResource(R.string.settings_maint_cache_part, ttsStatus.cachedAudioCount)
+    } else {
+        null
+    }
+    val maintParts = listOfNotNull(maintPrefetchPart, maintCustomPart, maintCachePart)
+    val maintenanceValue = if (maintParts.isNotEmpty()) {
+        maintParts.take(2).joinToString(" · ")
+    } else {
+        stringResource(R.string.settings_maint_default_value)
     }
 
     Column(
@@ -448,14 +502,14 @@ private fun SettingsHomeContent(
         )
 
         // 2. Group 1 — Study Experience
-        SettingsSectionHeader(title = "学习体验")
+        SettingsSectionHeader(title = stringResource(R.string.settings_group_experience))
         SettingsGroupCard(
             modifier = Modifier.testTag("appearance_settings_card"),
         ) {
             SettingsValueRow(
                 icon = Icons.Rounded.Contrast,
-                title = "外观与字号",
-                valueText = "${uiState.themeMode.label} · $fontScaleShort",
+                title = stringResource(R.string.settings_row_display_language),
+                valueText = "$themeLabel · $fontScaleShort · $languageShort",
                 onClick = onOpenAppearanceSheet,
                 modifier = Modifier.testTag("appearance_settings_row"),
             )
@@ -464,9 +518,9 @@ private fun SettingsHomeContent(
 
             SettingsValueRow(
                 icon = Icons.Rounded.RecordVoiceOver,
-                title = "日语语音",
+                title = stringResource(R.string.settings_row_voice),
                 valueText = if (isTestingSample) {
-                    "试听中"
+                    stringResource(R.string.settings_voice_testing)
                 } else {
                     "$voicePrimaryLabel · ${uiState.ttsSpeechSpeed.rateBadge}"
                 },
@@ -545,7 +599,7 @@ private fun SettingsHomeContent(
                 } else {
                     Icons.Rounded.NotificationsNone
                 },
-                title = "每日提醒",
+                title = stringResource(R.string.settings_row_reminder),
                 showChevron = false,
                 trailing = {
                     val view = LocalView.current
@@ -604,18 +658,30 @@ private fun SettingsHomeContent(
         }
 
         // 3. Group 2 — AI & Vocabulary Decks
-        SettingsSectionHeader(title = "AI 与词库")
+        SettingsSectionHeader(title = stringResource(R.string.settings_group_ai_deck))
         SettingsGroupCard {
+            val currentQuota = uiState.currentModelQuota
+            val aiRowValue = if (uiState.apiKey.isNotBlank()) {
+                stringResource(
+                    R.string.settings_ai_row_value,
+                    shortModelLabel,
+                    currentQuota.remainingToday,
+                    currentQuota.dailyLimit,
+                )
+            } else {
+                stringResource(R.string.settings_value_ai_not_configured)
+            }
+            val aiDotColor = if (uiState.apiKey.isNotBlank()) {
+                quotaStatusAccentColor(currentQuota.statusLevel)
+            } else {
+                MaterialTheme.colorScheme.tertiary
+            }
             SettingsValueRow(
                 icon = Icons.Rounded.AutoAwesome,
-                title = "Gemini AI 引擎",
-                valueText = if (uiState.apiKey.isNotBlank()) shortModelLabel else "未配置",
+                title = stringResource(R.string.settings_row_ai_engine),
+                valueText = aiRowValue,
                 isMonoValue = uiState.apiKey.isNotBlank(),
-                valueDotColor = if (uiState.apiKey.isNotBlank()) {
-                    MaterialTheme.colorScheme.secondary
-                } else {
-                    MaterialTheme.colorScheme.tertiary
-                },
+                valueDotColor = aiDotColor,
                 onClick = onOpenAiConfigSheet,
                 modifier = Modifier.testTag("api_config_expand_row"),
             )
@@ -624,8 +690,12 @@ private fun SettingsHomeContent(
 
             SettingsValueRow(
                 icon = Icons.Rounded.LibraryBooks,
-                title = "全部词库",
-                valueText = "待学 ${uiState.totalOfflineAvailableCount}/$totalDeckPool",
+                title = stringResource(R.string.settings_row_all_decks),
+                valueText = stringResource(
+                    R.string.settings_all_decks_value,
+                    uiState.totalOfflineAvailableCount,
+                    totalDeckPool,
+                ),
                 isMonoValue = true,
                 onClick = onOpenDeckBrowser,
                 modifier = Modifier.testTag("open_deck_browser_button"),
@@ -633,12 +703,12 @@ private fun SettingsHomeContent(
         }
 
         // 4. Group 3 — Data & Maintenance
-        SettingsSectionHeader(title = "数据与维护")
+        SettingsSectionHeader(title = stringResource(R.string.settings_group_data_maintenance))
         SettingsGroupCard {
             SettingsValueRow(
                 icon = Icons.Rounded.SyncAlt,
-                title = "备份与恢复",
-                valueText = "${uiState.allCards.size} 张本地",
+                title = stringResource(R.string.settings_row_backup_restore),
+                valueText = stringResource(R.string.settings_backup_local_cards, uiState.allCards.size),
                 isMonoValue = true,
                 onClick = onOpenBackupSheet,
                 modifier = Modifier.testTag("backup_sheet_row"),
@@ -648,7 +718,7 @@ private fun SettingsHomeContent(
 
             SettingsValueRow(
                 icon = Icons.Rounded.Storage,
-                title = "高级与数据维护",
+                title = stringResource(R.string.settings_row_advanced_maintenance),
                 valueText = maintenanceValue,
                 onClick = onOpenMaintenance,
                 modifier = Modifier.testTag("advanced_maintenance_row"),
@@ -657,7 +727,7 @@ private fun SettingsHomeContent(
 
         // Quiet Stationery Colophon
         Text(
-            text = "IT 日语随身卡 · LOCAL-FIRST",
+            text = stringResource(R.string.settings_colophon_compact),
             style = MaterialTheme.typography.labelSmall.copy(
                 fontSize = 10.sp,
                 letterSpacing = 0.8.sp,

@@ -55,11 +55,13 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.example.R
 import com.example.model.DailyLearningStat
 import com.example.ui.theme.AppMotion
 import com.example.ui.theme.LocalReducedMotion
@@ -154,9 +156,9 @@ fun WeeklyTrendChip(
                 )
                 Text(
                     text = if (weeklyStreakDays > 0) {
-                        "${weeklyStreakDays}天·周${weeklyMasteredCount}"
+                        stringResource(R.string.weekly_chip_streak, weeklyStreakDays, weeklyMasteredCount)
                     } else {
-                        "周${weeklyMasteredCount}"
+                        stringResource(R.string.weekly_chip_count, weeklyMasteredCount)
                     },
                     style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
                     maxLines = 1,
@@ -166,7 +168,9 @@ fun WeeklyTrendChip(
                 )
                 Icon(
                     imageVector = Icons.Rounded.ExpandMore,
-                    contentDescription = if (isExpanded) "关闭七日趋势" else "查看七日趋势",
+                    contentDescription = stringResource(
+                        if (isExpanded) R.string.cd_close_weekly_trend else R.string.cd_open_weekly_trend,
+                    ),
                     modifier = Modifier
                         .size(14.dp)
                         .rotate(chevronRotation),
@@ -257,12 +261,12 @@ fun WeeklyTrendBottomSheet(
         containerColor = MaterialTheme.colorScheme.surface,
     ) {
         SettingsSheetContainer(
-            title = "近七日学习趋势",
+            title = stringResource(R.string.weekly_sheet_title),
             trailingAction = {
                 val badgeText = if (inspectedDay != null) {
                     "${inspectedDay.shortDate} · ${inspectedDay.masteredCount}/${inspectedDay.totalCount}"
                 } else {
-                    "点按日期查看明细"
+                    stringResource(R.string.weekly_sheet_tap_hint)
                 }
                 Surface(
                     shape = RoundedCornerShape(10.dp),
@@ -308,20 +312,20 @@ fun WeeklyTrendBottomSheet(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         TrendMetricCell(
-                            value = "${weeklyStreakDays}天",
-                            label = "连续学习",
+                            value = stringResource(R.string.unit_days, weeklyStreakDays),
+                            label = stringResource(R.string.weekly_metric_streak),
                             accentColor = MaterialTheme.colorScheme.tertiary,
                             modifier = Modifier.weight(1f),
                         )
                         TrendMetricCell(
-                            value = "${weeklyMasteredCount}张",
-                            label = "本周掌握",
+                            value = stringResource(R.string.unit_cards, weeklyMasteredCount),
+                            label = stringResource(R.string.weekly_metric_mastered),
                             accentColor = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.weight(1f),
                         )
                         TrendMetricCell(
                             value = dailyAverage,
-                            label = "日均掌握",
+                            label = stringResource(R.string.weekly_metric_daily_avg),
                             accentColor = MaterialTheme.colorScheme.secondary,
                             modifier = Modifier.weight(1f),
                         )
@@ -334,6 +338,7 @@ fun WeeklyTrendBottomSheet(
                     color = MaterialTheme.colorScheme.surfaceContainerLow,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
+                    val trendChartCd = stringResource(R.string.cd_weekly_trend_chart, weeklyMasteredCount)
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -345,7 +350,7 @@ fun WeeklyTrendBottomSheet(
                                 .fillMaxWidth()
                                 .height(64.dp)
                                 .semantics {
-                                    contentDescription = "最近七日每日掌握卡片趋势曲线，近七日共掌握 $weeklyMasteredCount 张"
+                                    contentDescription = trendChartCd
                                 },
                         ) {
                             val count = stats.size
@@ -374,6 +379,7 @@ fun WeeklyTrendBottomSheet(
                                 val y = size.height - bottomPad - (ratio * usableHeight)
                                 Offset(x, y)
                             }
+                            if (points.size < 2) return@Canvas
 
                             val linePath = Path().apply {
                                 moveTo(points.first().x, points.first().y)
@@ -411,8 +417,9 @@ fun WeeklyTrendBottomSheet(
                             )
 
                             points.forEachIndexed { idx, point ->
-                                val isHighlighted = idx == selectedDayIndex || stats[idx].isToday
-                                val hasMastered = stats[idx].masteredCount > 0
+                                val dayStat = stats.getOrNull(idx) ?: return@forEachIndexed
+                                val isHighlighted = idx == selectedDayIndex || dayStat.isToday
+                                val hasMastered = dayStat.masteredCount > 0
                                 val dotRadius = animatedDotRadiiDp.getOrElse(idx) { 2.8f }.dp.toPx()
                                 drawCircle(
                                     color = when {
@@ -524,6 +531,13 @@ private fun DayMasteryRingItem(
         label = "ring_selected_bg_${day.dateKey}",
     )
 
+    val dayStatCd = stringResource(
+        R.string.cd_weekly_day_stat,
+        day.shortDate,
+        day.masteredCount,
+        day.totalCount,
+    )
+
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -542,7 +556,7 @@ private fun DayMasteryRingItem(
             )
             .padding(vertical = 5.dp)
             .semantics {
-                contentDescription = "${day.shortDate}，已掌握 ${day.masteredCount} 张，共 ${day.totalCount} 张"
+                contentDescription = dayStatCd
             },
     ) {
         Box(

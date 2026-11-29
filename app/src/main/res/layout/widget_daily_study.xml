@@ -21,7 +21,7 @@
             android:background="@drawable/bg_widget_badge"
             android:paddingHorizontal="8dp"
             android:paddingVertical="3dp"
-            android:text="今日 0/0"
+            android:text="@string/widget_default_progress"
             android:textColor="@color/widget_badge_text"
             android:textSize="11sp"
             android:textStyle="bold" />
@@ -34,7 +34,7 @@
             android:background="@drawable/bg_widget_due_badge"
             android:paddingHorizontal="7dp"
             android:paddingVertical="3dp"
-            android:text="到期 0"
+            android:text="@string/widget_default_due"
             android:textColor="@color/widget_due_text"
             android:textSize="11sp"
             android:textStyle="bold"
@@ -75,7 +75,7 @@
             android:layout_height="wrap_content"
             android:ellipsize="end"
             android:maxLines="1"
-            android:text="IT 日语随身卡"
+            android:text="@string/app_name"
             android:textColor="@color/widget_muted_text"
             android:textSize="11sp" />
 
@@ -86,7 +86,7 @@
             android:layout_marginTop="2dp"
             android:ellipsize="end"
             android:maxLines="1"
-            android:text="点击开启今日 IT 日语"
+            android:text="@string/widget_empty_title"
             android:textColor="@color/widget_title_text"
             android:textSize="19sp"
             android:textStyle="bold" />
@@ -109,7 +109,7 @@
             android:layout_marginTop="3dp"
             android:ellipsize="end"
             android:maxLines="2"
-            android:text="打开应用即可生成或抽取今日现场词卡"
+            android:text="@string/widget_empty_subtitle"
             android:textColor="@color/widget_body_text"
             android:textSize="13sp" />
     </LinearLayout>

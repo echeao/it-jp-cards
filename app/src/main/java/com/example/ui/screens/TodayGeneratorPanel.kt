@@ -3,20 +3,25 @@ package com.example.ui.screens
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -58,7 +63,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.annotation.StringRes
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -68,6 +75,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
+import com.example.data.displayNameRes
+import com.example.model.AiModelQuotaSnapshot
+import com.example.model.AiQuotaStatusLevel
 import com.example.model.GeminiModelOptions
 import com.example.model.StudyScenario
 import com.example.ui.components.SettingsSheetContainer
@@ -79,9 +89,9 @@ import com.example.ui.theme.JetBrainsMonoFontFamily
 import com.example.ui.theme.LocalReducedMotion
 import com.example.ui.theme.favoriteColorTokens
 
-private enum class GeneratorPanelMode(val label: String) {
-    OFFLINE_DRAW("离线抽卡"),
-    PASTE_ANALYZE("粘贴原文"),
+private enum class GeneratorPanelMode(@StringRes val labelRes: Int) {
+    OFFLINE_DRAW(R.string.generator_mode_offline),
+    PASTE_ANALYZE(R.string.generator_mode_paste),
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -93,6 +103,7 @@ internal fun GeneratorBottomSheet(
     isOnline: Boolean,
     hasApiKey: Boolean,
     modelName: String,
+    currentModelQuota: AiModelQuotaSnapshot,
     prefetchQueueCount: Int,
     availableCustomDeckCount: Int,
     availableBuiltInCount: Int,
@@ -111,6 +122,7 @@ internal fun GeneratorBottomSheet(
     onDismiss: () -> Unit,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val context = LocalContext.current
     val view = LocalView.current
     val reducedMotion = LocalReducedMotion.current
     var scenarioMenuExpanded by remember { mutableStateOf(false) }
@@ -131,7 +143,7 @@ internal fun GeneratorBottomSheet(
         containerColor = MaterialTheme.colorScheme.surface,
     ) {
         SettingsSheetContainer(
-            title = "抽取今日卡片",
+            title = stringResource(R.string.generator_sheet_title),
             trailingAction = {
                 val deckBtnInteraction = remember { MutableInteractionSource() }
                 Surface(
@@ -150,7 +162,7 @@ internal fun GeneratorBottomSheet(
                         .testTag("today_open_deck_browser_button"),
                 ) {
                     Text(
-                        text = "查词库 →",
+                        text = stringResource(R.string.generator_open_deck_cta),
                         style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium),
                         maxLines = 1,
                         softWrap = false,
@@ -168,7 +180,7 @@ internal fun GeneratorBottomSheet(
                 StationerySegmentedControl(
                     options = GeneratorPanelMode.entries,
                     selectedOption = panelMode,
-                    labelFor = { it.label },
+                    labelFor = { context.getString(it.labelRes) },
                     tagFor = { "generator_mode_${it.name.lowercase()}" },
                     onSelect = { if (!isGenerating) panelMode = it },
                     modifier = Modifier.testTag("generator_mode_segmented"),
@@ -195,10 +207,10 @@ internal fun GeneratorBottomSheet(
                                     },
                                 ) {
                                     OutlinedTextField(
-                                        value = selectedScenario.displayName,
+                                        value = stringResource(selectedScenario.displayNameRes()),
                                         onValueChange = {},
                                         readOnly = true,
-                                        label = { Text("训练场景") },
+                                        label = { Text(stringResource(R.string.generator_scenario_label)) },
                                         trailingIcon = {
                                             ExposedDropdownMenuDefaults.TrailingIcon(
                                                 expanded = scenarioMenuExpanded,
@@ -219,7 +231,7 @@ internal fun GeneratorBottomSheet(
                                             DropdownMenuItem(
                                                 text = {
                                                     Text(
-                                                        text = scenario.displayName,
+                                                        text = stringResource(scenario.displayNameRes()),
                                                         style = MaterialTheme.typography.bodyMedium,
                                                     )
                                                 },
@@ -239,19 +251,34 @@ internal fun GeneratorBottomSheet(
                                         horizontalArrangement = Arrangement.SpaceBetween,
                                     ) {
                                         Text(
-                                            text = "抽取张数",
+                                            text = stringResource(R.string.generator_batch_count_label),
                                             style = MaterialTheme.typography.labelLarge,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         )
-                                        val inventoryLabel = buildString {
-                                            append("库存 $totalOfflineAvailable")
-                                            if (availableCustomDeckCount > 0) {
-                                                append("（自建 $availableCustomDeckCount · 内置 $availableBuiltInCount")
-                                                if (prefetchQueueCount > 0) append(" · 缓冲 $prefetchQueueCount")
-                                                append("）")
-                                            } else if (prefetchQueueCount > 0) {
-                                                append("（内置 $availableBuiltInCount · 缓冲 $prefetchQueueCount）")
-                                            }
+                                        val inventoryLabel = when {
+                                            availableCustomDeckCount > 0 && prefetchQueueCount > 0 -> stringResource(
+                                                R.string.generator_inventory_custom_builtin_prefetch,
+                                                totalOfflineAvailable,
+                                                availableCustomDeckCount,
+                                                availableBuiltInCount,
+                                                prefetchQueueCount,
+                                            )
+                                            availableCustomDeckCount > 0 -> stringResource(
+                                                R.string.generator_inventory_custom_builtin,
+                                                totalOfflineAvailable,
+                                                availableCustomDeckCount,
+                                                availableBuiltInCount,
+                                            )
+                                            prefetchQueueCount > 0 -> stringResource(
+                                                R.string.generator_inventory_builtin_prefetch,
+                                                totalOfflineAvailable,
+                                                availableBuiltInCount,
+                                                prefetchQueueCount,
+                                            )
+                                            else -> stringResource(
+                                                R.string.generator_inventory_base,
+                                                totalOfflineAvailable,
+                                            )
                                         }
                                         Text(
                                             text = inventoryLabel,
@@ -267,7 +294,7 @@ internal fun GeneratorBottomSheet(
                                     StationerySegmentedControl(
                                         options = GeminiModelOptions.batchCounts,
                                         selectedOption = batchCount,
-                                        labelFor = { "${it} 张" },
+                                        labelFor = { context.getString(R.string.unit_cards, it) },
                                         tagFor = { "batch_count_$it" },
                                         onSelect = { if (!isGenerating) onSelectBatchCount(it) },
                                         modifier = Modifier.testTag("batch_count_segmented"),
@@ -301,9 +328,9 @@ internal fun GeneratorBottomSheet(
                                     Spacer(modifier = Modifier.width(8.dp))
                                     Text(
                                         text = if (totalOfflineAvailable > 0) {
-                                            "离线抽取 $batchCount 张"
+                                            stringResource(R.string.generator_offline_draw_cta, batchCount)
                                         } else {
-                                            "本地词库已学完"
+                                            stringResource(R.string.generator_offline_empty_cta)
                                         },
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
@@ -312,6 +339,7 @@ internal fun GeneratorBottomSheet(
 
                                 if (isOnline) {
                                     val aiGenInteraction = remember { MutableInteractionSource() }
+                                    val shortModel = GeminiModelOptions.shortDisplayName(modelName)
                                     OutlinedButton(
                                         onClick = {
                                             StationeryHaptics.lightTap(view)
@@ -341,7 +369,7 @@ internal fun GeneratorBottomSheet(
                                                 strokeWidth = 2.dp,
                                             )
                                             Spacer(modifier = Modifier.width(8.dp))
-                                            Text("生成中…")
+                                            Text(stringResource(R.string.generator_generating_short))
                                         } else {
                                             Icon(
                                                 imageVector = Icons.Rounded.AutoAwesome,
@@ -351,15 +379,24 @@ internal fun GeneratorBottomSheet(
                                             Spacer(modifier = Modifier.width(6.dp))
                                             Text(
                                                 text = if (hasApiKey) {
-                                                    "AI 随机补充 $batchCount 张 · $modelName"
+                                                    stringResource(R.string.generator_ai_draw_cta, batchCount, shortModel)
                                                 } else {
-                                                    "配置 API Key 解锁 AI 生成"
+                                                    stringResource(R.string.generator_config_api_cta)
                                                 },
                                                 style = MaterialTheme.typography.labelLarge,
                                                 maxLines = 1,
                                                 overflow = TextOverflow.Ellipsis,
                                             )
                                         }
+                                    }
+                                    if (hasApiKey) {
+                                        AiQuotaInlineStrip(
+                                            snapshot = currentModelQuota,
+                                            onClickAdjust = {
+                                                onDismiss()
+                                                onGoToSettings()
+                                            },
+                                        )
                                     }
                                 }
                             }
@@ -371,9 +408,9 @@ internal fun GeneratorBottomSheet(
                                     value = pasteSourceText,
                                     onValueChange = onUpdatePasteSourceText,
                                     enabled = !isGenerating,
-                                    label = { Text("日语原文 / 工作片段") },
+                                    label = { Text(stringResource(R.string.generator_paste_input_label)) },
                                     placeholder = {
-                                        Text("粘贴仕様書、PR 评论、障害日志或 Teams 消息…")
+                                        Text(stringResource(R.string.generator_paste_input_placeholder))
                                     },
                                     minLines = 3,
                                     maxLines = 5,
@@ -386,7 +423,7 @@ internal fun GeneratorBottomSheet(
                                             ) {
                                                 Icon(
                                                     imageVector = Icons.Rounded.Close,
-                                                    contentDescription = "清空粘贴原文",
+                                                    contentDescription = stringResource(R.string.cd_clear_paste),
                                                 )
                                             }
                                         }
@@ -398,14 +435,14 @@ internal fun GeneratorBottomSheet(
 
                                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                     Text(
-                                        text = "最多提取",
+                                        text = stringResource(R.string.generator_paste_max_extract),
                                         style = MaterialTheme.typography.labelLarge,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
                                     StationerySegmentedControl(
                                         options = GeminiModelOptions.batchCounts,
                                         selectedOption = batchCount,
-                                        labelFor = { "${it} 张" },
+                                        labelFor = { context.getString(R.string.unit_cards, it) },
                                         tagFor = { "paste_extract_count_$it" },
                                         onSelect = { if (!isGenerating) onSelectBatchCount(it) },
                                         modifier = Modifier.testTag("paste_extract_count_segmented"),
@@ -435,7 +472,7 @@ internal fun GeneratorBottomSheet(
                                                 modifier = Modifier.size(16.dp),
                                             )
                                             Text(
-                                                text = "解析后自动收藏",
+                                                text = stringResource(R.string.generator_paste_auto_favorite),
                                                 style = MaterialTheme.typography.bodyMedium,
                                                 color = MaterialTheme.colorScheme.onSurface,
                                             )
@@ -464,9 +501,9 @@ internal fun GeneratorBottomSheet(
                                         ) {
                                             Text(
                                                 text = if (!isOnline) {
-                                                    "离线中，联网后可用 AI 解析"
+                                                    stringResource(R.string.generator_paste_offline_hint)
                                                 } else {
-                                                    "需先配置 Gemini API Key"
+                                                    stringResource(R.string.generator_paste_need_api_hint)
                                                 },
                                                 style = MaterialTheme.typography.labelMedium,
                                                 color = MaterialTheme.colorScheme.onTertiaryContainer,
@@ -481,11 +518,19 @@ internal fun GeneratorBottomSheet(
                                                     contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
                                                     modifier = Modifier.testTag("goto_settings_inline_button"),
                                                 ) {
-                                                    Text("去配置")
+                                                    Text(stringResource(R.string.action_go_settings))
                                                 }
                                             }
                                         }
                                     }
+                                } else {
+                                    AiQuotaInlineStrip(
+                                        snapshot = currentModelQuota,
+                                        onClickAdjust = {
+                                            onDismiss()
+                                            onGoToSettings()
+                                        },
+                                    )
                                 }
 
                                 val extractInteraction = remember { MutableInteractionSource() }
@@ -515,7 +560,7 @@ internal fun GeneratorBottomSheet(
                                             color = MaterialTheme.colorScheme.onPrimary,
                                         )
                                         Spacer(modifier = Modifier.width(10.dp))
-                                        Text("解析中（$modelName）…")
+                                        Text(stringResource(R.string.generator_paste_extracting, modelName))
                                     } else {
                                         Icon(
                                             imageVector = Icons.Rounded.ContentPasteSearch,
@@ -523,7 +568,7 @@ internal fun GeneratorBottomSheet(
                                             modifier = Modifier.size(18.dp),
                                         )
                                         Spacer(modifier = Modifier.width(8.dp))
-                                        Text("AI 解析并制卡")
+                                        Text(stringResource(R.string.generator_paste_extract_cta))
                                     }
                                 }
                             }
@@ -531,6 +576,100 @@ internal fun GeneratorBottomSheet(
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun AiQuotaInlineStrip(
+    snapshot: AiModelQuotaSnapshot,
+    onClickAdjust: () -> Unit,
+) {
+    val view = LocalView.current
+    val interactionSource = remember { MutableInteractionSource() }
+    val accent = quotaStatusAccentColor(snapshot.statusLevel)
+    val shortModel = GeminiModelOptions.shortDisplayName(snapshot.modelId)
+    val isExhausted = snapshot.statusLevel == AiQuotaStatusLevel.EXHAUSTED
+    val containerColor = when (snapshot.statusLevel) {
+        AiQuotaStatusLevel.EXHAUSTED -> MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.55f)
+        AiQuotaStatusLevel.LOW -> favoriteColorTokens().container.copy(alpha = 0.45f)
+        AiQuotaStatusLevel.HEALTHY -> MaterialTheme.colorScheme.surfaceContainerLow
+    }
+    val borderColor = when (snapshot.statusLevel) {
+        AiQuotaStatusLevel.EXHAUSTED -> MaterialTheme.colorScheme.tertiary.copy(alpha = 0.35f)
+        AiQuotaStatusLevel.LOW -> accent.copy(alpha = 0.32f)
+        AiQuotaStatusLevel.HEALTHY -> MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
+    }
+
+    Surface(
+        onClick = {
+            StationeryHaptics.lightTap(view)
+            onClickAdjust()
+        },
+        interactionSource = interactionSource,
+        shape = RoundedCornerShape(12.dp),
+        color = containerColor,
+        border = BorderStroke(0.7.dp, borderColor),
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 48.dp)
+            .pressScale(interactionSource, pressedScale = 0.985f)
+            .testTag("generator_ai_quota_strip"),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(7.dp),
+                modifier = Modifier.weight(1f),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(6.5.dp)
+                        .clip(CircleShape)
+                        .background(accent),
+                )
+                Text(
+                    text = if (isExhausted) {
+                        stringResource(R.string.generator_quota_exhausted, shortModel, snapshot.dailyLimit)
+                    } else {
+                        stringResource(
+                            R.string.generator_quota_remaining,
+                            shortModel,
+                            snapshot.remainingToday,
+                            snapshot.dailyLimit,
+                        )
+                    },
+                    style = MaterialTheme.typography.labelMedium.copy(
+                        fontFamily = JetBrainsMonoFontFamily,
+                        fontWeight = FontWeight.Medium,
+                    ),
+                    color = if (isExhausted) {
+                        MaterialTheme.colorScheme.tertiary
+                    } else {
+                        MaterialTheme.colorScheme.onSurface
+                    },
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Spacer(modifier = Modifier.width(8.dp))
+            Text(
+                text = if (isExhausted) {
+                    stringResource(R.string.generator_quota_switch)
+                } else {
+                    stringResource(R.string.generator_quota_settings)
+                },
+                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                color = accent,
+                maxLines = 1,
+                softWrap = false,
+            )
         }
     }
 }
@@ -587,16 +726,16 @@ internal fun EmptyTodayState(
         )
         Spacer(modifier = Modifier.height(20.dp))
         Text(
-            text = "今日尚无学习卡片",
+            text = stringResource(R.string.today_empty_title),
             style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold),
             color = MaterialTheme.colorScheme.onSurface,
         )
         Spacer(modifier = Modifier.height(6.dp))
         Text(
             text = when {
-                !isOnline -> "离线模式 · 本地词库余 $offlineTotalAvailable 张，即抽即学"
-                hasApiKey -> "可一键离线抽卡，或通过抽卡面板粘贴日语原文精准制卡"
-                else -> "内置离线词库余 $offlineTotalAvailable 张，开箱即学"
+                !isOnline -> stringResource(R.string.today_empty_desc_offline, offlineTotalAvailable)
+                hasApiKey -> stringResource(R.string.today_empty_desc_api)
+                else -> stringResource(R.string.today_empty_desc_builtin, offlineTotalAvailable)
             },
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -626,7 +765,7 @@ internal fun EmptyTodayState(
                     modifier = Modifier.size(18.dp),
                 )
                 Spacer(modifier = Modifier.width(8.dp))
-                Text("抽取今日 $batchCount 张")
+                Text(stringResource(R.string.today_empty_cta_draw, batchCount))
             }
         } else {
             Button(
@@ -648,7 +787,7 @@ internal fun EmptyTodayState(
                     modifier = Modifier.size(18.dp),
                 )
                 Spacer(modifier = Modifier.width(8.dp))
-                Text("打开抽卡面板")
+                Text(stringResource(R.string.today_empty_cta_open_panel))
             }
         }
 
@@ -662,7 +801,7 @@ internal fun EmptyTodayState(
                 onClick = onOpenGeneratorSheet,
                 modifier = Modifier.minimumInteractiveComponentSize(),
             ) {
-                Text("自定义 / 粘贴原文")
+                Text(stringResource(R.string.today_empty_cta_custom_paste))
             }
             TextButton(
                 onClick = onOpenDailySummary,
@@ -676,7 +815,7 @@ internal fun EmptyTodayState(
                     modifier = Modifier.size(15.dp),
                 )
                 Spacer(modifier = Modifier.width(4.dp))
-                Text("今日小结")
+                Text(stringResource(R.string.today_empty_cta_summary))
             }
         }
 
@@ -688,7 +827,7 @@ internal fun EmptyTodayState(
                     .testTag("empty_goto_settings_button"),
             ) {
                 Text(
-                    text = "配置 API Key 解锁 AI 解析",
+                    text = stringResource(R.string.today_empty_cta_config_api),
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )

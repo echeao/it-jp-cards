@@ -55,6 +55,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
+import com.example.data.labelRes
 import com.example.model.DeckCatalogEntry
 import com.example.model.DeckOrigin
 import com.example.ui.components.AnimatedFavoriteStarIcon
@@ -149,7 +150,7 @@ internal fun DeckCatalogCardItem(
                         contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
                     ) {
                         Text(
-                            text = entry.origin.label,
+                            text = stringResource(entry.origin.labelRes()),
                             style = MaterialTheme.typography.labelSmall,
                             maxLines = 1,
                             softWrap = false,
@@ -175,7 +176,7 @@ internal fun DeckCatalogCardItem(
                                         modifier = Modifier.size(11.dp),
                                     )
                                     Text(
-                                        text = "已掌握",
+                                        text = stringResource(R.string.badge_mastered),
                                         style = MaterialTheme.typography.labelSmall,
                                         maxLines = 1,
                                         softWrap = false,
@@ -191,7 +192,7 @@ internal fun DeckCatalogCardItem(
                                 contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
                             ) {
                                 Text(
-                                    text = "学习中",
+                                    text = stringResource(R.string.deck_status_learning),
                                     style = MaterialTheme.typography.labelSmall,
                                     maxLines = 1,
                                     softWrap = false,
@@ -210,7 +211,7 @@ internal fun DeckCatalogCardItem(
                                 ),
                             ) {
                                 Text(
-                                    text = "未抽学",
+                                    text = stringResource(R.string.deck_status_unlearned),
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     maxLines = 1,
@@ -298,7 +299,7 @@ internal fun DeckCatalogCardItem(
                         ) {
                             Icon(
                                 imageVector = Icons.Rounded.Add,
-                                contentDescription = "加入今日学习",
+                                contentDescription = stringResource(R.string.cd_add_to_today),
                                 tint = MaterialTheme.colorScheme.primary,
                                 modifier = Modifier.size(21.dp),
                             )
@@ -317,7 +318,7 @@ internal fun DeckCatalogCardItem(
                         ) {
                             Icon(
                                 imageVector = Icons.Rounded.DeleteOutline,
-                                contentDescription = "移出待学词库",
+                                contentDescription = stringResource(R.string.cd_remove_from_deck),
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.size(19.dp),
                             )
@@ -424,7 +425,7 @@ internal fun DeckEntryPreviewView(
                 ) {
                     Icon(
                         imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                        contentDescription = "返回词库列表",
+                        contentDescription = stringResource(R.string.cd_back_to_deck_list),
                     )
                 }
 
@@ -433,16 +434,19 @@ internal fun DeckEntryPreviewView(
                     verticalArrangement = Arrangement.spacedBy(1.dp),
                 ) {
                     Text(
-                        text = "${entry.origin.label} · 词卡预览",
+                        text = stringResource(
+                            R.string.deck_preview_title,
+                            stringResource(entry.origin.labelRes()),
+                        ),
                         style = MaterialTheme.typography.titleSmall,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
                     Text(
                         text = when {
-                            entry.isMastered -> "已在学习库 · 已掌握"
-                            entry.isLearned -> "已在学习库 · 待复习"
-                            else -> "尚未抽学 · 可直接试听、自测或加入今日学习"
+                            entry.isMastered -> stringResource(R.string.deck_preview_status_mastered)
+                            entry.isLearned -> stringResource(R.string.deck_preview_status_learning)
+                            else -> stringResource(R.string.deck_preview_status_unlearned)
                         },
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.inverseOnSurface.copy(alpha = 0.78f),
@@ -547,7 +551,7 @@ internal fun DeckEntryPreviewView(
                         ) {
                             Icon(
                                 imageVector = Icons.Rounded.DeleteOutline,
-                                contentDescription = "移出待学词库",
+                                contentDescription = stringResource(R.string.cd_remove_from_deck),
                                 tint = MaterialTheme.colorScheme.error,
                             )
                         }
@@ -573,7 +577,7 @@ internal fun DeckEntryPreviewView(
                         )
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
-                            text = "加入并收藏",
+                            text = stringResource(R.string.deck_preview_add_favorite),
                             maxLines = 1,
                             softWrap = false,
                         )
@@ -599,7 +603,7 @@ internal fun DeckEntryPreviewView(
                         )
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
-                            text = "加入今日学习",
+                            text = stringResource(R.string.deck_preview_add_today),
                             maxLines = 1,
                             softWrap = false,
                         )

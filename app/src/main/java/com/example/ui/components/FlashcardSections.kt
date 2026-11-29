@@ -125,7 +125,7 @@ internal fun FlashcardExampleSection(
                     color = scenarioColors.container.copy(alpha = 0.78f),
                 ) {
                     Text(
-                        text = "例文",
+                        text = stringResource(R.string.flashcard_example_badge),
                         style = MaterialTheme.typography.labelSmall.copy(
                             fontWeight = FontWeight.SemiBold,
                         ),
@@ -223,7 +223,7 @@ internal fun FlashcardLogicBreakdownSection(
                     modifier = Modifier.size(15.dp),
                 )
                 Text(
-                    text = "逻辑剖析",
+                    text = stringResource(R.string.flashcard_logic_title),
                     style = MaterialTheme.typography.labelMedium.copy(
                         fontWeight = FontWeight.SemiBold,
                     ),
@@ -277,7 +277,7 @@ internal fun FlashcardLogicBreakdownSection(
                                 modifier = Modifier.size(15.dp),
                             )
                             Text(
-                                text = "点击揭晓解析",
+                                text = stringResource(R.string.flashcard_reveal_logic),
                                 style = MaterialTheme.typography.labelMedium,
                             )
                         }
@@ -360,7 +360,7 @@ internal fun FlashcardPersonalNoteSection(
                                 modifier = Modifier.size(17.dp),
                             )
                             Text(
-                                text = "个人项目备注",
+                                text = stringResource(R.string.flashcard_personal_note_title),
                                 style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
                                 color = MaterialTheme.colorScheme.primary,
                             )
@@ -370,7 +370,7 @@ internal fun FlashcardPersonalNoteSection(
                             onValueChange = { draft = it },
                             placeholder = {
                                 Text(
-                                    text = "记录所在项目组习惯、PR/Teams 语境或关联术语…",
+                                    text = stringResource(R.string.flashcard_personal_note_placeholder),
                                     style = MaterialTheme.typography.bodySmall,
                                 )
                             },
@@ -394,7 +394,7 @@ internal fun FlashcardPersonalNoteSection(
                                     isEditing = false
                                 },
                             ) {
-                                Text("取消")
+                                Text(stringResource(R.string.action_cancel))
                             }
                             Spacer(modifier = Modifier.width(6.dp))
                             FilledTonalButton(
@@ -409,7 +409,7 @@ internal fun FlashcardPersonalNoteSection(
                                     .pressScale(saveInteraction, pressedScale = 0.96f)
                                     .testTag("save_personal_note_button"),
                             ) {
-                                Text("保存备注")
+                                Text(stringResource(R.string.flashcard_save_note))
                             }
                         }
                     }
@@ -446,7 +446,7 @@ internal fun FlashcardPersonalNoteSection(
                                     modifier = Modifier.size(16.dp),
                                 )
                                 Text(
-                                    text = "项目备注",
+                                    text = stringResource(R.string.flashcard_personal_note_short),
                                     style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
                                     color = MaterialTheme.colorScheme.primary,
                                 )
@@ -460,7 +460,7 @@ internal fun FlashcardPersonalNoteSection(
                                 modifier = Modifier.testTag("edit_personal_note_button"),
                             ) {
                                 Text(
-                                    text = "编辑",
+                                    text = stringResource(R.string.action_edit),
                                     style = MaterialTheme.typography.labelMedium,
                                 )
                             }
@@ -506,7 +506,7 @@ internal fun FlashcardPersonalNoteSection(
                             modifier = Modifier.size(17.dp),
                         )
                         Text(
-                            text = "添加项目备注",
+                            text = stringResource(R.string.flashcard_add_note),
                             style = MaterialTheme.typography.labelMedium,
                         )
                     }
@@ -544,7 +544,7 @@ internal fun FlashcardQuizSection(
                     modifier = Modifier.size(18.dp),
                 )
                 Text(
-                    text = "随堂自测",
+                    text = stringResource(R.string.flashcard_quiz_title),
                     style = MaterialTheme.typography.titleSmall,
                     color = MaterialTheme.colorScheme.onSurface,
                 )
@@ -570,7 +570,7 @@ internal fun FlashcardQuizSection(
                     )
                     Spacer(modifier = Modifier.width(4.dp))
                     Text(
-                        text = "重测",
+                        text = stringResource(R.string.flashcard_quiz_reset),
                         style = MaterialTheme.typography.labelMedium,
                     )
                 }
@@ -734,14 +734,14 @@ internal fun FlashcardQuizSection(
                         if (isCorrectOption) {
                             Icon(
                                 imageVector = Icons.Rounded.CheckCircle,
-                                contentDescription = "正确选项",
+                                contentDescription = stringResource(R.string.cd_correct_option),
                                 tint = MaterialTheme.colorScheme.secondary,
                                 modifier = Modifier.size(20.dp),
                             )
                         } else {
                             Icon(
                                 imageVector = Icons.Rounded.Cancel,
-                                contentDescription = "错误选项",
+                                contentDescription = stringResource(R.string.cd_wrong_option),
                                 tint = MaterialTheme.colorScheme.error,
                                 modifier = Modifier.size(20.dp),
                             )
@@ -775,7 +775,9 @@ internal fun FlashcardQuizSection(
                     verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
                     Text(
-                        text = if (isRight) "回答正确 · 已自动标记掌握" else "回答有误 · 参考解析",
+                        text = stringResource(
+                            if (isRight) R.string.flashcard_quiz_correct_banner else R.string.flashcard_quiz_wrong_banner,
+                        ),
                         style = MaterialTheme.typography.labelMedium,
                         color = if (isRight) {
                             MaterialTheme.colorScheme.onSecondaryContainer
@@ -861,7 +863,9 @@ internal fun FlashcardMasteredToggleButton(
                     modifier = Modifier.size(16.dp),
                 )
                 Text(
-                    text = if (isMastered) "取消掌握" else "标记已掌握",
+                    text = stringResource(
+                        if (isMastered) R.string.flashcard_unmark_mastered else R.string.flashcard_mark_mastered,
+                    ),
                     style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
                     maxLines = 1,
                     softWrap = false,
@@ -921,7 +925,9 @@ internal fun FlashcardMasteredToggleButton(
                 )
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
-                    text = if (mastered) "取消掌握" else "标记已掌握",
+                    text = stringResource(
+                        if (mastered) R.string.flashcard_unmark_mastered else R.string.flashcard_mark_mastered,
+                    ),
                     style = MaterialTheme.typography.labelLarge,
                 )
             }
@@ -944,6 +950,7 @@ internal fun TtsSpeakerButton(
     val view = LocalView.current
     val reducedMotion = LocalReducedMotion.current
     val interactionSource = remember { MutableInteractionSource() }
+    val stopSpeakingCd = stringResource(R.string.cd_stop_speaking)
 
     val rippleProgress = if (isSpeaking && !reducedMotion) {
         val transition = rememberInfiniteTransition(label = "tts_ripple_ring")
@@ -1025,7 +1032,7 @@ internal fun TtsSpeakerButton(
                     isPlaying = true,
                     color = activeContent,
                     size = iconSize,
-                    modifier = Modifier.semantics { this.contentDescription = "停止朗读" },
+                    modifier = Modifier.semantics { this.contentDescription = stopSpeakingCd },
                 )
             } else {
                 Icon(

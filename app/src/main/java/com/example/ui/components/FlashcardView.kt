@@ -299,7 +299,7 @@ fun FlashcardView(
                                     contentColor = MaterialTheme.colorScheme.onErrorContainer,
                                 ) {
                                     Text(
-                                        text = "错 ${card.wrongCount}",
+                                        text = stringResource(R.string.badge_wrong_spaced, card.wrongCount),
                                         style = MaterialTheme.typography.labelSmall.copy(
                                             fontWeight = FontWeight.SemiBold,
                                             fontFamily = JetBrainsMonoFontFamily,
@@ -341,7 +341,7 @@ fun FlashcardView(
                                                 modifier = Modifier.size(13.dp),
                                             )
                                             Text(
-                                                text = "已掌握",
+                                                text = stringResource(R.string.badge_mastered),
                                                 style = MaterialTheme.typography.labelSmall.copy(
                                                     fontWeight = FontWeight.SemiBold,
                                                 ),
@@ -511,7 +511,7 @@ fun FlashcardView(
                                         modifier = Modifier.size(16.dp),
                                     )
                                     Text(
-                                        text = "点击揭晓释义与解析",
+                                        text = stringResource(R.string.flashcard_reveal_meaning),
                                         style = MaterialTheme.typography.labelLarge.copy(
                                             fontWeight = FontWeight.Medium,
                                         ),
@@ -628,7 +628,7 @@ fun FlashcardView(
                                 horizontalArrangement = Arrangement.SpaceBetween,
                             ) {
                                 Text(
-                                    text = "← 待复习 · 右滑掌握 →",
+                                    text = stringResource(R.string.flashcard_swipe_hint),
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f),
                                     modifier = Modifier.testTag("swipe_gesture_hint_text"),
@@ -751,12 +751,12 @@ fun FlashcardView(
                                     horizontalArrangement = Arrangement.spacedBy(2.dp),
                                 ) {
                                     Text(
-                                        text = "下滑查看自测",
+                                        text = stringResource(R.string.flashcard_scroll_to_quiz),
                                         style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium),
                                     )
                                     Icon(
                                         imageVector = Icons.Rounded.KeyboardArrowDown,
-                                        contentDescription = "下滑查看例句与自测",
+                                        contentDescription = stringResource(R.string.cd_scroll_to_quiz),
                                         modifier = Modifier
                                             .size(15.dp)
                                             .graphicsLayer { translationY = chevronBob.dp.toPx() },

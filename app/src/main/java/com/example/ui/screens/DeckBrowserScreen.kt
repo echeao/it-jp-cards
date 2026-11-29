@@ -66,6 +66,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
+import com.example.data.labelRes
+import com.example.data.shortLabelRes
 import com.example.model.DeckCatalogEntry
 import com.example.model.DeckSourceFilter
 import com.example.model.DeckStudyStatusFilter
@@ -177,15 +179,16 @@ fun DeckBrowserScreen(
     }
 
     pendingRemoveEntry?.let { entryToRemove ->
+        val originLabel = stringResource(entryToRemove.origin.labelRes())
         DangerousActionConfirmDialog(
             dangerLevel = DangerLevel.CAUTION,
-            title = "移除词条「${entryToRemove.card.targetTerm}」？",
-            description = "将从「${entryToRemove.origin.label}」待学池中移除这张未抽学词卡。",
+            title = stringResource(R.string.deck_remove_title, entryToRemove.card.targetTerm),
+            description = stringResource(R.string.deck_remove_desc, originLabel),
             impactPoints = listOf(
-                "仅影响${entryToRemove.origin.label}中的未抽学词条，不影响其他词库与已学历史",
-                "内置 549 词库受只读保护，不会被修改",
+                stringResource(R.string.deck_remove_impact_1, originLabel, entryToRemove.card.category),
+                stringResource(R.string.deck_remove_impact_2),
             ),
-            confirmLabel = "确认移除",
+            confirmLabel = stringResource(R.string.action_confirm_remove),
             dialogTestTag = "remove_deck_entry_dialog",
             confirmButtonTestTag = "confirm_remove_deck_entry_button",
             onConfirm = {
@@ -257,7 +260,7 @@ private fun DeckBrowserListView(
                 ) {
                     Icon(
                         imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                        contentDescription = "返回",
+                        contentDescription = stringResource(R.string.cd_back),
                         tint = MaterialTheme.colorScheme.onSurface,
                     )
                 }
@@ -267,14 +270,19 @@ private fun DeckBrowserListView(
                     verticalArrangement = Arrangement.spacedBy(1.dp),
                 ) {
                     Text(
-                        text = "词库总览与检索",
+                        text = stringResource(R.string.deck_browser_header_title),
                         style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
                         color = MaterialTheme.colorScheme.onSurface,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
                     Text(
-                        text = "共 ${uiState.deckTotalCount} 词 · 已学 ${uiState.deckLearnedCount} · 待学 ${uiState.deckUnlearnedCount}",
+                        text = stringResource(
+                            R.string.deck_browser_header_summary,
+                            uiState.deckTotalCount,
+                            uiState.deckLearnedCount,
+                            uiState.deckUnlearnedCount,
+                        ),
                         style = MaterialTheme.typography.labelSmall.copy(
                             fontFamily = JetBrainsMonoFontFamily,
                         ),
@@ -338,7 +346,7 @@ private fun DeckBrowserListView(
                         horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
                         Text(
-                            text = "全库学习覆盖率",
+                            text = stringResource(R.string.deck_browser_coverage_title),
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -366,7 +374,7 @@ private fun DeckBrowserListView(
             OutlinedTextField(
                 value = uiState.deckSearchQuery,
                 onValueChange = onSearchQueryChange,
-                placeholder = { Text("检索全库词条、假名、中文释义或例句…") },
+                placeholder = { Text(stringResource(R.string.deck_browser_search_placeholder)) },
                 leadingIcon = {
                     Icon(
                         imageVector = Icons.Rounded.Search,
@@ -421,7 +429,7 @@ private fun DeckBrowserListView(
                             StationeryHaptics.lightTap(view)
                             onSelectSourceFilter(source)
                         },
-                        label = { Text("${source.label} ($count)") },
+                        label = { Text("${stringResource(source.labelRes())} ($count)") },
                         modifier = Modifier.testTag("deck_source_filter_${source.name.lowercase()}"),
                     )
                 }
@@ -443,7 +451,7 @@ private fun DeckBrowserListView(
                         },
                         label = {
                             Text(
-                                text = status.label,
+                                text = stringResource(status.labelRes()),
                                 style = MaterialTheme.typography.labelMedium,
                             )
                         },
@@ -454,7 +462,11 @@ private fun DeckBrowserListView(
                 Spacer(modifier = Modifier.width(2.dp))
 
                 StudyScenario.entries.forEach { scenario ->
-                    val chipLabel = if (scenario == StudyScenario.MIXED) "全部场景" else scenario.shortLabel
+                    val chipLabel = if (scenario == StudyScenario.MIXED) {
+                        stringResource(R.string.deck_browser_all_scenarios)
+                    } else {
+                        stringResource(scenario.shortLabelRes())
+                    }
                     FilterChip(
                         selected = uiState.deckScenarioFilter == scenario,
                         onClick = {
@@ -488,12 +500,16 @@ private fun DeckBrowserListView(
                 Text(
                     text = if (queryTrimmed.isNotEmpty()) {
                         if (filteredEntries.isNotEmpty()) {
-                            "已命中 ${filteredEntries.size} 条匹配「$queryTrimmed」的词条"
+                            stringResource(R.string.deck_browser_match_hit, filteredEntries.size)
                         } else {
-                            "全库未找到「$queryTrimmed」"
+                            stringResource(R.string.deck_browser_match_miss)
                         }
                     } else {
-                        "当前展示 ${filteredEntries.size} 条（点击卡片预览完整解析与例句）"
+                        stringResource(
+                            R.string.deck_browser_showing_count,
+                            filteredEntries.size,
+                            uiState.deckTotalCount,
+                        )
                     },
                     style = MaterialTheme.typography.bodySmall,
                     color = if (queryTrimmed.isNotEmpty() && filteredEntries.isNotEmpty()) {
@@ -527,7 +543,7 @@ private fun DeckBrowserListView(
                             .testTag("deck_reset_filters_inline_button"),
                     ) {
                         Text(
-                            text = "重置",
+                            text = stringResource(R.string.action_reset),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
@@ -580,18 +596,18 @@ private fun DeckBrowserListView(
                                 )
                                 Text(
                                     text = if (queryTrimmed.isNotEmpty()) {
-                                        "词库暂未收录「$queryTrimmed」"
+                                        stringResource(R.string.deck_browser_empty_query_title, queryTrimmed)
                                     } else {
-                                        "当前筛选条件下暂无词条"
+                                        stringResource(R.string.deck_browser_empty_filter_title)
                                     },
                                     style = MaterialTheme.typography.titleMedium,
                                     color = MaterialTheme.colorScheme.onSurface,
                                 )
                                 Text(
                                     text = if (queryTrimmed.isNotEmpty()) {
-                                        "可直接带入今日页「粘贴原文精解」，让 AI 立刻为你解析并收录为新闪卡。"
+                                        stringResource(R.string.deck_browser_empty_query_desc)
                                     } else {
-                                        "尝试切换词库来源、学习状态或场景筛选条件。"
+                                        stringResource(R.string.deck_browser_empty_filter_desc)
                                     },
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -620,7 +636,10 @@ private fun DeckBrowserListView(
                                         )
                                         Spacer(modifier = Modifier.width(6.dp))
                                         Text(
-                                            text = "用 AI 精解生成「${queryTrimmed.take(16)}」",
+                                            text = stringResource(
+                                                R.string.deck_browser_ai_extract_query,
+                                                queryTrimmed.take(16),
+                                            ),
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis,
                                         )
@@ -641,7 +660,7 @@ private fun DeckBrowserListView(
                                             .pressScale(clearInteraction, pressedScale = 0.96f)
                                             .testTag("deck_reset_filters_button"),
                                     ) {
-                                        Text("清空全部筛选")
+                                        Text(stringResource(R.string.deck_browser_clear_all_filters))
                                     }
                                 }
                             }

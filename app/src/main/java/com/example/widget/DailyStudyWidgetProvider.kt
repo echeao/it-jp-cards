@@ -10,6 +10,7 @@ import android.view.View
 import android.widget.RemoteViews
 import com.example.MainActivity
 import com.example.R
+import com.example.data.AppLocaleManager
 import com.example.data.CardJsonCodec
 import com.example.data.SettingsStorage
 import com.example.model.StudyCard
@@ -120,38 +121,55 @@ class DailyStudyWidgetProvider : AppWidgetProvider() {
             }
 
             val featuredCard = candidatePool.getOrNull(nextIndex)
+            val localized = AppLocaleManager.localizedContext(context, settings.appLanguage)
             val views = RemoteViews(context.packageName, R.layout.widget_daily_study)
+            views.setTextViewText(R.id.widget_next_button, localized.getString(R.string.widget_next_card))
 
             // 1. 顶栏进度与到期徽章
             if (todayCards.isNotEmpty()) {
-                views.setTextViewText(R.id.widget_progress_badge, "今日 $todayMastered/${todayCards.size}")
+                views.setTextViewText(
+                    R.id.widget_progress_badge,
+                    localized.getString(R.string.widget_progress_format, todayMastered, todayCards.size),
+                )
                 val percent = (todayMastered * 100) / todayCards.size
                 views.setProgressBar(R.id.widget_progress_bar, 100, percent, false)
             } else if (allCards.isNotEmpty()) {
                 val totalMastered = allCards.count { it.isMastered }
-                views.setTextViewText(R.id.widget_progress_badge, "累计 $totalMastered/${allCards.size}")
+                views.setTextViewText(
+                    R.id.widget_progress_badge,
+                    localized.getString(R.string.widget_total_progress_format, totalMastered, allCards.size),
+                )
                 val percent = (totalMastered * 100) / allCards.size
                 views.setProgressBar(R.id.widget_progress_bar, 100, percent, false)
             } else {
-                views.setTextViewText(R.id.widget_progress_badge, "今日 0/0")
+                views.setTextViewText(
+                    R.id.widget_progress_badge,
+                    localized.getString(R.string.widget_default_progress),
+                )
                 views.setProgressBar(R.id.widget_progress_bar, 100, 0, false)
             }
 
             if (dueCards.isNotEmpty()) {
                 views.setViewVisibility(R.id.widget_due_badge, View.VISIBLE)
-                views.setTextViewText(R.id.widget_due_badge, "到期 ${dueCards.size}")
+                views.setTextViewText(
+                    R.id.widget_due_badge,
+                    localized.getString(R.string.widget_due_format, dueCards.size),
+                )
             } else {
                 views.setViewVisibility(R.id.widget_due_badge, View.GONE)
             }
 
             // 2. 精选词卡内容
             if (featuredCard != null) {
-                val statusHint = when {
-                    StudyCardOperations.isDueForReview(featuredCard, todayDate) -> " · 到期复习"
-                    featuredCard.isMastered -> " · 已掌握"
-                    else -> " · 待学习"
+                val categoryText = when {
+                    StudyCardOperations.isDueForReview(featuredCard, todayDate) ->
+                        localized.getString(R.string.widget_category_due, featuredCard.category)
+                    featuredCard.isMastered ->
+                        localized.getString(R.string.widget_category_mastered, featuredCard.category)
+                    else ->
+                        localized.getString(R.string.widget_category_pending, featuredCard.category)
                 }
-                views.setTextViewText(R.id.widget_category, "${featuredCard.category}$statusHint")
+                views.setTextViewText(R.id.widget_category, categoryText)
                 views.setTextViewText(R.id.widget_term, featuredCard.targetTerm)
                 if (settings.showKana && featuredCard.kanaReading.isNotBlank()) {
                     views.setViewVisibility(R.id.widget_kana, View.VISIBLE)
@@ -165,10 +183,10 @@ class DailyStudyWidgetProvider : AppWidgetProvider() {
                     if (candidatePool.size > 1) View.VISIBLE else View.GONE,
                 )
             } else {
-                views.setTextViewText(R.id.widget_category, "IT 日语随身卡")
-                views.setTextViewText(R.id.widget_term, "点击开启今日 IT 日语")
+                views.setTextViewText(R.id.widget_category, localized.getString(R.string.app_name))
+                views.setTextViewText(R.id.widget_term, localized.getString(R.string.widget_empty_title))
                 views.setViewVisibility(R.id.widget_kana, View.GONE)
-                views.setTextViewText(R.id.widget_meaning, "打开应用即可抽取或生成今日 IT 现场词卡")
+                views.setTextViewText(R.id.widget_meaning, localized.getString(R.string.widget_empty_subtitle))
                 views.setViewVisibility(R.id.widget_next_button, View.GONE)
             }
 

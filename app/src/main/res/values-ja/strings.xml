@@ -1,0 +1,822 @@
+<resources>
+    <string name="app_name">IT日本語カード</string>
+    <string name="nav_today">今日</string>
+    <string name="nav_favorites">お気に入り</string>
+    <string name="nav_history">履歴</string>
+    <string name="nav_settings">設定</string>
+
+    <!-- Toggle & Accessibility -->
+    <string name="kana_toggle_on">仮名を表示中、タップして非表示</string>
+    <string name="kana_toggle_off">仮名を非表示中、タップして表示</string>
+    <string name="recall_mask_on">訳隠しをオン中、タップしてオフ</string>
+    <string name="recall_mask_off">訳隠しをオフ中、タップして暗記モード開始</string>
+    <string name="quick_swipe_on">左右スワイプ判定オン、タップで自由ページ送りへ切替</string>
+    <string name="quick_swipe_off">自由ページ送り中、タップで左右スワイプ判定をオン</string>
+    <string name="cd_speak_term">日本語の見出し語を読み上げ</string>
+    <string name="cd_speak_example">日本語の例文を読み上げ</string>
+    <string name="cd_stop_speaking">読み上げを停止</string>
+    <string name="cd_add_favorite">お気に入りに追加</string>
+    <string name="cd_remove_favorite">お気に入りから解除</string>
+    <string name="cd_delete_card">このカードを削除</string>
+    <string name="cd_empty_illustration">今日のカード空状態イラスト</string>
+    <string name="cd_edit_personal_note">プロジェクトメモを編集</string>
+    <string name="cd_back">戻る</string>
+    <string name="cd_back_today">今日に戻る</string>
+    <string name="cd_close">閉じる</string>
+    <string name="cd_prev_card">前のカード</string>
+    <string name="cd_next_card">次のカード</string>
+    <string name="cd_more_actions">その他の操作</string>
+    <string name="cd_clear_search">検索をクリア</string>
+    <string name="cd_clear_paste">貼り付けテキストをクリア</string>
+    <string name="cd_personal_note">プロジェクトメモ</string>
+    <string name="cd_correct_option">正解の選択肢</string>
+    <string name="cd_wrong_option">不正解の選択肢</string>
+    <string name="cd_scroll_to_quiz">下にスクロールして例文とクイズを見る</string>
+    <string name="cd_toggle_api_key_visibility">APIキーの表示を切替</string>
+    <string name="cd_clear_model_input">モデル入力をクリア</string>
+    <string name="cd_close_weekly_trend">週間推移を閉じる</string>
+    <string name="cd_open_weekly_trend">週間推移を見る</string>
+    <string name="cd_weekly_trend_chart">直近7日間の習得カード数推移グラフ、合計 %1$d 枚習得</string>
+    <string name="cd_weekly_day_stat">%1$s、習得 %2$d 枚、合計 %3$d 枚</string>
+
+    <!-- Common Actions & Badges -->
+    <string name="action_cancel">キャンセル</string>
+    <string name="action_confirm">確定</string>
+    <string name="action_close">閉じる</string>
+    <string name="action_done">了解</string>
+    <string name="action_edit">編集</string>
+    <string name="action_save">保存</string>
+    <string name="action_clear">クリア</string>
+    <string name="action_delete">削除</string>
+    <string name="action_reset_filters">絞り込み解除</string>
+    <string name="action_retry">再試行</string>
+    <string name="action_go_settings">設定へ</string>
+    <string name="action_goto_today">今日のカードへ</string>
+    <string name="badge_mastered">習得済</string>
+    <string name="badge_unmastered">未習得</string>
+    <string name="badge_pending_review">復習待ち</string>
+    <string name="badge_due">期限</string>
+    <string name="badge_wrong_compact">誤%1$d</string>
+    <string name="badge_wrong_spaced">誤 %1$d</string>
+    <string name="unit_cards">%1$d 枚</string>
+    <string name="unit_days">%1$d日</string>
+    <string name="unit_times">%1$d 回</string>
+
+    <!-- Enum Display Labels -->
+    <string name="language_option_system">システムに従う</string>
+    <string name="language_option_system_short">システム</string>
+    <string name="language_option_zh">简体中文</string>
+    <string name="language_option_zh_short">中文</string>
+    <string name="language_option_ja">日本語</string>
+    <string name="language_option_ja_short">日本語</string>
+
+    <string name="theme_mode_system">システム</string>
+    <string name="theme_mode_light">ライト</string>
+    <string name="theme_mode_dark">ダーク</string>
+
+    <string name="font_scale_standard">標準</string>
+    <string name="font_scale_large">大きめ</string>
+
+    <string name="tts_speed_slow">ゆっくり</string>
+    <string name="tts_speed_natural">自然</string>
+    <string name="tts_speed_native">ネイティブ</string>
+
+    <string name="tts_mode_auto">AI音声優先</string>
+    <string name="tts_mode_cloud_free">無料クラウド</string>
+    <string name="tts_mode_system_only">端末音声のみ</string>
+
+    <string name="gemini_voice_kore">Kore · 明瞭で自然な女性音声（推奨）</string>
+    <string name="gemini_voice_aoede">Aoede · 穏やかで知的な女性音声</string>
+    <string name="gemini_voice_zephyr">Zephyr · 軽やかで透明感のある女性音声</string>
+    <string name="gemini_voice_puck">Puck · 自然なビジネス男性音声</string>
+    <string name="gemini_voice_charon">Charon · 落ち着いた低音男性音声</string>
+
+    <string name="scenario_mixed_full">ミックス（仕様書・コメント・障害報告・Teams）</string>
+    <string name="scenario_mixed_short">ミックス</string>
+    <string name="scenario_spec_full">仕様書読解（条件分岐・例外処理）</string>
+    <string name="scenario_spec_short">仕様書読解</string>
+    <string name="scenario_code_full">コードコメント・設計書</string>
+    <string name="scenario_code_short">コメント・設計書</string>
+    <string name="scenario_incident_full">障害報告・原因分析</string>
+    <string name="scenario_incident_short">障害報告</string>
+    <string name="scenario_teams_full">Teams 仕様確認</string>
+    <string name="scenario_teams_short">Teams 確認</string>
+
+    <string name="history_filter_all">すべて</string>
+    <string name="history_filter_due">復習期限</string>
+    <string name="history_filter_mistakes">誤答ノート</string>
+    <string name="history_filter_pending">復習待ち</string>
+    <string name="history_filter_mastered">習得済</string>
+
+    <string name="deck_origin_builtin">内蔵デッキ</string>
+    <string name="deck_origin_custom">カスタム</string>
+    <string name="deck_origin_prefetch">先読み</string>
+    <string name="deck_origin_personal">手動追加</string>
+
+    <string name="deck_source_all">すべて</string>
+    <string name="deck_source_builtin">内蔵デッキ</string>
+    <string name="deck_source_custom">カスタム取込</string>
+    <string name="deck_source_prefetch">AI先読み</string>
+    <string name="deck_source_personal">手動追加</string>
+
+    <string name="deck_status_all">すべて</string>
+    <string name="deck_status_unlearned">未学習</string>
+    <string name="deck_status_learned">学習済</string>
+
+    <string name="model_badge_recommended_main">推奨 · メイン</string>
+    <string name="model_badge_fast_high_quota">高速 · 高枠</string>
+    <string name="model_badge_stable_flash">安定 Flash</string>
+    <string name="model_badge_nextgen_fast">次世代高速</string>
+    <string name="model_badge_deep_analysis">詳細解説</string>
+    <string name="model_badge_light_fast">軽量高速</string>
+    <string name="model_badge_flash">Flash</string>
+    <string name="model_badge_advanced_reasoning">高度推論</string>
+    <string name="model_badge_custom">カスタム</string>
+
+    <!-- Compact Dock Pills -->
+    <string name="pill_kana">仮名</string>
+    <string name="pill_mask">隠す</string>
+    <string name="pill_swipe_mark">スワイプ</string>
+    <string name="pill_swipe_page">ページ</string>
+
+    <!-- Today Screen & Generator Sheet -->
+    <string name="today_history_review_banner">履歴復習 · 今日に戻る</string>
+    <string name="today_progress_prefix">今日 </string>
+    <string name="today_progress_semantics">今日 %1$d/%2$d</string>
+    <string name="today_action_summary">まとめ</string>
+    <string name="today_action_draw">引く</string>
+    <string name="today_due_banner_prefix">復習期限 %1$d 枚</string>
+    <string name="today_due_banner_mistakes"> · 誤答 %1$d</string>
+    <string name="today_due_banner_offline"> · オフライン</string>
+    <string name="today_due_banner_cta">復習へ →</string>
+    <string name="today_offline_banner">オフライン · 残りデッキ %1$d 枚</string>
+    <string name="today_empty_title">今日の学習カードはまだありません</string>
+    <string name="today_empty_desc_offline">オフライン · ローカルデッキ残り %1$d 枚、すぐ学習できます</string>
+    <string name="today_empty_desc_api">オフラインデッキから引くか、日本語テキストを貼り付けてカード化できます</string>
+    <string name="today_empty_desc_builtin">内蔵オフラインデッキ残り %1$d 枚、すぐ始められます</string>
+    <string name="today_empty_cta_draw">今日の %1$d 枚を引く</string>
+    <string name="today_empty_cta_open_panel">カード抽出パネルを開く</string>
+    <string name="today_empty_cta_custom_paste">カスタム / 原文貼付</string>
+    <string name="today_empty_cta_summary">今日のまとめ</string>
+    <string name="today_empty_cta_config_api">APIキー設定でAI解析を有効化</string>
+
+    <string name="generator_sheet_title">今日のカードを引く</string>
+    <string name="generator_open_deck_cta">デッキ一覧 →</string>
+    <string name="generator_mode_offline">オフライン抽出</string>
+    <string name="generator_mode_paste">原文を貼り付け</string>
+    <string name="generator_scenario_label">学習シーン</string>
+    <string name="generator_batch_count_label">抽出枚数</string>
+    <string name="generator_inventory_base">在庫 %1$d</string>
+    <string name="generator_inventory_custom_builtin">在庫 %1$d（カスタム %2$d · 内蔵 %3$d）</string>
+    <string name="generator_inventory_custom_builtin_prefetch">在庫 %1$d（カスタム %2$d · 内蔵 %3$d · 先読み %4$d）</string>
+    <string name="generator_inventory_builtin_prefetch">在庫 %1$d（内蔵 %2$d · 先読み %3$d）</string>
+    <string name="generator_offline_draw_cta">オフラインで %1$d 枚引く</string>
+    <string name="generator_offline_empty_cta">ローカルデッキは完了済み</string>
+    <string name="generator_generating_short">生成中…</string>
+    <string name="generator_ai_draw_cta">AIで %1$d 枚追加生成 · %2$s</string>
+    <string name="generator_config_api_cta">APIキーを設定してAI生成を使う</string>
+    <string name="generator_paste_input_label">日本語原文 / 業務テキスト</string>
+    <string name="generator_paste_input_placeholder">仕様書、PRレビュー、障害ログ、Teamsメッセージなどを貼り付け…</string>
+    <string name="generator_paste_max_extract">最大抽出数</string>
+    <string name="generator_paste_auto_favorite">抽出後にお気に入り自動登録</string>
+    <string name="generator_paste_offline_hint">オフライン中です。オンライン接続後にAI解析が使えます</string>
+    <string name="generator_paste_need_api_hint">先に Gemini APIキーを設定してください</string>
+    <string name="generator_paste_extracting">解析中（%1$s）…</string>
+    <string name="generator_paste_extract_cta">AIで解析してカード作成</string>
+    <string name="generator_quota_exhausted">%1$s · 本日残り 0/%2$d（オフライン利用可）</string>
+    <string name="generator_quota_remaining">%1$s · 本日残り %2$d/%3$d 回</string>
+    <string name="generator_quota_switch">切替 →</string>
+    <string name="generator_quota_settings">設定 →</string>
+
+    <!-- Weekly Trend -->
+    <string name="weekly_chip_streak">%1$d日·週%2$d</string>
+    <string name="weekly_chip_count">週%1$d</string>
+    <string name="weekly_sheet_title">直近7日間の学習推移</string>
+    <string name="weekly_sheet_tap_hint">日付をタップして詳細を表示</string>
+    <string name="weekly_metric_streak">連続学習</string>
+    <string name="weekly_metric_mastered">週間習得</string>
+    <string name="weekly_metric_daily_avg">1日平均</string>
+
+    <!-- Flashcard View & Sections -->
+    <string name="flashcard_reveal_meaning">タップして意味と解説を表示</string>
+    <string name="flashcard_example_badge">例文</string>
+    <string name="flashcard_logic_title">ロジック解説</string>
+    <string name="flashcard_reveal_logic">タップして解説を表示</string>
+    <string name="flashcard_personal_note_title">プロジェクトメモ</string>
+    <string name="flashcard_personal_note_short">メモ</string>
+    <string name="flashcard_personal_note_placeholder">現場の言い回し、PR/Teamsの文脈、関連用語を記録…</string>
+    <string name="flashcard_save_note">メモを保存</string>
+    <string name="flashcard_add_note">プロジェクトメモを追加</string>
+    <string name="flashcard_quiz_title">確認クイズ</string>
+    <string name="flashcard_quiz_reset">再挑戦</string>
+    <string name="flashcard_quiz_correct_banner">正解 · 習得済みに自動マーク</string>
+    <string name="flashcard_quiz_wrong_banner">不正解 · 解説を確認</string>
+    <string name="flashcard_mark_mastered">習得済みにする</string>
+    <string name="flashcard_unmark_mastered">習得済みを解除</string>
+    <string name="flashcard_swipe_hint">← 復習待ち · 右スワイプで習得 →</string>
+    <string name="flashcard_scroll_to_quiz">下にスクロールでクイズ</string>
+    <string name="swipe_release_mastered">離して習得済みにする</string>
+    <string name="swipe_right_mastered">右スワイプ · 習得済</string>
+    <string name="swipe_release_pending">離して復習待ちにする</string>
+    <string name="swipe_left_pending">左スワイプ · 復習待ち</string>
+    <string name="shimmer_generating">%1$d 枚のカードを生成中（%2$s）…</string>
+
+    <!-- Daily Summary Dialog -->
+    <string name="summary_dialog_title">今日のまとめ</string>
+    <string name="summary_dialog_subtitle">%1$s · 全 %2$d 枚 · 習得 %3$d · 未習得 %4$d</string>
+    <string name="summary_ai_advice_title">AI復習アドバイス</string>
+    <string name="summary_ai_generating">今日のカードから復習アドバイスを生成中…</string>
+    <string name="summary_no_api_hint">Gemini APIキーが未設定のため、本日の重点語彙一覧のみ表示しています。APIキーを設定すると復習アドバイスとまとめ文を自動生成できます。</string>
+    <string name="summary_goto_settings">APIキーを設定する</string>
+    <string name="summary_vocab_recap_title">本日の重点語彙（%1$d）</string>
+    <string name="summary_regenerate">再生成</string>
+
+    <!-- Favorites Screen -->
+    <string name="favorites_title">お気に入り</string>
+    <string name="favorites_count_all">%1$d 枚</string>
+    <string name="favorites_count_filtered">%1$d/%2$d 枚</string>
+    <string name="favorites_search_placeholder">見出し語・仮名・訳・メモを検索</string>
+    <string name="favorites_filter_all">すべて</string>
+    <string name="favorites_filter_unmastered">未習得</string>
+    <string name="favorites_filter_mastered">習得済</string>
+    <string name="favorites_start_review">連続復習</string>
+    <string name="favorites_start_review_count">%1$d 枚を復習</string>
+    <string name="favorites_filter_sheet_title">シーンで絞り込み</string>
+    <string name="favorites_filter_all_scenarios">すべてのシーン</string>
+    <string name="favorites_filter_chip_default">絞り込み</string>
+    <string name="favorites_review_back">お気に入り連続復習 · 一覧に戻る</string>
+    <string name="favorites_empty_filtered_title">条件に一致するお気に入りがありません</string>
+    <string name="favorites_empty_title">お気に入りのカードはまだありません</string>
+    <string name="favorites_empty_filtered_desc">ステータス切替や検索キーワードのクリアをお試しください</string>
+    <string name="favorites_empty_desc">カード右上の星アイコンをタップすると、重要語彙をまとめて復習できます</string>
+
+    <!-- History Screen -->
+    <string name="history_title">学習履歴</string>
+    <string name="history_count_all">%1$d 枚</string>
+    <string name="history_count_filtered">%1$d/%2$d 枚</string>
+    <string name="history_search_placeholder">見出し語・仮名・訳・メモを検索</string>
+    <string name="history_tab_due">期限 %1$d</string>
+    <string name="history_tab_mistakes">誤答 %1$d</string>
+    <string name="history_due_start">期限到来カードを復習</string>
+    <string name="history_due_count_subtitle">%1$d 枚が間隔復習のタイミングです。優先して定着させましょう</string>
+    <string name="history_due_go">開始 →</string>
+    <string name="history_filter_sheet_title">絞り込みと分類</string>
+    <string name="history_filter_status_section">学習ステータス</string>
+    <string name="history_filter_scenario_section">シーン分類</string>
+    <string name="history_filter_all_scenarios">すべてのシーン</string>
+    <string name="history_filter_reset_all">すべてリセット</string>
+    <string name="history_filter_chip_default">絞り込み</string>
+    <string name="history_filter_chip_count">絞り込み %1$d</string>
+    <string name="history_group_count">%1$d 枚</string>
+    <string name="history_menu_open_review">カードを開いて復習</string>
+    <string name="history_menu_add_favorite">お気に入りに追加</string>
+    <string name="history_menu_remove_favorite">お気に入りから解除</string>
+    <string name="history_menu_delete_card">カードを削除</string>
+    <string name="history_empty_filtered_title">一致するカードがありません</string>
+    <string name="history_empty_title">学習履歴はまだ空です</string>
+    <string name="history_empty_filtered_desc">ステータス・シーン条件の変更や検索語のクリアをお試しください</string>
+    <string name="history_empty_desc">「今日」タブでカードを引くか生成すると、日付ごとに自動で記録されます</string>
+    <string name="history_delete_title">この学習カードを削除しますか？</string>
+    <string name="history_delete_message">「%1$s」を削除してもよろしいですか？この操作は取り消せません。</string>
+    <string name="history_delete_confirm">削除する</string>
+
+    <!-- Deck Browser Screen -->
+    <string name="deck_browser_title">ローカルデッキ一覧</string>
+    <string name="deck_browser_subtitle">学習済 %1$d / 全 %2$d · 抽出可 %3$d</string>
+    <string name="deck_browser_search_placeholder">日本語見出し語・仮名・中国語訳・例文を検索…</string>
+    <string name="deck_browser_result_count">該当件数：%1$d 枚</string>
+    <string name="deck_browser_filter_summary">条件 · %1$s · %2$s · %3$s</string>
+    <string name="deck_browser_filter_button">絞り込み</string>
+    <string name="deck_browser_filter_button_count">絞り込み (%1$d)</string>
+    <string name="deck_browser_all_scenarios">すべてのシーン</string>
+    <string name="deck_browser_empty_title">条件に一致する単語がありません</string>
+    <string name="deck_browser_empty_desc">検索語をクリアするか、「すべて」に切り替えて全単語をご確認ください</string>
+    <string name="deck_browser_reset_filters">絞り込み条件をリセット</string>
+    <string name="deck_browser_filter_sheet_title">デッキ絞り込み条件</string>
+    <string name="deck_browser_filter_source_section">デッキ種別</string>
+    <string name="deck_browser_filter_status_section">学習状況</string>
+    <string name="deck_browser_filter_scenario_section">シーン分類</string>
+    <string name="deck_browser_apply_filters">条件を適用</string>
+    <string name="deck_browser_status_unlearned">未学習</string>
+    <string name="deck_browser_status_learned">学習済</string>
+    <string name="deck_browser_action_review">復習</string>
+    <string name="deck_browser_action_add_today">今日へ</string>
+    <string name="deck_browser_detail_example">現場例文</string>
+    <string name="deck_browser_detail_logic">ロジック解説</string>
+    <string name="deck_browser_detail_open_flashcard">フラッシュカードで詳しく復習</string>
+    <string name="deck_browser_detail_add_today">今日の学習キューに追加</string>
+
+    <!-- Settings Screen -->
+    <string name="settings_title">設定</string>
+    <string name="settings_group_experience">学習体験</string>
+    <string name="settings_group_ai_deck">AI とデッキ</string>
+    <string name="settings_group_data">データ管理</string>
+    <string name="settings_row_display_language">表示と言語</string>
+    <string name="settings_row_voice">日本語音声</string>
+    <string name="settings_row_reminder">学習リマインダー</string>
+    <string name="settings_row_ai_model">Gemini モデル</string>
+    <string name="settings_row_deck_browser">オフラインデッキ一覧</string>
+    <string name="settings_row_deck_manage">デッキ取込と先読み</string>
+    <string name="settings_row_backup">バックアップと初期化</string>
+    <string name="settings_value_reminder_off">オフ</string>
+    <string name="settings_value_reminder_on">毎日 %1$s</string>
+    <string name="settings_value_ai_not_configured">未設定</string>
+    <string name="settings_value_ai_remaining">%1$s · 残%2$d</string>
+    <string name="settings_value_deck_count">%1$d 語</string>
+    <string name="settings_value_deck_manage_full">カスタム %1$d · 先読み %2$d</string>
+    <string name="settings_value_deck_manage_custom">カスタム %1$d 枚</string>
+    <string name="settings_value_deck_manage_prefetch">先読み %1$d 枚</string>
+    <string name="settings_value_deck_manage_empty">取込 / 先読み</string>
+    <string name="settings_value_backup_cards">%1$d 枚のカード</string>
+    <string name="settings_colophon">IT日本語カード · オフライン優先 · BYOK</string>
+
+    <!-- Settings: Display & Language Sheet -->
+    <string name="settings_display_sheet_title">表示と言語</string>
+    <string name="settings_language_section">表示言語</string>
+    <string name="settings_language_hint">画面・通知・ウィジェットのみ切替。カードの訳やAI解説は学習のため中国語を維持します</string>
+    <string name="settings_theme_section">外観テーマ</string>
+    <string name="settings_font_section">文字サイズ</string>
+    <string name="settings_preview_category">仕様書読解</string>
+    <string name="settings_preview_meaning">发生异常时的处理方式 / 回退策略</string>
+
+    <!-- Settings: Voice Sheet -->
+    <string name="settings_voice_sheet_title">日本語音声</string>
+    <string name="settings_voice_mode_section">再生方式</string>
+    <string name="settings_voice_gemini_section">Gemini AI 音声</string>
+    <string name="settings_voice_need_api_hint">APIキー未設定のため無料クラウド音声へ自動切替されます。設定するとGemini AI自然音声が使えます。</string>
+    <string name="settings_voice_speed_section">読み上げ速度</string>
+    <string name="settings_voice_system_section">端末音声（フォールバック）</string>
+    <string name="settings_voice_system_auto">自動推奨（%1$s）</string>
+    <string name="settings_voice_system_auto_default">システム標準</string>
+    <string name="settings_voice_system_auto_badge">自動最適</string>
+    <string name="settings_voice_test_playing">試聴を停止</string>
+    <string name="settings_voice_test_idle">日本語を試聴</string>
+    <string name="settings_voice_system_settings">端末TTS設定</string>
+    <string name="settings_voice_last_played">前回：%1$s</string>
+    <string name="settings_voice_cached_count">AI音声キャッシュ %1$d 件</string>
+    <string name="settings_voice_clear_cache">キャッシュ削除</string>
+
+    <!-- Settings: Reminder Sheet -->
+    <string name="settings_reminder_sheet_title">毎日の学習リマインダー</string>
+    <string name="settings_reminder_switch_title">毎日の定時通知を有効にする</string>
+    <string name="settings_reminder_switch_desc">常駐プロセスなしで指定時刻に通知します</string>
+    <string name="settings_reminder_time_label">通知時刻</string>
+    <string name="settings_reminder_time_daily">毎日 %1$s</string>
+    <string name="settings_reminder_test_btn">テスト通知を送信</string>
+
+    <!-- Settings: AI Model Sheet -->
+    <string name="settings_ai_sheet_title">Gemini モデル設定</string>
+    <string name="settings_ai_quota_title">本日の無料枠</string>
+    <string name="settings_ai_quota_reset_hint">太平洋時間 00:00 リセット</string>
+    <string name="settings_ai_quota_limit_badge_custom">上限 %1$d（手動）</string>
+    <string name="settings_ai_quota_limit_badge_ref">目安 %1$d/日</string>
+    <string name="settings_ai_quota_remaining_prefix">本日残り </string>
+    <string name="settings_ai_quota_remaining_unit">回</string>
+    <string name="settings_ai_quota_hit_429">429上限到達</string>
+    <string name="settings_ai_quota_used">使用済 %1$d 回</string>
+    <string name="settings_ai_quota_adjust_collapse">閉じる</string>
+    <string name="settings_ai_quota_adjust_open">1日の上限を調整</string>
+    <string name="settings_ai_quota_quick_presets">よく使う上限（回/日）</string>
+    <string name="settings_ai_quota_restore_default">既定値(%1$d)</string>
+    <string name="settings_ai_quota_custom_label">カスタム1日上限</string>
+    <string name="settings_ai_quota_apply">適用</string>
+    <string name="settings_ai_quota_footnote">端末内の成功リクエストを集計 · 実際の枠は AI Studio に準拠</string>
+    <string name="settings_ai_key_label">Gemini APIキー</string>
+    <string name="settings_ai_key_placeholder">AIza... キーを貼り付け</string>
+    <string name="settings_ai_model_label">モデル ID（自由入力可）</string>
+    <string name="settings_ai_model_placeholder">例：gemini-3.8-flash</string>
+    <string name="settings_ai_sync_models_loading">取得中…</string>
+    <string name="settings_ai_sync_models">最新モデルを取得</string>
+    <string name="settings_ai_models_live_header">API取得済みモデル（%1$d）</string>
+    <string name="settings_ai_models_builtin_header">内蔵推奨モデル</string>
+    <string name="settings_ai_models_live_tag">利用可</string>
+    <string name="settings_ai_save_button">設定を保存</string>
+    <string name="settings_ai_status_saved">保存済み</string>
+    <string name="settings_ai_status_unsaved">未保存の変更あり</string>
+    <string name="settings_ai_status_not_configured">APIキー未設定</string>
+
+    <!-- Settings: Deck Management Sheet -->
+    <string name="settings_deck_sheet_title">デッキ取込と先読み</string>
+    <string name="settings_deck_metric_builtin">内蔵</string>
+    <string name="settings_deck_metric_custom">カスタム</string>
+    <string name="settings_deck_metric_prefetch">先読み</string>
+    <string name="settings_deck_browse_button">ローカルデッキ一覧を見る</string>
+    <string name="settings_deck_import_button">カスタムデッキをインポート</string>
+    <string name="settings_deck_import_hint">JSON / CSV / TSV 形式に対応</string>
+    <string name="settings_deck_clear_custom">カスタム削除</string>
+    <string name="settings_deck_prefetch_running">現在のシーン向けにオフライン先読み中…</string>
+    <string name="settings_deck_prefetch_cta">6 枚を先読み（%1$s）</string>
+    <string name="settings_deck_clear_prefetch">先読みクリア</string>
+    <string name="settings_deck_clear_custom_title">カスタムデッキを削除しますか？</string>
+    <string name="settings_deck_clear_custom_message">取り込んだ %1$d 枚のカスタム単語を削除しますか？すでに今日・履歴へ抽出済みのカードは残ります。</string>
+    <string name="settings_deck_clear_custom_confirm">削除する</string>
+
+    <!-- Settings: Backup & Reset Sheet -->
+    <string name="settings_backup_sheet_title">バックアップと初期化</string>
+    <string name="settings_backup_stat_total">総カード</string>
+    <string name="settings_backup_stat_mastered">習得済</string>
+    <string name="settings_backup_stat_favorites">お気に入り</string>
+    <string name="settings_backup_export">JSON バックアップを書き出す</string>
+    <string name="settings_backup_import">JSON バックアップから復元</string>
+    <string name="settings_backup_load_sample">サンプルカードを読み込む（テスト用）</string>
+    <string name="settings_backup_clear_all">すべての学習記録を削除</string>
+    <string name="settings_backup_clear_all_title">すべての学習記録を削除しますか？</string>
+    <string name="settings_backup_clear_all_message">現在の %1$d 枚の学習カード（お気に入り・メモ含む）を完全に削除します。先にJSONバックアップを推奨します。この操作は元に戻せません。</string>
+    <string name="settings_backup_clear_all_confirm">削除する</string>
+
+    <!-- TTS Status & Voice Selector -->
+    <string name="tts_status_ready">日本語音声エンジン準備完了</string>
+    <string name="tts_status_ready_offline_audio">内蔵オフライン音声 %1$d 件が利用可能</string>
+    <string name="tts_status_initializing">日本語音声エンジンを初期化中…</string>
+    <string name="tts_status_init_failed">端末TTSの初期化に失敗しました。端末の音声設定を確認してください</string>
+    <string name="tts_status_ja_unavailable">端末に日本語音声データがありません。クラウド音声を使うか端末設定からインストールしてください</string>
+    <string name="tts_status_ja_not_ready">端末の日本語音声が未準備です。クラウド音声へ切替または端末設定を確認してください</string>
+    <string name="tts_source_bundled">内蔵オフライン音声</string>
+    <string name="tts_source_gemini_cache">Gemini AIキャッシュ（%1$s）</string>
+    <string name="tts_source_gemini_live">Gemini AI音声（%1$s）</string>
+    <string name="tts_source_google_free">Google 無料クラウド日本語</string>
+    <string name="tts_source_system_voice">端末日本語エンジン · %1$s</string>
+    <string name="tts_source_system_default">端末日本語エンジン</string>
+    <string name="tts_voice_quality_high">高音質</string>
+    <string name="tts_voice_quality_cloud">クラウド拡張</string>
+    <string name="tts_voice_quality_offline">端末オフライン</string>
+    <string name="tts_voice_female_index">日本語 女性 %1$d</string>
+    <string name="tts_voice_male_index">日本語 男性 %1$d</string>
+    <string name="tts_voice_generic_index">日本語 音声 %1$d</string>
+    <string name="tts_voice_provider_google">Google</string>
+    <string name="tts_voice_provider_samsung">Samsung</string>
+    <string name="tts_voice_provider_system">システム</string>
+    <string name="tts_toast_cache_cleared">ローカルの AI 音声キャッシュ %1$d 件を削除しました</string>
+    <string name="tts_toast_cache_empty">削除できる AI 音声キャッシュはありません</string>
+    <string name="tts_toast_offline_fallback">オフラインのため端末の日本語音声エンジンへ切り替えました</string>
+    <string name="tts_toast_cloud_failed_fallback">クラウド日本語音声を利用できないため端末エンジンへ切り替えました</string>
+    <string name="tts_toast_gemini_failed_fallback">Gemini 音声を利用できないため端末の日本語エンジンへ切り替えました</string>
+    <string name="tts_toast_system_failed">日本語音声を再生できません。ネットワーク接続または端末の日本語音声設定を確認してください</string>
+
+    <!-- Notifications -->
+    <string name="notification_channel_name">毎日のIT日本語学習リマインダー</string>
+    <string name="notification_channel_desc">設定した時刻に今日のIT日本語カードと復習期限をお知らせします</string>
+    <string name="notification_title_due">IT日本語カード %1$d 枚が復習期限です</string>
+    <string name="notification_body_due">間隔復習の対象カードが %1$d 枚あります。2分でサクッと復習しましょう。</string>
+    <string name="notification_title_pending">今日のIT日本語カードが残り %1$d 枚です</string>
+    <string name="notification_body_pending">本日の進捗 %1$d/%2$d。アプリを開いて今日の目標を完了しましょう。</string>
+    <string name="notification_title_all_done">今日のIT日本語目標を達成しました！</string>
+    <string name="notification_body_all_done">本日の %1$d 枚をすべて習得しました。お気に入りや履歴で復習もできます。</string>
+    <string name="notification_title_empty">今日のIT日本語学習の時間です</string>
+    <string name="notification_body_empty">アプリを開いて、今日の実践IT日本語カード3枚を始めましょう。</string>
+
+    <!-- Home Screen Widget -->
+    <string name="widget_daily_study_label">今日のIT日本語</string>
+    <string name="widget_daily_study_description">ホーム画面に今日の進捗・復習期限・IT日本語カードを表示し、ワンタップで切替できます</string>
+    <string name="widget_next_card">次の語</string>
+    <string name="widget_next_card_desc">次の日本語カードへ切り替え</string>
+    <string name="widget_default_progress">今日 0/0</string>
+    <string name="widget_default_due">期限 0</string>
+    <string name="widget_progress_format">今日 %1$d/%2$d</string>
+    <string name="widget_due_format">期限 %1$d</string>
+    <string name="widget_empty_title">タップして今日の学習を開始</string>
+    <string name="widget_empty_subtitle">アプリを開いて今日の実践カードを引く・生成する</string>
+    <string name="widget_category_due">%1$s · 復習期限</string>
+
+    <!-- ViewModel & App Feedback Toasts -->
+    <string name="toast_language_switched">表示言語を「%1$s」に切り替えました</string>
+    <string name="toast_api_config_saved">API設定を保存しました（モデル：%1$s）</string>
+    <string name="toast_quota_limit_updated">%1$s の1日上限目安を %2$d 回/日に更新しました</string>
+    <string name="toast_quota_limit_restored">%1$s の無料枠目安を既定値（%2$d 回/日）に戻しました</string>
+    <string name="toast_models_need_api_key">先に Gemini APIキーを入力してからモデル一覧を取得してください</string>
+    <string name="toast_models_offline">オフライン中です。オンライン接続後に最新モデルを取得できます</string>
+    <string name="toast_models_fetched">利用可能な Gemini モデルを %1$d 件同期しました</string>
+    <string name="toast_models_fetch_failed">モデル一覧の取得に失敗しました：%1$s</string>
+    <string name="toast_tts_speed_changed">読み上げ速度を「%1$s」（%2$s）に変更しました</string>
+    <string name="toast_tts_voice_auto">最適な日本語音声の自動選択に切り替えました</string>
+    <string name="toast_tts_voice_selected">日本語音声を切り替えました：%1$s</string>
+    <string name="toast_tts_mode_changed">再生方式を「%1$s」に切り替えました</string>
+    <string name="toast_tts_gemini_voice_changed">Gemini AI 音声を「%1$s」に切り替えました</string>
+    <string name="toast_tts_no_system_settings">この端末ではシステムTTS設定画面を開けませんでした</string>
+    <string name="toast_reminder_enabled">毎日のリマインダーを有効にしました（毎日 %1$s）</string>
+    <string name="toast_reminder_disabled">毎日の学習リマインダーをオフにしました</string>
+    <string name="toast_reminder_time_updated">リマインダー時刻を %1$s に更新しました</string>
+    <string name="toast_reminder_test_sent">テスト学習通知を送信しました</string>
+    <string name="toast_reminder_permission_denied">通知権限が許可されていないためリマインダーを送信できません</string>
+    <string name="toast_recall_mask_enabled">訳隠しモードをオンにしました：日本語を見て想起してからタップで表示</string>
+    <string name="toast_recall_mask_disabled">訳隠しモードをオフにし、通常表示に戻しました</string>
+    <string name="toast_quick_swipe_enabled">スワイプ判定オン：右スワイプで習得、左スワイプで復習待ち</string>
+    <string name="toast_quick_swipe_disabled">自由ページ送りモードに切り替えました</string>
+    <string name="toast_note_saved">プロジェクトメモを保存しました</string>
+    <string name="toast_note_cleared">プロジェクトメモをクリアしました</string>
+    <string name="toast_offline_draw_empty">ローカルデッキ（先読み・カスタム含む）はすべて学習済みです。オンラインでAI生成または新規インポートしてください</string>
+    <string name="toast_offline_draw_success">%1$sから %2$d 枚の新しいカードを抽出しました</string>
+    <string name="toast_offline_source_custom">カスタムデッキ</string>
+    <string name="toast_offline_source_prefetch">AI先読みプール</string>
+    <string name="toast_offline_source_builtin">内蔵IT日本語デッキ</string>
+    <string name="toast_offline_source_mixed">ローカルオフラインデッキ</string>
+    <string name="toast_deck_import_read_failed">選択したデッキファイルを読み込めませんでした</string>
+    <string name="toast_deck_import_empty">有効な単語が見つかりません。JSON / CSV / TSV 形式（日本語見出し語と中国語訳が必須）を確認してください</string>
+    <string name="toast_deck_import_all_duplicate">ファイル内の %1$d 件はすでにカスタムデッキに存在します（新規追加なし）</string>
+    <string name="toast_deck_import_success_with_skip">カスタム単語を %1$d 件インポートしました（重複 %2$d 件スキップ・計 %3$d 件）</string>
+    <string name="toast_deck_import_success">カスタム単語を %1$d 件インポートしました（計 %2$d 件）</string>
+    <string name="toast_deck_import_failed">オフラインデッキのインポートに失敗しました：%1$s</string>
+    <string name="toast_deck_custom_empty">カスタムデッキは空です</string>
+    <string name="toast_deck_custom_cleared">カスタムデッキの %1$d 件を削除しました</string>
+    <string name="toast_deck_already_learned">「%1$s」は学習済みです。カードを開きました</string>
+    <string name="toast_deck_added_today">「%1$s」を今日の学習キューに追加しました</string>
+    <string name="toast_prefetch_offline">オフライン中です。オンライン接続後に先読みキャッシュできます</string>
+    <string name="toast_prefetch_need_api_key">先に Gemini APIキーを設定してからオフライン先読みを実行してください</string>
+    <string name="toast_prefetch_duplicate">生成された単語はすべて既存と重複していたため追加されませんでした</string>
+    <string name="toast_prefetch_success">オフラインカードを %1$d 枚先読みしました（プール合計 %2$d 枚）</string>
+    <string name="toast_prefetch_failed">先読みに失敗しました：%1$s</string>
+    <string name="toast_prefetch_cleared">オフライン先読みプールをクリアしました</string>
+    <string name="toast_paste_empty">仕様書、PRレビュー、エラーログ、Teamsメッセージ等の日本語原文を貼り付けてください</string>
+    <string name="toast_paste_offline">オフライン中です。オンライン接続後にAI解析を利用できます</string>
+    <string name="toast_paste_need_api_key">先に「設定」で Gemini APIキーを設定してから解析してください</string>
+    <string name="toast_paste_all_duplicate">原文から抽出された単語はすべて学習履歴に存在するため追加不要です</string>
+    <string name="toast_paste_success">原文から実践カードを %1$d 枚作成しました%2$s%3$s</string>
+    <string name="toast_paste_suffix_favorited">（お気に入り登録済）</string>
+    <string name="toast_paste_suffix_skipped">（重複 %1$d 枚スキップ）</string>
+    <string name="toast_paste_failed">AI解析に失敗しました：%1$s</string>
+    <string name="toast_generate_need_api_key">「設定」で Gemini APIキーを入力するか、オフライン抽出をご利用ください</string>
+    <string name="toast_generate_offline_fallback">オフラインのためローカルデッキから %1$d 枚を自動抽出しました</string>
+    <string name="toast_generate_offline_empty">オフライン中でローカルデッキも完了済みです。オンライン接続後にAI生成できます</string>
+    <string name="toast_generate_success">新しいカードを %1$d 枚生成しました（%2$s）</string>
+    <string name="toast_generate_failed">生成に失敗しました：%1$s</string>
+    <string name="toast_summary_need_cards">今日の学習カードがありません。先にカードを引くか生成してください</string>
+    <string name="toast_summary_offline">オフラインのためAI復習アドバイスは生成できません（下の重点語彙一覧は閲覧可能）</string>
+    <string name="toast_summary_failed">まとめの生成に失敗しました：%1$s</string>
+    <string name="toast_marked_mastered">習得済みにマークしました</string>
+    <string name="toast_marked_pending">復習待ちに戻しました</string>
+    <string name="toast_favorite_added">お気に入りに追加しました</string>
+    <string name="toast_favorite_removed">お気に入りから解除しました</string>
+    <string name="toast_card_deleted">カード「%1$s」を削除しました</string>
+    <string name="toast_sample_loaded">サンプルカードを %1$d 枚読み込みました（オフライン体験・テスト用）</string>
+    <string name="toast_sample_already_exists">サンプルカードはすでにローカルに存在します</string>
+    <string name="toast_all_cards_cleared">すべての学習カード記録を削除しました</string>
+    <string name="toast_export_empty">エクスポートできる学習カードがありません</string>
+    <string name="toast_export_write_failed">保存先ファイルを開けませんでした</string>
+    <string name="toast_export_success">%1$d 枚のカードを JSON ファイルにエクスポートしました</string>
+    <string name="toast_export_failed">エクスポートに失敗しました：%1$s</string>
+    <string name="toast_import_read_failed">選択したバックアップファイルを読み込めませんでした</string>
+    <string name="toast_import_success_with_skip">新しいカードを %1$d 枚インポートしました（重複 %2$d 枚スキップ）</string>
+    <string name="toast_import_success">%1$d 枚のカードをインポートしました</string>
+    <string name="toast_import_failed">インポートに失敗しました：%1$s</string>
+    <string name="toast_quota_exhausted_fallback_429"> · %1$s の本日枠が上限に達しました。モデル切替またはオフラインデッキをご利用ください</string>
+    <string name="toast_quota_remaining_low">（本日残り %1$d 回）</string>
+
+    <!-- Additional Runtime & System Strings -->
+    <string name="action_undo">元に戻す</string>
+    <string name="error_unknown">不明なエラー</string>
+    <string name="error_invalid_json">JSON 形式が無効です</string>
+    <string name="error_local_save_failed">ローカル保存に失敗しました：%1$s</string>
+    <string name="error_local_clear_failed">ローカル削除に失敗しました：%1$s</string>
+    <string name="error_network_or_key">ネットワークまたは APIキーを確認してください</string>
+
+    <string name="widget_total_progress_format">累計 %1$d/%2$d</string>
+    <string name="widget_category_mastered">%1$s · 習得済</string>
+    <string name="widget_category_pending">%1$s · 未学習</string>
+
+    <string name="notification_title_test">IT日本語カード · テスト通知</string>
+    <string name="notification_title_daily">IT日本語カード · 毎日の復習タイム</string>
+    <string name="notification_body_daily">3分だけIT現場の日本語カードを見直して、仕様書や業務表現を定着させましょう！</string>
+
+    <string name="tts_engine_bundled_priority">内蔵オフライン優先 · 端末パック不要</string>
+    <string name="tts_engine_bundled_voice_detail">内蔵音声 %1$d 件 · 補完：%2$s</string>
+    <string name="tts_fallback_gemini_cached">AI自然音声 · オフライン保存済 %1$d 件</string>
+    <string name="tts_fallback_gemini_ready">AI自然音声 · 1回再生するとオフライン保存</string>
+    <string name="tts_fallback_free_auto">APIキー未設定のため無料クラウドでリアルタイム再生（非キャッシュ）</string>
+    <string name="tts_fallback_free_mode">無料の標準東京音でリアルタイム再生（キャッシュ消費なし）</string>
+    <string name="tts_fallback_system_mode">端末の日本語音声パックでオフライン再生</string>
+    <string name="tts_fallback_badge_free">無料クラウド</string>
+    <string name="tts_fallback_badge_system">端末日本語</string>
+    <string name="tts_voice_google_female_a">Google 日本語 自然女性 A</string>
+    <string name="tts_voice_google_male">Google 日本語 自然男性</string>
+    <string name="tts_voice_google_female_b">Google 日本語 自然女性 B</string>
+    <string name="tts_voice_google_male_calm">Google 日本語 落ち着いた男性</string>
+    <string name="tts_voice_google_neural">Google ニューラル日本語 #%1$d</string>
+    <string name="tts_voice_google_generic">Google 日本語音声 #%1$d</string>
+    <string name="tts_voice_system_generic">システム日本語音声 #%1$d</string>
+    <string name="tts_badge_cloud_hd">クラウド高音質</string>
+    <string name="tts_badge_cloud_natural">クラウド自然</string>
+    <string name="tts_badge_offline_uhd">オフライン超高音質</string>
+    <string name="tts_badge_offline_hd">オフライン高音質</string>
+    <string name="tts_badge_offline_std">オフライン標準</string>
+    <string name="tts_toast_offline_free_no_cache">無料クラウド音声はオフライン保存されません。オフライン再生には「AI音声優先」で一度再生してください</string>
+    <string name="tts_toast_offline_gemini_uncached">オフライン中でAI音声キャッシュがありません。オンラインで一度再生するとオフライン保存されます</string>
+    <string name="tts_toast_cloud_request_failed">クラウド日本語音声の取得に失敗しました。ネットワーク接続を確認してください</string>
+    <string name="tts_toast_playback_failed">音声の再生に失敗しました。再試行してください</string>
+    <string name="tts_toast_decode_failed">音声のデコードに失敗しました。再試行してください</string>
+    <string name="tts_toast_bundled_playback_failed">内蔵音声の再生に失敗しました。再試行してください</string>
+    <string name="tts_toast_bundled_read_failed">内蔵音声の読み込みに失敗しました。再試行してください</string>
+
+    <string name="toast_quota_calibrated_zero">%1$s の本日使用回数をリセットしました（残 %2$d/%3$d 回）</string>
+    <string name="toast_quota_calibrated">%1$s の本日使用数を %2$d 回に調整しました（残 %3$d/%4$d 回）</string>
+    <string name="toast_quota_exhausted_inline">%1$s · %2$s の本日枠を使い切りました（0/%3$d）</string>
+    <string name="toast_quota_low_inline">%1$s · %2$s の本日残り %3$d/%4$d 回</string>
+    <string name="toast_quota_exhausted_standalone">%1$s の本日枠を使い切りました（0/%2$d）。flash-lite 切替やオフラインデッキをご利用ください</string>
+    <string name="toast_quota_low_standalone">%1$s の本日無料枠は残り %2$d/%3$d 回です</string>
+    <string name="toast_offline_draw_part_prefetch">先読み %1$d 枚</string>
+    <string name="toast_offline_draw_part_custom">カスタム %1$d 枚</string>
+    <string name="toast_offline_draw_part_builtin">内蔵デッキ %1$d 枚</string>
+    <string name="toast_offline_draw_breakdown">オフライン抽出完了：%1$s</string>
+    <string name="toast_deck_import_summary">カスタムデッキ取込完了：新規 %1$d 枚・重複スキップ %2$d 枚（計 %3$d 枚・未学習 %4$d 枚）</string>
+    <string name="toast_deck_custom_cleared_simple">カスタムオフラインデッキを削除しました</string>
+    <string name="toast_deck_entry_in_library">「%1$s」はすでに学習ライブラリにあります</string>
+    <string name="toast_deck_entry_added_fav">「%1$s」を今日の学習とお気に入りに追加しました</string>
+    <string name="toast_deck_entry_removed">%1$sから「%2$s」を削除しました</string>
+    <string name="toast_card_marked_mastered">「%1$s」を習得済みにしました</string>
+    <string name="toast_card_marked_pending">「%1$s」を復習待ちにしました</string>
+    <string name="toast_card_favorited">「%1$s」をお気に入りに追加しました</string>
+    <string name="toast_card_unfavorited">「%1$s」のお気に入りを解除しました</string>
+    <string name="toast_favorites_review_empty">お気に入りに復習できるカードがありません</string>
+    <string name="toast_due_review_empty">今日の復習期限カードはありません。この調子で続けましょう</string>
+    <string name="toast_backup_import_summary">インポート完了：新規 %1$d 枚・重複スキップ %2$d 枚（計 %3$d 枚）</string>
+    <string name="toast_backup_import_no_cards">ファイル内に有効なカードデータが見つかりませんでした</string>
+    <string name="toast_sample_loaded_detail">サンプルカードを %1$d 枚読み込みました（今日 %2$d 枚・合計 %3$d 枚）</string>
+    <string name="toast_reminder_time_saved_inactive">リマインダー時刻を %1$s に設定しました（スイッチオンで有効）</string>
+    <string name="toast_summary_rate_limit">リクエスト超過または枠上限（429）です。flash-lite 切替やオフラインデッキをご利用ください</string>
+    <string name="toast_summary_failed_generic">今日のまとめの生成に失敗しました。再試行してください</string>
+
+    <!-- Additional Accessibility & Dialog Strings -->
+    <string name="cd_test_tts_voice">日本語音声を試聴</string>
+    <string name="cd_fetch_live_models">利用可能モデルを取得</string>
+    <string name="cd_toggle_quota_editor">1日の上限調整を切替</string>
+    <string name="cd_back_to_settings">設定へ戻る</string>
+    <string name="cd_exit_favorites_review">復習を終了して一覧へ戻る</string>
+    <string name="cd_collapse_scenario_filter">シーン絞り込みを閉じる</string>
+    <string name="cd_expand_scenario_filter">シーン絞り込みを開く</string>
+    <string name="cd_back_to_deck_list">デッキ一覧へ戻る</string>
+    <string name="cd_add_to_today">今日の学習に追加</string>
+    <string name="cd_remove_from_deck">デッキから削除</string>
+
+    <string name="danger_badge_critical">重要な操作 · 取り消し不可</string>
+    <string name="danger_badge_caution">操作の確認</string>
+    <string name="danger_impact_scope">影響範囲</string>
+    <string name="action_reset">リセット</string>
+    <string name="action_ok">OK</string>
+    <string name="action_start_review">復習開始</string>
+    <string name="action_confirm_remove">削除する</string>
+
+    <!-- Settings Overview, Sheets & Maintenance -->
+    <string name="settings_header_stats">学習済 %1$d · 習得 %2$d</string>
+    <string name="settings_status_ai_ready">AI 準備完了</string>
+    <string name="settings_status_no_key">キー未設定</string>
+    <string name="settings_status_online">オンライン</string>
+    <string name="settings_status_offline">オフライン</string>
+    <string name="settings_voice_builtin_offline">内蔵オフライン</string>
+    <string name="settings_voice_testing">試聴中</string>
+    <string name="settings_row_ai_engine">Gemini AI エンジン</string>
+    <string name="settings_ai_row_value">%1$s · 残 %2$d/%3$d</string>
+    <string name="settings_row_all_decks">すべてのデッキ</string>
+    <string name="settings_all_decks_value">未学習 %1$d/%2$d</string>
+    <string name="settings_group_data_maintenance">データとメンテナンス</string>
+    <string name="settings_row_backup_restore">バックアップと復元</string>
+    <string name="settings_backup_local_cards">ローカル %1$d 枚</string>
+    <string name="settings_row_advanced_maintenance">詳細とデータ管理</string>
+    <string name="settings_maint_prefetch_part">先読み %1$d</string>
+    <string name="settings_maint_custom_part">カスタム %1$d</string>
+    <string name="settings_maint_cache_part">キャッシュ %1$d</string>
+    <string name="settings_maint_default_value">デッキ · クリーンアップ</string>
+    <string name="settings_colophon_compact">IT日本語カード · LOCAL-FIRST</string>
+
+    <string name="settings_voice_btn_stop">停止</string>
+    <string name="settings_voice_btn_test">試聴</string>
+    <string name="settings_voice_bundled_strip">内蔵オフライン · %1$d 件</string>
+    <string name="settings_voice_playing_strip">再生中 · %1$s</string>
+    <string name="settings_voice_fallback_strip">新語補完 · %1$s</string>
+    <string name="settings_voice_fallback_engine_section">新語補完エンジン</string>
+    <string name="settings_voice_mode_auto_short">AI 音声</string>
+    <string name="settings_voice_mode_system_short">端末音声</string>
+    <string name="settings_voice_gemini_dropdown_label">Gemini 音声</string>
+    <string name="settings_voice_no_key_cta">キー未設定（無料クラウド使用中）· 設定へ →</string>
+    <string name="settings_voice_system_dropdown_label">端末の日本語音声</string>
+    <string name="settings_voice_smart_pick_with_badge">自動選択（%1$s）</string>
+    <string name="settings_voice_clear_ai_cache_title">AI 音声キャッシュを削除</string>
+    <string name="settings_voice_cache_count_unit">%1$d 件</string>
+    <string name="settings_voice_system_tts_row">端末の音声読み上げ設定</string>
+    <string name="settings_backup_import_merge">JSON をインポートして統合</string>
+    <string name="settings_backup_auto_dedup">重複自動スキップ</string>
+
+    <string name="settings_ai_key_placeholder_full">Google AI Studio の API キーを入力</string>
+    <string name="settings_ai_model_section">生成モデル</string>
+    <string name="settings_ai_synced_badge">同期済 %1$d</string>
+    <string name="settings_ai_fetch_models">利用可能モデルを取得</string>
+    <string name="settings_ai_custom_model_id">カスタムモデル ID</string>
+    <string name="settings_ai_custom_model_option">カスタムモデル ID…</string>
+    <string name="settings_ai_live_prefix">取得済 · </string>
+    <string name="settings_ai_rpd_hint">目安 %1$d 回/日</string>
+    <string name="settings_ai_local_only_hint">端末内のみ保存 · Google API へ直接接続</string>
+    <string name="settings_ai_confirm_button">設定を確定</string>
+    <string name="settings_ai_quota_custom_title">本日の枠（カスタム）</string>
+    <string name="settings_ai_quota_ref_title">本日の目安枠</string>
+    <string name="settings_ai_quota_remaining_fmt">残 %1$d/%2$d 回</string>
+    <string name="settings_ai_quota_collapse_short">閉じる</string>
+    <string name="settings_ai_quota_adjust_short">調整</string>
+    <string name="settings_ai_quota_hit_429_hint">429 制限到達 · flash-lite 切替かオフライン利用を推奨</string>
+    <string name="settings_ai_quota_used_model_fmt">使用 %1$d 回 · %2$s</string>
+    <string name="settings_ai_quota_pt_reset">PT 00:00 リセット</string>
+    <string name="settings_ai_quota_presets_title">1日の上限プリセット（モデル別に適用）</string>
+    <string name="settings_ai_quota_reset_used">本日カウントをリセット</string>
+
+    <string name="settings_maint_offline_section">オフラインデッキと先読み</string>
+    <string name="settings_maint_tile_builtin">内蔵/%1$d</string>
+    <string name="settings_maint_tile_custom">カスタム/%1$d</string>
+    <string name="settings_maint_tile_prefetch">AI 先読み</string>
+    <string name="settings_maint_prefetch_row">AI カードを先読み</string>
+    <string name="settings_maint_need_key">要キー</string>
+    <string name="settings_maint_prefetching">先読み中</string>
+    <string name="settings_maint_prefetch_5">5 枚先読み</string>
+    <string name="settings_maint_import_ext_deck">外部デッキをインポート</string>
+    <string name="settings_maint_tools_section">ツールとテスト</string>
+    <string name="settings_maint_load_sample">サンプルカードを読込</string>
+    <string name="settings_maint_send_test_notify">テスト通知を送信</string>
+    <string name="settings_maint_verify_channel">通知確認</string>
+    <string name="settings_maint_danger_section">削除とリセット</string>
+    <string name="settings_maint_clear_prefetch">AI 先読みキューを空にする</string>
+    <string name="settings_maint_clear_all_cards">ローカルカードをすべて削除</string>
+
+    <string name="dialog_clear_all_title">ローカルカードをすべて削除しますか？</string>
+    <string name="dialog_clear_all_desc">端末に保存されたすべての学習履歴を完全に削除します。この操作は元に戻せません。</string>
+    <string name="dialog_clear_all_impact_1">学習済みカード全 %1$d 枚と SRS 復習スケジュール</string>
+    <string name="dialog_clear_all_impact_2">お気に入り（%1$d 枚）およびすべての個人メモ</string>
+    <string name="dialog_clear_all_impact_3">内蔵オフラインデッキと API 設定は保持されます</string>
+    <string name="dialog_clear_all_ack">復元できないことを理解しました（事前に JSON バックアップを推奨）</string>
+
+    <string name="dialog_clear_custom_title">カスタムデッキを削除しますか？</string>
+    <string name="dialog_clear_custom_desc">JSON/CSV/TSV からインポートした追加語彙をすべて削除します。</string>
+    <string name="dialog_clear_custom_impact_1">カスタムデッキ %1$d 語を削除します</string>
+    <string name="dialog_clear_custom_impact_2">すでに学習済みの今日・履歴カードは保持されます</string>
+
+    <string name="dialog_clear_prefetch_title">AI 先読みキューを空にしますか？</string>
+    <string name="dialog_clear_prefetch_desc">未抽出の AI 先読みカードを削除します。再取得にはネットワーク接続が必要です。</string>
+    <string name="dialog_clear_prefetch_impact_1">現在の待機カード：%1$d 枚</string>
+    <string name="dialog_clear_prefetch_impact_2">学習済みの履歴・お気に入りカードには影響しません</string>
+
+    <string name="dialog_clear_tts_title">AI 音声キャッシュを削除しますか？</string>
+    <string name="dialog_clear_tts_desc">端末に保存された Gemini 音声キャッシュを削除して空き容量を確保します。</string>
+    <string name="dialog_clear_tts_impact_1">%1$d 件のオフライン AI 音声キャッシュを削除</string>
+    <string name="dialog_clear_tts_impact_2">内蔵音声は保持され、新語は次回オンライン再生時に再キャッシュされます</string>
+
+    <string name="dialog_clear_apikey_title">Gemini API キーを削除しますか？</string>
+    <string name="dialog_clear_apikey_desc">キー入力欄が空のため、保存すると端末から既存の API キーが削除されます。</string>
+    <string name="dialog_clear_apikey_impact_1">AI カード生成・原文抽出・AI まとめが一時停止されます</string>
+    <string name="dialog_clear_apikey_impact_2">内蔵オフラインデッキとローカル学習履歴は保持されます</string>
+    <string name="dialog_clear_apikey_confirm">キーを削除する</string>
+    <string name="dialog_reminder_time_title">リマインダー時刻を選択</string>
+
+    <!-- Favorites & History Additional Strings -->
+    <string name="favorites_search_hint">お気に入りの語彙・読み・メモを検索…</string>
+    <string name="favorites_stats_fmt">全 %1$d 枚 · 復習待ち %2$d · 習得 %3$d</string>
+    <string name="stats_matched_suffix"> · 一致 %1$d</string>
+    <string name="favorites_review_banner_title">お気に入り復習 · 一覧へ戻る</string>
+    <string name="history_due_review_banner_title">期限復習 · 履歴へ戻る</string>
+    <string name="history_search_hint">語彙・読み・意味・メモを検索…</string>
+    <string name="history_all_decks_pill">全デッキ</string>
+    <string name="history_scenario_pill">シーン</string>
+    <string name="history_filter_due_short">期限</string>
+    <string name="history_filter_mistakes_short">誤答</string>
+    <string name="history_archive_due_title">本日の復習期限 %1$d 枚</string>
+    <string name="history_archive_default_title">ARCHIVE · 学習アーカイブ</string>
+    <string name="history_archive_due_mistakes_sub">期限カードから優先復習 · 誤答累計 %1$d 枚</string>
+    <string name="history_archive_due_sub">忘却曲線で自動抽出 · 右ボタンで連続復習</string>
+    <string name="history_archive_idle_sub">本日の期限カードなし · 誤答 %1$d · 未習得 %2$d</string>
+    <string name="history_stats_fmt">全 %1$d 枚 · 習得 %2$d · 復習待ち %3$d</string>
+    <string name="history_delete_card_title">「%1$s」を削除しますか？</string>
+    <string name="history_delete_card_desc">学習履歴からカードを削除します。直後は通知バーから取り消せます。</string>
+    <string name="history_delete_card_impact_status">現在の状態：%1$s%2$s</string>
+    <string name="history_delete_card_impact_pool">オフラインデッキの未学習プールに戻ります</string>
+    <string name="badge_favorited_star">お気に入り済</string>
+    <string name="history_empty_no_cards_title">学習アーカイブはまだ空です</string>
+    <string name="history_empty_no_cards_desc">「今日」タブでカードを引くか AI 生成すると、日付と復習間隔ごとに自動で記録されます。</string>
+    <string name="history_empty_no_due_title">本日の期限カードはすべて完了</string>
+    <string name="history_empty_no_due_desc">良いペースです。次の復習タイミングになると自動で通知されます。</string>
+    <string name="history_empty_no_mistakes_title">誤答リストは空です</string>
+    <string name="history_empty_no_mistakes_desc">クイズで間違えた語彙は自動的にここへ集約され、弱点補強に役立ちます。</string>
+    <string name="history_empty_no_match_title">一致する履歴が見つかりません</string>
+    <string name="history_empty_no_match_desc">検索条件をクリアするか、すべてのデッキから探してみてください。</string>
+    <string name="history_empty_search_all_decks_query">全デッキで「%1$s」を検索</string>
+    <string name="history_empty_browse_all_decks">すべてのデッキを見る</string>
+
+    <!-- Deck Browser Additional Strings -->
+    <string name="deck_remove_title">「%1$s」を削除しますか？</string>
+    <string name="deck_remove_desc">「%1$s」からこの未学習エントリを削除します。以後は抽選対象になりません。</string>
+    <string name="deck_remove_impact_1">ソース：%1$s（%2$s）</string>
+    <string name="deck_remove_impact_2">再度必要な場合はインポートまたは AI 生成で追加してください</string>
+    <string name="deck_browser_header_title">デッキ一覧と検索</string>
+    <string name="deck_browser_header_summary">全 %1$d 語 · 学習済 %2$d · 未学習 %3$d</string>
+    <string name="deck_browser_coverage_title">全デッキ学習カバー率</string>
+    <string name="deck_browser_match_hit">%1$d 件一致</string>
+    <string name="deck_browser_match_miss">一致なし</string>
+    <string name="deck_browser_showing_count">%1$d / %2$d 語を表示</string>
+    <string name="deck_browser_empty_query_title">デッキに「%1$s」が見つかりません</string>
+    <string name="deck_browser_empty_query_desc">ローカルデッキ未収録の語彙です。AI 原文抽出ですぐ専用カードを作成できます。</string>
+    <string name="deck_browser_empty_filter_title">条件に一致する語彙がありません</string>
+    <string name="deck_browser_empty_filter_desc">ソース・学習状態・シーンの絞り込みを緩めて再度お試しください。</string>
+    <string name="deck_browser_ai_extract_query">AI で「%1$s」を作成</string>
+    <string name="deck_browser_clear_all_filters">絞り込みをすべて解除</string>
+    <string name="deck_status_learning">学習中</string>
+    <string name="deck_preview_title">%1$s · カードプレビュー</string>
+    <string name="deck_preview_status_mastered">状態：習得済み</string>
+    <string name="deck_preview_status_learning">状態：学習中（復習待ち）</string>
+    <string name="deck_preview_status_unlearned">まだ学習キューに追加されていません</string>
+    <string name="deck_preview_add_favorite">追加してお気に入り</string>
+    <string name="deck_preview_add_today">今日の学習に追加</string>
+    <string name="toast_system_picker_unavailable">この端末ではファイル選択画面を開けませんでした。</string>
+</resources>

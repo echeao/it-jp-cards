@@ -43,11 +43,12 @@ val LocalReducedMotion = compositionLocalOf { false }
 @Composable
 fun rememberSystemReducedMotion(): Boolean {
     val context = LocalContext.current
+    val appContext = context.applicationContext ?: context
     val lifecycleOwner = LocalLifecycleOwner.current
 
     fun readReducedMotion(): Boolean = try {
         val scale = Settings.Global.getFloat(
-            context.contentResolver,
+            appContext.contentResolver,
             Settings.Global.ANIMATOR_DURATION_SCALE,
             1f,
         )
@@ -56,9 +57,9 @@ fun rememberSystemReducedMotion(): Boolean {
         false
     }
 
-    var isReduced by remember(context) { mutableStateOf(readReducedMotion()) }
+    var isReduced by remember(appContext) { mutableStateOf(readReducedMotion()) }
 
-    DisposableEffect(lifecycleOwner, context) {
+    DisposableEffect(lifecycleOwner, appContext) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
                 isReduced = readReducedMotion()

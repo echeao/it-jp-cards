@@ -6,6 +6,7 @@ import android.content.pm.PackageManager
 import android.os.Build
 import android.speech.tts.TextToSpeech
 import android.speech.tts.Voice
+import com.example.R
 import com.example.model.JapaneseVoiceOption
 import java.util.Locale
 
@@ -100,23 +101,51 @@ internal object SystemVoiceSelector {
         voice: Voice,
         fallbackIndex: Int,
         isUsingGoogleEngine: Boolean,
+        localizedContext: Context? = null,
     ): JapaneseVoiceOption {
         val name = voice.name.lowercase(Locale.ROOT)
-        val friendlyName = when {
-            name.contains("ja-jp-x-jab") -> "Google 日语自然女声 A"
-            name.contains("ja-jp-x-jad") -> "Google 日语自然男声"
-            name.contains("ja-jp-x-htm") -> "Google 日语自然女声 B"
-            name.contains("ja-jp-x-jac") -> "Google 日语沉稳男声"
-            name.contains("neural") || name.contains("wavenet") -> "Google 神经网络日语 #$fallbackIndex"
-            isUsingGoogleEngine -> "Google 日语音色 #$fallbackIndex"
-            else -> "系统日语音色 #$fallbackIndex"
+        val friendlyName = if (localizedContext != null) {
+            when {
+                name.contains("ja-jp-x-jab") -> localizedContext.getString(R.string.tts_voice_google_female_a)
+                name.contains("ja-jp-x-jad") -> localizedContext.getString(R.string.tts_voice_google_male)
+                name.contains("ja-jp-x-htm") -> localizedContext.getString(R.string.tts_voice_google_female_b)
+                name.contains("ja-jp-x-jac") -> localizedContext.getString(R.string.tts_voice_google_male_calm)
+                name.contains("neural") || name.contains("wavenet") ->
+                    localizedContext.getString(R.string.tts_voice_google_neural, fallbackIndex)
+                isUsingGoogleEngine -> localizedContext.getString(R.string.tts_voice_google_generic, fallbackIndex)
+                else -> localizedContext.getString(R.string.tts_voice_system_generic, fallbackIndex)
+            }
+        } else {
+            when {
+                name.contains("ja-jp-x-jab") -> "Google 日语自然女声 A"
+                name.contains("ja-jp-x-jad") -> "Google 日语自然男声"
+                name.contains("ja-jp-x-htm") -> "Google 日语自然女声 B"
+                name.contains("ja-jp-x-jac") -> "Google 日语沉稳男声"
+                name.contains("neural") || name.contains("wavenet") -> "Google 神经网络日语 #$fallbackIndex"
+                isUsingGoogleEngine -> "Google 日语音色 #$fallbackIndex"
+                else -> "系统日语音色 #$fallbackIndex"
+            }
         }
-        val qualityBadge = when {
-            voice.isNetworkConnectionRequired && voice.quality >= Voice.QUALITY_HIGH -> "云端超拟真"
-            voice.isNetworkConnectionRequired -> "云端自然"
-            voice.quality >= Voice.QUALITY_VERY_HIGH -> "离线超高清"
-            voice.quality >= Voice.QUALITY_HIGH -> "离线高清"
-            else -> "离线标准"
+        val qualityBadge = if (localizedContext != null) {
+            when {
+                voice.isNetworkConnectionRequired && voice.quality >= Voice.QUALITY_HIGH ->
+                    localizedContext.getString(R.string.tts_badge_cloud_hd)
+                voice.isNetworkConnectionRequired ->
+                    localizedContext.getString(R.string.tts_badge_cloud_natural)
+                voice.quality >= Voice.QUALITY_VERY_HIGH ->
+                    localizedContext.getString(R.string.tts_badge_offline_uhd)
+                voice.quality >= Voice.QUALITY_HIGH ->
+                    localizedContext.getString(R.string.tts_badge_offline_hd)
+                else -> localizedContext.getString(R.string.tts_badge_offline_std)
+            }
+        } else {
+            when {
+                voice.isNetworkConnectionRequired && voice.quality >= Voice.QUALITY_HIGH -> "云端超拟真"
+                voice.isNetworkConnectionRequired -> "云端自然"
+                voice.quality >= Voice.QUALITY_VERY_HIGH -> "离线超高清"
+                voice.quality >= Voice.QUALITY_HIGH -> "离线高清"
+                else -> "离线标准"
+            }
         }
         return JapaneseVoiceOption(
             id = voice.name,

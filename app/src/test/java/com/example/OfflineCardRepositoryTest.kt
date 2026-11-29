@@ -134,16 +134,66 @@ class OfflineCardRepositoryTest {
     }
 
     @Test
+    fun `built-in deck loads exact 1000 unique valid cards balanced across all scenarios`() = runTest {
+        val builtIn = repository.loadBuiltInDeck()
+        assertEquals("内置词库总数应精确为 1000 张", 1000, builtIn.size)
+
+        val uniqueKeys = builtIn.map { OfflineCardRepository.normalizeTermKey(it.targetTerm) }.toSet()
+        assertEquals("所有内置词条归一化键必须唯一", 1000, uniqueKeys.size)
+
+        val cjkKanjiRegex = Regex("[\\u4E00-\\u9FFF]")
+        builtIn.forEach { card ->
+            assertTrue("targetTerm 不能为空", card.targetTerm.isNotBlank())
+            assertTrue("kanaReading 不能为空: ${card.targetTerm}", card.kanaReading.isNotBlank())
+            assertFalse("kanaReading 不应包含汉字: ${card.targetTerm}", cjkKanjiRegex.containsMatchIn(card.kanaReading))
+            assertTrue("meaningCn 不能为空: ${card.targetTerm}", card.meaningCn.isNotBlank())
+            assertTrue("exampleSentence 不能为空: ${card.targetTerm}", card.exampleSentence.isNotBlank())
+            assertTrue("exampleKana 不能为空: ${card.targetTerm}", card.exampleKana.isNotBlank())
+            assertFalse("exampleKana 不应包含汉字: ${card.targetTerm}", cjkKanjiRegex.containsMatchIn(card.exampleKana))
+            assertTrue("exampleTranslation 不能为空: ${card.targetTerm}", card.exampleTranslation.isNotBlank())
+            assertTrue("logicBreakdown 不能为空: ${card.targetTerm}", card.logicBreakdown.isNotBlank())
+            assertEquals("自测选项必须为 3 项: ${card.targetTerm}", 3, card.quiz.options.size)
+            assertEquals("自测选项不能重复: ${card.targetTerm}", 3, card.quiz.options.distinct().size)
+            assertTrue("correctIndex 必须在 0..2: ${card.targetTerm}", card.quiz.correctIndex in 0..2)
+        }
+
+        val expectedCategories = mapOf(
+            "仕様書読解" to 249,
+            "コードコメント・設計書" to 259,
+            "障害報告・原因分析" to 240,
+            "Teams 仕様確認" to 252,
+        )
+        val actualByCategory = builtIn.groupingBy { it.category }.eachCount()
+        assertEquals("四大场景分布应与 1,000 词规划精确一致", expectedCategories, actualByCategory)
+
+        listOf(
+            StudyScenario.SPEC_READING,
+            StudyScenario.CODE_COMMENT,
+            StudyScenario.INCIDENT_REPORT,
+            StudyScenario.TEAMS_CONFIRM,
+        ).forEach { scenario ->
+            val draw = repository.drawOfflineCards(
+                scenario = scenario,
+                batchCount = 5,
+                existingCards = emptyList(),
+                currentQueue = emptyList(),
+                todayDate = "2026-11-28",
+            )
+            assertEquals("场景 ${scenario.shortLabel} 应能正常抽取 5 张", 5, draw.cards.size)
+        }
+    }
+
+    @Test
     fun `buildUnifiedCatalog merges learned state and deduplicates across sources`() = runTest {
         val customJson = """
             [
               {
-                "target_term": "  サーキットブレーカー  ",
-                "kana_reading": "さーきっとぶれーかー",
-                "meaning_cn": "熔断器",
-                "example_sentence": "障害時にサーキットブレーカーが作動した。",
-                "example_kana": "しょうがいじにさーきっとぶれーかーがさどうした。",
-                "example_translation": "故障时熔断器触发了。",
+                "target_term": "  テスト専用カスタムサーキットXYZ  ",
+                "kana_reading": "てすとせんようかすたむさーきっと",
+                "meaning_cn": "测试自定义熔断器",
+                "example_sentence": "障害時にテスト専用カスタムサーキットXYZが作動した。",
+                "example_kana": "しょうがいじにてすとせんようかすたむさーきっとがさどうした。",
+                "example_translation": "故障时测试自定义熔断器触发了。",
                 "logic_breakdown": "防止级联雪崩。",
                 "quiz": { "question": "Q", "options": ["熔断器", "B", "C"], "correct_index": 0, "explanation": "E" }
               }
@@ -154,7 +204,7 @@ class OfflineCardRepositoryTest {
         val learned = listOf(
             sampleCard(
                 id = "learned-1",
-                term = "サーキットブレーカー",
+                term = "テスト専用カスタムサーキットXYZ",
                 category = "障害報告",
                 isMastered = true,
                 isFavorite = true,
@@ -170,7 +220,7 @@ class OfflineCardRepositoryTest {
 
         val catalog = repository.buildUnifiedCatalog(learned)
         val customMatches = catalog.filter {
-            it.normalizedKey == OfflineCardRepository.normalizeTermKey("サーキットブレーカー")
+            it.normalizedKey == OfflineCardRepository.normalizeTermKey("テスト専用カスタムサーキットXYZ")
         }
         assertEquals(1, customMatches.size)
         assertEquals(DeckOrigin.CUSTOM, customMatches.first().origin)

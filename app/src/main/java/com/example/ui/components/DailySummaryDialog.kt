@@ -71,6 +71,7 @@ fun DailySummaryDialog(
 ) {
     val view = LocalView.current
     val reducedMotion = LocalReducedMotion.current
+    val stopSpeakingCd = stringResource(R.string.cd_stop_speaking)
     val masteredCount = todayCards.count { it.isMastered }
     val pendingCount = todayCards.size - masteredCount
 
@@ -90,11 +91,17 @@ fun DailySummaryDialog(
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
                 Text(
-                    text = "今日小结",
+                    text = stringResource(R.string.summary_dialog_title),
                     style = MaterialTheme.typography.titleLarge,
                 )
                 Text(
-                    text = "$todayDate · 共 ${todayCards.size} 张 · 已掌握 $masteredCount · 待巩固 $pendingCount",
+                    text = stringResource(
+                        R.string.summary_dialog_subtitle,
+                        todayDate,
+                        todayCards.size,
+                        masteredCount,
+                        pendingCount,
+                    ),
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -142,7 +149,7 @@ fun DailySummaryDialog(
                                 modifier = Modifier.size(16.dp),
                             )
                             Text(
-                                text = summary?.headline ?: "AI 日语复习建议",
+                                text = summary?.headline ?: stringResource(R.string.summary_ai_advice_title),
                                 style = MaterialTheme.typography.labelLarge,
                                 color = MaterialTheme.colorScheme.primary,
                             )
@@ -168,7 +175,7 @@ fun DailySummaryDialog(
                                             strokeWidth = 2.dp,
                                         )
                                         Text(
-                                            text = "正在结合今日卡片生成日语复习建议…",
+                                            text = stringResource(R.string.summary_ai_generating),
                                             style = MaterialTheme.typography.bodyMedium,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         )
@@ -178,7 +185,7 @@ fun DailySummaryDialog(
                                 1 -> {
                                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                         Text(
-                                            text = "未配置 Gemini API Key，下方为您展示今日重点词条清单。配置 API Key 后即可自动生成个性化复习建议与日语总结句。",
+                                            text = stringResource(R.string.summary_no_api_hint),
                                             style = MaterialTheme.typography.bodySmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         )
@@ -190,7 +197,7 @@ fun DailySummaryDialog(
                                             },
                                             modifier = Modifier.testTag("summary_goto_settings_button"),
                                         ) {
-                                            Text("前往配置 API Key")
+                                            Text(stringResource(R.string.summary_goto_settings))
                                         }
                                     }
                                 }
@@ -226,7 +233,7 @@ fun DailySummaryDialog(
                                                 modifier = Modifier.size(15.dp),
                                             )
                                             Spacer(modifier = Modifier.width(4.dp))
-                                            Text("重试生成")
+                                            Text(stringResource(R.string.action_retry))
                                         }
                                     }
                                 }
@@ -305,7 +312,7 @@ fun DailySummaryDialog(
                                                                     color = MaterialTheme.colorScheme.primary,
                                                                     size = 18.dp,
                                                                     modifier = Modifier.semantics {
-                                                                        contentDescription = "停止朗读"
+                                                                        contentDescription = stopSpeakingCd
                                                                     },
                                                                 )
                                                             } else {
@@ -330,7 +337,7 @@ fun DailySummaryDialog(
 
                 // 2. Today's Key Vocabulary Recap
                 Text(
-                    text = "今日重点词条（${todayCards.size}）",
+                    text = stringResource(R.string.summary_vocab_recap_title, todayCards.size),
                     style = MaterialTheme.typography.labelLarge,
                     color = MaterialTheme.colorScheme.onSurface,
                 )
@@ -350,7 +357,9 @@ fun DailySummaryDialog(
                                 } else {
                                     Icons.Rounded.RadioButtonUnchecked
                                 },
-                                contentDescription = if (card.isMastered) "已掌握" else "待巩固",
+                                contentDescription = stringResource(
+                                    if (card.isMastered) R.string.badge_mastered else R.string.badge_unmastered,
+                                ),
                                 tint = if (card.isMastered) {
                                     MaterialTheme.colorScheme.secondary
                                 } else {
@@ -400,7 +409,7 @@ fun DailySummaryDialog(
                                         color = MaterialTheme.colorScheme.primary,
                                         size = 18.dp,
                                         modifier = Modifier.semantics {
-                                            contentDescription = "停止朗读"
+                                            contentDescription = stopSpeakingCd
                                         },
                                     )
                                 } else {
@@ -434,7 +443,7 @@ fun DailySummaryDialog(
                         modifier = Modifier.size(16.dp),
                     )
                     Spacer(modifier = Modifier.width(4.dp))
-                    Text("重新生成")
+                    Text(stringResource(R.string.summary_regenerate))
                 }
             }
         },
@@ -443,7 +452,7 @@ fun DailySummaryDialog(
                 onClick = onDismiss,
                 modifier = Modifier.testTag("close_summary_dialog_button"),
             ) {
-                Text("知道了")
+                Text(stringResource(R.string.action_done))
             }
         },
     )

@@ -399,12 +399,147 @@ class StudyViewModelTest {
             com.example.ui.components.resolveToastTone("尚未配置 Gemini API Key，请先前往「设置 / 备份」填写"),
         )
         assertEquals(
+            com.example.ui.components.StationeryToastTone.WARNING,
+            com.example.ui.components.resolveToastTone("今日免费额度偏低：gemini-3.8-flash 仅剩 3/20 次"),
+        )
+        assertEquals(
+            com.example.ui.components.StationeryToastTone.WARNING,
+            com.example.ui.components.resolveToastTone("触发 429 频率或每日免费额度限制，可切换 Flash-Lite 或明日太平洋时间 00:00 后重试"),
+        )
+        assertEquals(
             com.example.ui.components.StationeryToastTone.SUCCESS,
-            com.example.ui.components.resolveToastTone("已保存 API 与模型配置（gemini-2.5-flash）"),
+            com.example.ui.components.resolveToastTone("已保存 API 与模型配置（gemini-3.8-flash）"),
         )
         assertEquals(
             com.example.ui.components.StationeryToastTone.INFO,
             com.example.ui.components.resolveToastTone("已关闭主动回忆遮罩"),
         )
+    }
+
+    @Test
+    fun `aiQuotaTracker tracks per-model usage saturates on 429 rolls over PT date and preserves custom limits`() {
+        val initial = com.example.data.AiQuotaLedger(quotaDatePt = "2026-11-28")
+        val afterReq = initial.recordSuccess(
+            rawModelId = "gemini-3.8-flash",
+            currentPtDate = "2026-11-28",
+        )
+        val snap1 = afterReq.snapshotFor("gemini-3.8-flash", "2026-11-28")
+        assertEquals(1, snap1.usedToday)
+        assertEquals(20, snap1.dailyLimit)
+        assertEquals(19, snap1.remainingToday)
+        assertEquals(com.example.model.AiQuotaStatusLevel.HEALTHY, snap1.statusLevel)
+
+        // 自定义上限为 5，再记录 3 次（共 4 次）进入低额度状态
+        var updated = afterReq.setCustomDailyLimit(
+            rawModelId = "gemini-3.8-flash",
+            dailyLimit = 5,
+            currentPtDate = "2026-11-28",
+        )
+        repeat(3) {
+            updated = updated.recordSuccess("gemini-3.8-flash", "2026-11-28")
+        }
+        val lowSnap = updated.snapshotFor("gemini-3.8-flash", "2026-11-28")
+        assertEquals(4, lowSnap.usedToday)
+        assertEquals(1, lowSnap.remainingToday)
+        assertTrue(lowSnap.isCustomLimit)
+        assertEquals(com.example.model.AiQuotaStatusLevel.LOW, lowSnap.statusLevel)
+
+        // 命中 429 自动将剩余校准为 0 并标记 hitRateLimitToday
+        val hit429 = updated.recordRateLimitHit("gemini-3.8-flash", "2026-11-28")
+        val exhaustedSnap = hit429.snapshotFor("gemini-3.8-flash", "2026-11-28")
+        assertEquals(0, exhaustedSnap.remainingToday)
+        assertTrue(exhaustedSnap.hitRateLimitToday)
+        assertEquals(com.example.model.AiQuotaStatusLevel.EXHAUSTED, exhaustedSnap.statusLevel)
+
+        // 跨太平洋时间午夜后：计数与 429 标记归零，但自定义上限保留
+        val nextDay = hit429.normalizedForDate("2026-11-29")
+        val nextSnap = nextDay.snapshotFor("gemini-3.8-flash", "2026-11-29")
+        assertEquals(0, nextSnap.usedToday)
+        assertEquals(5, nextSnap.dailyLimit)
+        assertFalse(nextSnap.hitRateLimitToday)
+        assertTrue(nextSnap.isCustomLimit)
+
+        // JSON 编解码往返一致
+        val encoded = com.example.data.AiQuotaTracker.encodeLedger(hit429)
+        val decoded = com.example.data.AiQuotaTracker.decodeLedger(encoded, currentPtDate = "2026-11-28")
+        assertEquals(hit429, decoded)
+    }
+
+    @Test
+    fun `geminiApiClient parses available models filters retired and non-text models and sorts Flash first`() {
+        val rawJson = """
+            {
+              "models": [
+                {
+                  "name": "models/embedding-001",
+                  "displayName": "Embedding 001",
+                  "supportedGenerationMethods": ["embedContent"]
+                },
+                {
+                  "name": "models/gemini-2.5-flash",
+                  "displayName": "Gemini 2.5 Flash",
+                  "supportedGenerationMethods": ["generateContent"]
+                },
+                {
+                  "name": "models/gemini-2.0-flash",
+                  "displayName": "Gemini 2.0 Flash",
+                  "supportedGenerationMethods": ["generateContent"]
+                },
+                {
+                  "name": "models/gemini-2.5-flash-preview-tts",
+                  "displayName": "Gemini 2.5 Flash TTS",
+                  "supportedGenerationMethods": ["generateContent"]
+                },
+                {
+                  "name": "models/gemini-4-hydrogen",
+                  "displayName": "Gemini 4 Hydrogen",
+                  "supportedGenerationMethods": ["generateContent"]
+                },
+                {
+                  "name": "models/gemini-3.5-flash-lite",
+                  "displayName": "Gemini 3.5 Flash-Lite",
+                  "supportedGenerationMethods": ["generateContent"]
+                },
+                {
+                  "name": "models/gemini-3.8-flash",
+                  "displayName": "Gemini 3.8 Flash",
+                  "supportedGenerationMethods": ["generateContent", "countTokens"]
+                }
+              ]
+            }
+        """.trimIndent()
+
+        val parsed = com.example.data.GeminiApiClient().parseAvailableModelsResponse(rawJson)
+        assertEquals(
+            listOf("gemini-3.8-flash", "gemini-3.5-flash-lite", "gemini-4-hydrogen"),
+            parsed.map { it.id },
+        )
+        assertEquals("Gemini 3.8 Flash", parsed.first().displayName)
+    }
+
+    @Test
+    fun `viewModel updates custom daily quota limit calibrates used count and persists across reload`() {
+        val vm = createReadyViewModel()
+        val defaultModel = com.example.model.GeminiModelOptions.DEFAULT_MODEL
+        assertEquals(defaultModel, vm.uiState.value.modelName)
+        assertEquals(20, vm.uiState.value.currentModelQuota.dailyLimit)
+
+        vm.setModelDailyQuotaLimit(defaultModel, 100)
+        assertEquals(100, vm.uiState.value.currentModelQuota.dailyLimit)
+        assertTrue(vm.uiState.value.currentModelQuota.isCustomLimit)
+
+        vm.calibrateModelUsedCount(defaultModel, 12)
+        assertEquals(12, vm.uiState.value.currentModelQuota.usedToday)
+        assertEquals(88, vm.uiState.value.currentModelQuota.remainingToday)
+
+        // 重建 ViewModel 后额度记录应持久保留
+        val reloadedVm = createReadyViewModel()
+        assertEquals(100, reloadedVm.uiState.value.currentModelQuota.dailyLimit)
+        assertEquals(12, reloadedVm.uiState.value.currentModelQuota.usedToday)
+
+        // 恢复默认参考上限
+        reloadedVm.setModelDailyQuotaLimit(defaultModel, null)
+        assertEquals(20, reloadedVm.uiState.value.currentModelQuota.dailyLimit)
+        assertFalse(reloadedVm.uiState.value.currentModelQuota.isCustomLimit)
     }
 }

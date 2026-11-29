@@ -98,15 +98,16 @@ internal fun FavoritesDeckReviewView(
     isRecallMaskEnabled: Boolean = false,
     onToggleRecallMask: () -> Unit = {},
     onSavePersonalNote: ((cardId: String, note: String) -> Unit)? = null,
-    bannerTitle: String = "收藏复习 · 返回列表",
+    bannerTitle: String = stringResource(R.string.favorites_review_banner_title),
     bannerTestTag: String = "favorites_review_banner",
 ) {
     val scope = rememberCoroutineScope()
     val view = LocalView.current
     val reducedMotion = LocalReducedMotion.current
     val isDarkSurface = MaterialTheme.colorScheme.surface.luminance() < 0.5f
+    val safeInitialPage = if (reviewCards.isEmpty()) 0 else initialIndex.coerceIn(0, reviewCards.lastIndex)
     val pagerState = rememberPagerState(
-        initialPage = initialIndex,
+        initialPage = safeInitialPage,
         pageCount = { reviewCards.size },
     )
     val flingBehavior = PagerDefaults.flingBehavior(
@@ -365,7 +366,7 @@ internal fun FavoritesDeckReviewView(
                     ) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowLeft,
-                            contentDescription = "上一张",
+                            contentDescription = stringResource(R.string.cd_prev_card),
                             modifier = Modifier.size(22.dp),
                         )
                     }
@@ -424,7 +425,7 @@ internal fun FavoritesDeckReviewView(
                     ) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
-                            contentDescription = "下一张",
+                            contentDescription = stringResource(R.string.cd_next_card),
                             modifier = Modifier.size(22.dp),
                         )
                     }

@@ -13,27 +13,33 @@ import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import com.example.MainActivity
 import com.example.R
+import com.example.data.AppLocaleManager
+import com.example.data.SettingsStorage
 
 object ReminderNotificationHelper {
 
     const val CHANNEL_ID = "daily_study_reminder"
     private const val NOTIFICATION_ID = 1001
 
+    private fun localizedContext(context: Context): Context {
+        val appLanguage = runCatching { SettingsStorage(context).load().appLanguage }
+            .getOrDefault(com.example.model.AppLanguage.SYSTEM)
+        return AppLocaleManager.localizedContext(context, appLanguage)
+    }
+
     fun ensureChannel(context: Context) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
                 ?: return
-            val existing = manager.getNotificationChannel(CHANNEL_ID)
-            if (existing == null) {
-                val channel = NotificationChannel(
-                    CHANNEL_ID,
-                    "每日学习提醒",
-                    NotificationManager.IMPORTANCE_DEFAULT,
-                ).apply {
-                    description = "每日固定时间提醒进行碎片化 IT 日语随身卡复习"
-                }
-                manager.createNotificationChannel(channel)
+            val localized = localizedContext(context)
+            val channel = NotificationChannel(
+                CHANNEL_ID,
+                localized.getString(R.string.notification_channel_name),
+                NotificationManager.IMPORTANCE_DEFAULT,
+            ).apply {
+                description = localized.getString(R.string.notification_channel_desc)
             }
+            manager.createNotificationChannel(channel)
         }
     }
 
@@ -57,6 +63,7 @@ object ReminderNotificationHelper {
         }
 
         ensureChannel(context)
+        val localized = localizedContext(context)
 
         val openAppIntent = Intent(context, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
@@ -68,12 +75,10 @@ object ReminderNotificationHelper {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
 
-        val title = if (isTest) {
-            "IT 日语随身卡 · 测试提醒"
-        } else {
-            "IT 日语随身卡 · 每日复习时间"
-        }
-        val body = "抽出 3 分钟刷几张 IT 现场日语卡片，巩固式样书与职场沟通表达吧！"
+        val title = localized.getString(
+            if (isTest) R.string.notification_title_test else R.string.notification_title_daily,
+        )
+        val body = localized.getString(R.string.notification_body_daily)
 
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_notification_card)

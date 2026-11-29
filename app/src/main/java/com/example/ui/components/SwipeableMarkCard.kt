@@ -40,8 +40,10 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.example.R
 import com.example.ui.theme.AppMotion
 import com.example.ui.theme.LocalReducedMotion
 import kotlinx.coroutines.launch
@@ -182,12 +184,14 @@ fun SwipeableMarkCard(
                             modifier = Modifier.size(26.dp),
                         )
                     }
-                    val statusText = when {
-                        isSwipingRight && progress >= 1f -> "松手标记已掌握"
-                        isSwipingRight -> "右滑 · 已掌握"
-                        progress >= 1f -> "松手标记待复习"
-                        else -> "左滑 · 待复习"
-                    }
+                    val statusText = stringResource(
+                        when {
+                            isSwipingRight && progress >= 1f -> R.string.swipe_release_mastered
+                            isSwipingRight -> R.string.swipe_right_mastered
+                            progress >= 1f -> R.string.swipe_release_pending
+                            else -> R.string.swipe_left_pending
+                        },
+                    )
                     AnimatedContent(
                         targetState = statusText,
                         transitionSpec = {

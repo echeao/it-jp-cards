@@ -89,6 +89,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
+import com.example.data.LocalAppLanguage
 import com.example.model.HistoryFilter
 import com.example.model.StudyCard
 import com.example.ui.components.KanaTogglePill
@@ -215,6 +216,7 @@ private fun FavoritesListView(
     onToggleFavoriteFromList: (cardId: String) -> Unit,
     onGoToToday: () -> Unit,
 ) {
+    val appLanguage = LocalAppLanguage.current
     val favoriteCards = uiState.favoriteCards
     val filteredCards = uiState.filteredFavoriteCards
     val hasActiveFilter = uiState.favoritesSearchQuery.isNotBlank() || uiState.favoritesFilter != HistoryFilter.ALL
@@ -296,8 +298,9 @@ private fun FavoritesListView(
                         card.reviewCount,
                         card.nextReviewDate,
                         uiState.todayDate,
+                        appLanguage,
                     ) {
-                        StudyCardOperations.buildSrsStatusInfo(card, uiState.todayDate)
+                        StudyCardOperations.buildSrsStatusInfo(card, uiState.todayDate, appLanguage)
                     }
                     FavoriteCardItem(
                         card = card,
@@ -387,7 +390,7 @@ private fun FavoritesCompactToolbar(
                 ) {
                     if (searchQuery.isEmpty()) {
                         Text(
-                            text = "搜索收藏词条、假名或备注…",
+                            text = stringResource(R.string.favorites_search_hint),
                             style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp),
                             color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.78f),
                             maxLines = 1,
@@ -452,9 +455,9 @@ private fun FavoritesFilterRow(
 ) {
     val isDarkSurface = MaterialTheme.colorScheme.surface.luminance() < 0.5f
     val filters = listOf(
-        Triple(HistoryFilter.ALL, "全部", totalCount),
-        Triple(HistoryFilter.PENDING, "待复习", pendingCount),
-        Triple(HistoryFilter.MASTERED, "已掌握", masteredCount),
+        Triple(HistoryFilter.ALL, stringResource(R.string.favorites_filter_all), totalCount),
+        Triple(HistoryFilter.PENDING, stringResource(R.string.badge_pending_review), pendingCount),
+        Triple(HistoryFilter.MASTERED, stringResource(R.string.badge_mastered), masteredCount),
     )
 
     Row(
@@ -566,7 +569,7 @@ private fun FavoritesFilterRow(
                     .testTag("favorites_inline_reset_button"),
             ) {
                 Text(
-                    text = "重置",
+                    text = stringResource(R.string.action_reset),
                     style = MaterialTheme.typography.labelMedium,
                 )
             }
@@ -661,18 +664,24 @@ private fun FavoritesOverviewHeader(
                     verticalArrangement = Arrangement.spacedBy(2.dp),
                 ) {
                     Text(
-                        text = stringResource(R.string.tab_favorites),
+                        text = stringResource(R.string.favorites_title),
                         style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
                         color = MaterialTheme.colorScheme.onSurface,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
-                    val statsText = buildString {
-                        append("共 $totalFavorites 张 · 待复习 $pendingFavorites · 已掌握 $masteredFavorites")
-                        if (hasActiveFilter) {
-                            append(" · 匹配 $filteredCount")
-                        }
+                    val baseStats = stringResource(
+                        R.string.favorites_stats_fmt,
+                        totalFavorites,
+                        pendingFavorites,
+                        masteredFavorites,
+                    )
+                    val matchedSuffix = if (hasActiveFilter) {
+                        stringResource(R.string.stats_matched_suffix, filteredCount)
+                    } else {
+                        ""
                     }
+                    val statsText = baseStats + matchedSuffix
                     Text(
                         text = statsText,
                         style = MaterialTheme.typography.labelSmall.copy(
@@ -725,7 +734,7 @@ private fun FavoritesOverviewHeader(
                                     modifier = Modifier.size(16.dp),
                                 )
                                 Text(
-                                    text = "开始复习",
+                                    text = stringResource(R.string.action_start_review),
                                     style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
                                     maxLines = 1,
                                     softWrap = false,
@@ -856,7 +865,7 @@ private fun FavoriteCardItem(
                             contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
                         ) {
                             Text(
-                                text = "到期",
+                                text = stringResource(R.string.badge_due),
                                 style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
                                 maxLines = 1,
                                 softWrap = false,
@@ -880,7 +889,7 @@ private fun FavoriteCardItem(
                                     modifier = Modifier.size(11.dp),
                                 )
                                 Text(
-                                    text = "已掌握",
+                                    text = stringResource(R.string.badge_mastered),
                                     style = MaterialTheme.typography.labelSmall,
                                     maxLines = 1,
                                     softWrap = false,
@@ -896,7 +905,7 @@ private fun FavoriteCardItem(
                             contentColor = MaterialTheme.colorScheme.onErrorContainer,
                         ) {
                             Text(
-                                text = "错${card.wrongCount}",
+                                text = stringResource(R.string.badge_wrong_compact, card.wrongCount),
                                 style = MaterialTheme.typography.labelSmall.copy(
                                     fontFamily = JetBrainsMonoFontFamily,
                                     fontWeight = FontWeight.SemiBold,
@@ -1041,7 +1050,7 @@ private fun FavoriteCardItem(
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.EditNote,
-                            contentDescription = "个人项目备注",
+                            contentDescription = stringResource(R.string.cd_personal_note),
                             tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.82f),
                             modifier = Modifier.size(14.dp),
                         )
@@ -1134,7 +1143,11 @@ private fun FavoritesEmptyState(
             }
 
             Text(
-                text = if (hasAnyFavorites) "没有匹配的收藏词条" else "还没有收藏的词条",
+                text = if (hasAnyFavorites) {
+                    stringResource(R.string.favorites_empty_filtered_title)
+                } else {
+                    stringResource(R.string.favorites_empty_title)
+                },
                 style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
                 color = MaterialTheme.colorScheme.onSurface,
                 textAlign = TextAlign.Center,
@@ -1142,9 +1155,9 @@ private fun FavoritesEmptyState(
 
             Text(
                 text = if (hasAnyFavorites) {
-                    "试试切换状态筛选或清空搜索关键词"
+                    stringResource(R.string.favorites_empty_filtered_desc)
                 } else {
-                    "点击闪卡右上角星标，即可收集高频难点词汇集中复习"
+                    stringResource(R.string.favorites_empty_desc)
                 },
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -1160,7 +1173,7 @@ private fun FavoritesEmptyState(
                         .minimumInteractiveComponentSize()
                         .testTag("reset_favorites_filter_button"),
                 ) {
-                    Text("重置筛选")
+                    Text(stringResource(R.string.action_reset_filters))
                 }
             } else {
                 val ctaView = LocalView.current
@@ -1183,7 +1196,7 @@ private fun FavoritesEmptyState(
                         modifier = Modifier.size(18.dp),
                     )
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text("前往今日卡片")
+                    Text(stringResource(R.string.action_goto_today))
                 }
             }
         }
