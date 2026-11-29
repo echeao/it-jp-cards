@@ -46,100 +46,144 @@
 ### 全局无常驻 TopAppBar 策略（`MainActivity.kt` & `KanaTogglePill.kt`）
 
 - `MainActivity` 的 `Scaffold` **不设常驻全局 `TopAppBar`**，状态栏安全区由 `Scaffold` 的 `innerPadding` 统一承接，底色与全应用和纸/午夜背景自然融合，为全部页面释放约 **64dp** 垂直视口高度。
-- 全局假名开关抽象为紧凑的 `KanaTogglePill`（34dp 视觉胶囊 + 动态发光圆点 + 语义化无障碍开关 + `testTag("global_kana_toggle")`），按场景就近挂载：
-  - **今日卡片**：悬浮控制条右侧（紧邻 `划卡/滑页` 与 `生成`）。
-  - **历史单卡复习模式 / 收藏夹专享复习模式**：顶部深色复习条右侧（`onInverseSurface = true`）。
-  - **收藏夹列表 / 历史复习页**：搜索框下方筛选 Chip 行最右侧（筛选行支持横向防溢出滚动）。
+- 全局假名开关抽象为紧凑的 `KanaTogglePill`（动态发光圆点 + 语义化无障碍开关 + `testTag("global_kana_toggle")`），并配套同源设计语言的 `RecallMaskTogglePill`（`testTag("recall_mask_toggle")`）与 `QuickSwipeTogglePill`（`testTag("quick_swipe_mode_toggle")`），按场景就近挂载：
+  - **今日卡片 / 收藏夹与历史到期 SRS 专享复习模式**：三枚高频阅读辅助开关（`假名` / `遮罩` / `划卡`）统一收拢在底部悬浮学习底坞（`TodayFloatingStudyDock` / `favorites_floating_dock`）右侧（`compactDock = true`，`>= 48.dp` 触控热区），单手拇指无需够顶栏即可一键操作。
+  - **历史单卡复习模式 / 词库预览模式**：顶部深色复习条右侧并列挂载 `RecallMaskTogglePill` 与 `KanaTogglePill`（`onInverseSurface = true`）。
+  - **收藏夹列表 / 历史复习页**：顶部 42dp 紧凑单行搜索工具栏右侧挂载 `KanaTogglePill`。
 
-### 今日卡片页视口最大化（`TodayCardsScreen.kt`）
+### 今日卡片页极简大视口规范（`TodayCardsScreen.kt` & `TodayGeneratorPanel.kt` & `WeeklyTrendChart.kt`）
 
-为确保中/小屏设备也能舒展阅读卡片，主屏上下外围 Chrome 保持极简：
-- **顶部悬浮控制条**：`RoundedCornerShape(18.dp)` + 1dp 极细描边，与下方 `HorizontalPager` 共用 `12.dp` 左右网格对齐（左侧：`今日 x/y` + 内联 `WeeklyTrendChip` + 4.5dp 圆角进度条；右侧：`KanaTogglePill` + `划卡/滑页` 胶囊 + `抽卡/收起` 按钮）。7 日趋势图面板与抽卡/解析面板**默认折叠**（仅当今日无卡时自动展开抽卡面板）。
-- **双模式抽卡与原文精解面板（`GeneratorPanel`）**：顶部以 `StationerySegmentedControl` 轻盈胶囊在「**离线优先抽卡**（默认）」与「**粘贴原文精解**」间切换：
-  - **离线优先抽卡**：主按钮默认从三层离线词库（缓冲池 / 自建导入库 / 内置 549 张大词库）秒级抽取，附离线余量统计；有网时在次级动作区保留「联网 AI 随机出题」辅助按钮。
-  - **粘贴原文精解**：提供多行圆角输入框（支持一键清空）、提取张数分段选择器（1/3/5）、默认开启的「入库时自动加入收藏夹」开关及「调用 AI 精准解析并入库」主按钮。
-- **底部控制坞**：单行底座（左侧：`<` + 滚动页码胶囊 + `>`；右侧：`今日小结` 按钮）。
+为把 80%+ 首屏高度还给主闪卡并消除顶部层叠压迫与底部双层实心厚栏，今日页采用「无框顶行 + 单槽位微条 + 悬浮底坞 + 双底部弹窗」结构：
+- **极简无框顶行 + 3dp 进度发丝线**：左侧展示 `今日 x/y` 进度文字与 `WeeklyTrendChip`（点击弹出七日趋势底部弹窗），右侧仅保留两个低频会话入口——`小结` 轻胶囊（有卡时展示）与强调态 `抽卡` 主胶囊（全员满足 `>= 48dp` 触控高度），下方紧贴 `3.dp` 极细圆角进度发丝线，彻底解决 360dp 窄屏拥挤。
+- **单槽位智能状态微条（杜绝多横幅叠压）**：同一时刻最多展示 1 条轻量单行微条——存在到期 SRS 卡片时优先展示 `today_due_review_banner`（「待复习 N 张 · 错题 M · 去复习 →」，离线时仅在同行附 `· 离线`）；无到期且离线时才展示 `offline_status_banner`。
+- **双底部弹窗承载（永不挤压主闪卡）**：
+  - **「抽取今日卡片」底部弹窗（`GeneratorBottomSheet`）**：`RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)` + `SettingsSheetContainer`（右上「查词库 →」快捷胶囊）；模式切换（「离线抽卡 / 粘贴原文」）与张数选择（1 / 3 / 5 张）均统一使用 `StationerySegmentedControl` 轻胶囊分段器，淘汰厚重原生描边分段按钮，库存数字合并单处展示，默认收起且不因空态自动弹出。
+  - **「近七日学习趋势」底部弹窗（`WeeklyTrendBottomSheet`）**：内置 3 列等宽统计条（连续学习 / 本周掌握 / 日均掌握）+ 64dp 高平滑曲线图 + 7 日进度环，点按任意日期实时更新右上角明细胶囊。
+- **悬浮式学习底坞（`TodayFloatingStudyDock`）**：取消紧贴全局 `NavigationBar` 的实心全宽底栏，改为左右内缩 `14.dp`、底部留白 `10.dp` 的 `RoundedCornerShape(22.dp)` 极细描边悬浮药丸坞；左侧 `< 1/5 >` 滚动页码导航，中部 `0.75dp` 竖向发丝分割线，右侧统一排列 `假名`、`遮罩`、`划卡/滑页` 三枚同构轻开关。
+- **空状态主次规范（`EmptyTodayState`）**：取消底部反直觉全宽小结栏，主视觉聚焦「抽取今日 N 张」主按钮，下方仅保留「自定义 / 粘贴原文」与「今日小结」两个轻文字入口。
 
-### 双段式编辑感闪卡（`FlashcardView.kt`）
+### 双段式编辑感闪卡（`FlashcardView.kt` & `FlashcardSections.kt`）
 
 ```text
 ┌──────────────────────────────────────────────┐  RoundedCornerShape(24.dp) + 1dp 极细描边
 │ [右上角径向微光 + 极细同心建筑弧线 drawBehind] │
-│ ● 分类磨砂胶囊           2026·11·27  (☆/★)  │  ← 顶部词条固定区 (flashcard_term_header)
+│ ● 分类磨砂胶囊 [错×N]   2026·11·27  (☆/★)   │  ← 顶部词条固定区 (flashcard_term_header)
 │ 目标日语词条                          (🔊)   │    BoxWithConstraints: maxHeight < 420.dp 自动切换紧凑字号/间距
 │ │ 假名读音（全局开关平滑展开）                │    右上角 FavoriteStarButton 弹性形变 + 琥珀金玻璃描边圆钮
-│ 中文精准释义                                 │
+│ 中文精准释义（开启遮罩时显示「点击揭晓」）     │    主动回忆开启时同步遮蔽例句译文与剖析，答题后自动揭晓
 ├╌╌╌╌╌╌╌╌╌ 羽化渐变分割线（滚动时加深） ╌╌╌╌╌╌╌╌┤
 │ [向下滚动时顶部渐显 10dp 柔和阴影]            │  ← 底部独立滚动区 (Modifier.weight(1f), flashcard_scrollable_body)
-│  ┌─ 现场例句卡（目标词自动高亮 + 独立 TTS）─┐ │    Card.id 切换时自动 reset scrollTo(0)
-│  ┌─ 逻辑边界与易错剖析（圆标 + 极细暖色框）─┐ │
-│  ┌─ 随堂自测（A/B/C 选项 + 震动 + 解析展开）─┐│
-│  [ 标记已掌握 / 取消掌握 形态渐变按钮 ]       │
+│  ░ 例文（去重标签，柔和浅灰蓝无框块 + TTS）░  │    去「框套框」：内部例句/剖析/备注/未答选项均采用无框柔和底色
+│  ░ 逻辑剖析（极浅暖珊瑚无框块）           ░  │    Card.id 切换时自动 reset scrollTo(0)
+│  ░ 随堂自测（未答无框浅底，作答后亮语义细框）░│
+│  ░ 项目备注（无框单行轻提示 / 点击内联编辑）░ │
+│  [ 滑页态：全宽掌握按钮 / 划卡态：提示+胶囊 ] │
 │           [ ⬇ 下滑查看自测 ]（底部柔光胶囊）  │  ← 内容未触底时显示，点击平滑滚至底部
 └──────────────────────────────────────────────┘
 ```
 
-### 收藏夹与专注复习视图（`FavoritesScreen.kt`）
+### 收藏夹、历史复习页与专享复习视图（`FavoritesScreen.kt` & `HistoryScreen.kt` & `HistoryComponents.kt` & `FavoritesReviewView.kt`）
 
-- **列表模式**：顶部采用与设置页/闪卡同源的 `RoundedCornerShape(22.dp)` 微光弧线概览卡（`favorites_overview_header`，暖琥珀金径向微光 + 同心细弧 + 等宽统计行 + 一键「开始复习」按钮）；下方集成搜索框、全部/待复习/已掌握筛选 Chip 与行内 `KanaTogglePill`，以及支持 `animateItem` 平滑重排的星标词卡列表（每张卡片项右端均配有原生 Google 日语朗读按钮与一键取消收藏按钮，取消收藏触发 Snackbar 撤销；`HistoryScreen` 列表项亦同步配备原生日语朗读按钮）。
-- **专注复习模式**：点击「开始复习」或任意收藏卡平滑穿透切换至 `FavoritesDeckReviewView`，顶部深色复习条集成返回、假名切换与「划卡/滑页」切换，主体复用 `HorizontalPager` + `SwipeableMarkCard` + `FlashcardView`，底部采用与今日页一致的单行滚轮页码底座与已掌握统计胶囊。
+- **历史复习页（`HistoryScreen.kt` & `HistoryComponents.kt`）**：
+  - **紧凑顶部工具区**：顶部固定区精简为「42dp 细描边搜索胶囊 + `KanaTogglePill` + 全库胶囊」单行工具栏与「单排 5 态轻胶囊（全部 / 到期 / 错题 / 待复习 / 已掌握）+ 右侧固定可折叠『场景』抽屉触发胶囊」，展开时呈现带场景语义色圆点的四大职场场景胶囊（选中某场景时即使收起抽屉也在触发钮上回显场景色圆点与短名）；
+  - **可随列表滚走的微光档案概览卡（`HistoryArchiveOverviewCard`）**：作为 `LazyColumn` 首项随手势平滑滚走释放列表视口，融合右上角径向微光与极细同心弧线、SRS 到期主入口按钮及底部等宽档案统计行；
+  - **吸顶日期分组与瘦身文具词卡**：`LazyColumn` 通过不透明背景 `stickyHeader` 按「今天 / 昨天 / YYYY·MM·DD」分组归档；单卡升级为 `0.85.dp` 极细描边和纸卡片（移除厚重阴影与顶栏重复日期），右上角仅外露高频「朗读」「星标」并将破坏性「删除」收进「更多（⋮）」下拉菜单，正文下方直接展示个人项目备注单行浅底预览与等宽 SRS 复习倒计时/逾期天数足标。
+- **收藏夹列表（`FavoritesScreen.kt`）**：
+  - **顶部瘦身与概览卡随列表滚走**：固定顶区收敛为「42dp 细描边搜索胶囊 + 行内 `KanaTogglePill`」与「带数字计数的轻量状态胶囊（全部 / 待复习 / 已掌握 + 条件行内重置按钮）」，去除英文全大写副标后的琥珀金微光概览卡（`FavoritesOverviewHeader`）作为 `LazyColumn` 首项随手势自然滚走让位；
+  - **对齐历史页的细描边文具词卡（`FavoriteCardItem`）**：淘汰阴影 `ElevatedCard`，改用 `0.85dp` 极细描边和纸卡片（到期词卡启用暖珊瑚语义细框），具备入屏 `graphicsLayer` 14dp 轻微上浮微动效与星标轻压弹簧反馈；顶栏展示场景语义圆点胶囊 + 条件「到期 / 已掌握 / 错N」微标及右侧 `>= 48dp` 朗读与星标按钮，正文下方展示单行浅底个人项目备注预览与底部等宽 `YYYY·MM·DD · SRS 排期/逾期` 足标。
+- **收藏夹 & 历史到期 SRS 共用专享复习视图（`FavoritesReviewView.kt`）**：
+  - **极简无框返回顶行 + 3dp 进度发丝线**：废除易拥挤截断的深色 `inverseSurface` 顶栏，改为无框圆角返回按钮 + 完整标题（`bannerTestTag` 保留）+ 右侧等宽已掌握进度徽章（`x/N`）与下方 `3dp` 圆角进度发丝线；
+  - **同步今日页的悬浮学习底坞（`favorites_floating_dock`）**：底部以 `RoundedCornerShape(22.dp)` 留白细描边悬浮药丸坞承接 `< 1/N >` 滚动页码导航与单手 `假名 / 遮罩 / 划卡` 三枚等高开关，与全局 `NavigationBar` 呼吸分离，主体继续复用 `HorizontalPager` + `SwipeableMarkCard` + `FlashcardView`。
 
-### 设置页高级感分组规范（`SettingsComponents.kt` & `SettingsScreen.kt`）
+### 桌面小组件视觉规范（`widget_daily_study.xml` & `DailyStudyWidgetProvider.kt`）
 
-- **顶部工作台概览卡（`SettingsOverviewHeader`）**：`RoundedCornerShape(24.dp)` + 1dp 细描边，复用闪卡同源的右上角径向微光与极细同心弧线；集成 36dp HyperOS 4 品牌图标、应用名、AI/网络圆点状态胶囊与 3 列等宽数据栏（本地词卡 / 已掌握 / 离线待学）。
-- **统一分组列表（`SettingsSectionHeader` + `SettingsGroupCard` + `SettingsInsetDivider`）**：
-  - 每个功能区以安静的眉标 + 等宽英文副标引导，内容收束在 `RoundedCornerShape(20.dp)` 极细描边卡片内，行间使用 `0.6.dp` 内缩分割线（`start = 62.dp`）。
-  - 所有操作行统一使用 `SettingsActionRow`（34dp 软色圆角图标徽章 `SettingsIconBadge` + 标题/单行精炼副标 + 右侧控件或 `AutoMirrored` 箭头），消除满屏大按钮与冗长说明文字。
-  - **日语语音与语感分组（`VOICE`）**：顶部以「当前生效方案」统一状态板 + 一键「试听」按钮取代原先冗长拼接文案与底部重复行，内嵌极细描边两级优先级卡片直显「`1` 内置离线真人包（动态展示已入包条数 · 优先）」与「`2` 未命中内置包 / 新词补充（Gemini · 音色 / 免 Key 云端）」，试听时实时标明当前播报来源；下方「补充发音引擎」默认仅展示本机实际可用的云端方案（当手机无本机日语语音包时自动隐藏「本机引擎」与底部「本机系统语音设置」行，并自动回退历史 `SYSTEM_ONLY` 配置）；Gemini 真人音色下拉框遵循渐进式披露，仅在已配置 API Key 且选中「AI 真人」时展示；下方紧接三档自然语速分段切换（`0.78× / 0.92× / 1.05×`）与条件展开的大模型离线语音缓存清空行。
-  - **离线大词库与通勤缓冲分组**：顶部以三列等宽可点击库存栏直显「内置待学/549（首列高亮）· 自建导入库 · AI 缓冲池」（点击对应卡片直接进入词库浏览对应分栏），下方提供「浏览与检索全部词库」、「导入扩展离线词库（JSON）」（SAF 独立导入自建池，不污染历史）、「联网预缓存 AI 卡片」及条件展开的清空项。
-- **全屏二级页「词库总览与检索」（`DeckBrowserScreen.kt`）**：
-  - 采用不增加底栏负担的方案 A 全屏二级架构（`MainActivity` 顶层 `AppMotion.stateRevealTransform()` 零残影穿透切入，自动隐藏底栏最大化列表视口），支持由设置页、历史复习页「搜全库 / 空搜直达」及今日页抽卡面板「查词库 →」三个自然入口进入。
-  - 顶部采用紧凑返回栏 + `KanaTogglePill` + 微光覆盖率进度条，下方集成全库实时搜索框、来源分栏 Chip（全部 / 内置 / 自建 / 缓冲 / 自主入库）与状态+场景双维筛选行；列表项展示场景磨砂标、来源微标、掌握/学习中/未抽学状态标、一键离线真人朗读与快捷加入今日按钮；查无结果时提供「用 AI 精解生成」闭环按钮；点击卡片进入完整 `FlashcardView` 预览与底部双键加入底座。
-- **渐进式披露与轻盈控件**：
-  - **Gemini API 表单**：已配置 API Key 时默认折叠为单行摘要，未配置时自动展开；保存成功后自动优雅收起；若将已有 Key 置空保存则弹出危险操作确认。
-  - **主题 / 字号 / 抽卡模式切换**：统一采用自研 `StationerySegmentedControl` 轻盈胶囊轨道选择器，取代厚重的描边分段按钮。
+- 与应用内 **Tokyo Tech Stationery** 一脉相承：22dp 圆角卡片 + 1dp 极细描边，通过 `values/colors.xml` 与 `values-night/colors.xml` 自动跟随系统浅色和纸 / 深色午夜蓝灰主题；顶栏左侧展示今日进度胶囊与条件到期角标、右侧为「换一词」原地轮播按钮，中部展示场景/状态、日语词条、条件假名与中文释义，底部附 4dp 薄荷青极细今日进度条。
+
+### 设置页极简值回显与分层规范（`SettingsComponents.kt` & `SettingsScreen.kt` & `SettingsTtsAndApiSections.kt` & `SettingsDataAndReminderSections.kt`）
+
+- **单行品牌状态栏（`SettingsOverviewHeader`）**：瘦身为约 60dp 单行圆角细描边卡片（`RoundedCornerShape(20.dp)` + `0.85.dp` 描边 + 克制右上微光与单圈细弧），左侧展示 34dp HyperOS 4 品牌图标、应用名与单行等宽统计 `已学 N · 掌握 M`，右侧展示 `AI 就绪/未配 Key`（可点击直达 AI 配置弹窗）与 `在线/离线` 轻量状态圆点胶囊，彻底消除与词库数字的重复。
+- **首页 3 大极简值回显分组（`SettingsSectionHeader` + `SettingsGroupCard` + `SettingsValueRow`）**：
+  - 移除分组标题右侧冗余的英文全大写装饰尾标，取消首页五颜六色的彩色图标盒，统一采用克制的低饱和单色 30dp 圆角图标徽章（`SettingsIconBadge`），仅状态圆点与危险区保留语义色。
+  - 所有设置行采用「单行标题 + 右侧当前状态值回显（Value-Echo）+ 轻箭头」，彻底删除说明书式副标题与跨区块重复提示：
+    - **学习体验**：`外观与字号`（回显 `跟随系统 · 1.0×`） / `日语语音`（回显 `内置离线 · 0.92×` + 右侧 32dp 原地一键试听圆钮） / `每日提醒`（单行融合可点击等宽时间胶囊 `08:30` 与 `Switch`）。
+    - **AI 与词库**：`Gemini AI 引擎`（语义圆点 + 短模型名如 `2.5-flash` 或 `未配置`，未配 Key 时不再撑爆首屏） / `全部词库`（回显 `待学 X/Y`，直达全屏 `DeckBrowserScreen`）。
+    - **数据与维护**：`备份与恢复`（回显 `N 张本地`） / `高级与数据维护`（动态回显缓冲/自建/缓存摘要或 `词库 · 清理`）。
+- **高频底部弹窗（`ModalBottomSheet` + `SettingsSheetContainer`）**：
+  - **外观与字号弹窗**：顶部附带迷你日文词条实时字号预览条（`切り分け · 故障定位` 随 `ReadingFontScale.multiplier` 实时缩放），下方承接主题外观与卡片字号 `StationerySegmentedControl`。
+  - **日语语音弹窗**：顶部单行紧凑状态条（`内置离线 · N 条` + `新词补充 · 引擎`）与右上试听按钮，下方提供语速与补充引擎分段选择器（自动隐藏不可用的本机系统引擎）、渐进披露的 Gemini/本机音色下拉框（未配 Key 时提供单行可点击跳转 AI 配置条）及条件缓存清理行。
+  - **Gemini AI 配置弹窗**：支持 `imePadding()` 自动避让软键盘，内置 API Key 输入框（含显隐切换）、官方预设模型下拉与自定义模型 ID 展开项、单行隐私标识与保存按钮（置空已有 Key 时弹出 `CLEAR_API_KEY` 确认弹窗）。
+  - **备份与恢复弹窗**：2 行极简导出/导入 JSON 并合并入口。
+- **独立二级页「高级与数据维护」（`SettingsMaintenanceScreen`）**：
+  - 通过 `AnimatedContent` + `AppMotion.stateRevealTransform()` 顺序穿透淡变 + 不透明底色层 + `clipToBounds()` 切入，并由内部 `BackHandler` 优先拦截返回键退回设置首页。
+  - 集中收纳「离线词库与缓冲（三列可点库存卡 + 预缓存 5 张 + 导入扩展词库 JSON）」、「工具与调试（载入 16 张示例词卡 + 发送测试通知）」及条件展示的「清理与重置（危险区）」，彻底隔离低频与破坏性操作。
+- **全屏二级页「词库总览与检索」（`DeckBrowserScreen.kt` & `DeckBrowserItems.kt`）**：
+  - 采用不增加底栏负担的方案 A 全屏二级架构（`MainActivity` 顶层 `AppMotion.hierarchicalTransform()` 方向感知零残影穿透切入，底栏同步走 `bottomBarEnterTransition` / `bottomBarExitTransition` 平滑收起以最大化列表视口），支持由设置页、历史复习页「搜全库 / 空搜直达」及今日页抽卡面板「查词库 →」三个自然入口进入。
+  - 顶部采用紧凑返回栏 + `KanaTogglePill` + `MasteryProgressHairline` 覆盖率进度发丝线，下方集成全库实时搜索框（聚焦时边框与图标平滑染色）、来源分栏 Chip（全部 / 内置 / 自建 / 缓冲 / 自主入库）与状态+场景双维筛选行；列表项已全面对齐 `0.85dp` 极细描边文具 `Surface`（淘汰 `ElevatedCard`），带 `stationeryItemEntrance` 入屏浮现、实时 `StationeryAudioWave` 朗读声波、`AnimatedFavoriteStarIcon` 与快捷加入按钮；查无结果时提供「用 AI 精解生成」闭环按钮；点击卡片进入完整 `FlashcardView` 预览与底部 `AnimatedVisibility` 双键加入底座。
 - **统一危险操作弹窗确认规范（`DangerousActionDialog.kt`）**：
-  - 全应用所有破坏性或消耗配额的操作均收口至 `DangerousActionConfirmDialog`（`RoundedCornerShape(24.dp)`、细语义描边、44dp 风险徽章、结构化「影响范围」明细盒、`>= 48.dp` 平衡双按钮与确认震动反馈），分两级管控：
-    - `DangerLevel.CAUTION`（暖珊瑚提示）：清空大模型离线语音缓存、清空 AI 通勤缓冲池、清除已保存的 API Key、历史列表删除单张词卡（删后仍保留 Snackbar 撤销双重保险）、词库浏览器移除自建/缓冲池未学单卡。
+  - 全应用所有破坏性或消耗配额的操作均收口至 `DangerousActionConfirmDialog`（`RoundedCornerShape(24.dp)`、细语义描边、44dp 风险徽章、结构化「影响范围」明细盒、`>= 48.dp` 平衡双按钮与分层震动反馈），入场附带柔和景深上浮动画（`0.95f -> 1f` + `12dp` 上浮 + 渐显），`CRITICAL` 高危态带极克制边框呼吸脉动，二次勾选确认框带平滑颜色过渡，分两级管控：
+    - `DangerLevel.CAUTION`（暖珊瑚提示）：清空大模型离线语音缓存、清空 AI 通勤缓冲池、清除已保存的 API Key、历史列表删除单张词卡（删后仍保留顶部悬浮提示胶囊撤销双重保险）、词库浏览器移除自建/缓冲池未学单卡。
     - `DangerLevel.CRITICAL`（高危红警）：清空自建离线词库、清空全部本地卡片（其中清空全部本地卡片强制启用「我已确认永久删除且无法恢复」二次勾选确认框 `danger_dialog_acknowledge_checkbox`，彻底防误触）。
+- **顶部悬浮微光磨砂提示胶囊（`StationeryToastHost.kt`）**：
+  - 全应用轻提示彻底摒弃默认底部白色矩形 `Snackbar`，改由挂载在 `MainActivity` 顶层的 `StationeryToastHost` 在系统状态栏安全区下方 `8dp` 居中悬浮展示（宽度 `148.dp..352.dp` 自适应内容，零遮挡今日页底部翻页控制坞与底部导航栏）。
+  - **材质与语义**：浅色采用 `surfaceContainerLowest`（96% alpha）和纸微透底，深色采用 `surfaceContainerHigh`（`#232C42` 95% alpha，彻底告别深色刺眼白块）；搭配 `0.85.dp` 语义渐变细描边、左缘径向语义微光与 `26dp` 语义圆标（暖琥珀星标 / 薄荷青勾选 / 暖珊瑚删除或提醒 / 靛蓝信息）。
+  - **去叉号与轻滑关闭**：去除冗余 `×` 按钮，仅删除词卡或取消收藏时在右侧展示低饱和「撤销」胶囊（带 `pressScale` 按压反馈与 `>= 48.dp` 无障碍触控热区）；支持向上轻推（阈值 `24dp`，下拉带温和橡皮筋阻尼）与左右轻扫（阈值 `56dp`）跟手关闭，松手未达阈值由 `gentleSpring()` 平滑复位；连续操作即时顶替当前提示并附轻量缩放反馈，消除队列积压延迟。
 
 ---
 
-## 4. 全应用 UI 流转动画规范（`ui/theme/AppMotion.kt`）
+## 4. 全应用 UI 流转动画与细节微交互规范（`AppMotion.kt` & `MotionPrimitives.kt`）
 
-所有页面转场、状态切换与微交互统一引用 `AppMotion` 中的物理参数，杜绝硬切、残影与节奏割裂：
+所有页面转场、状态切换、按压反馈与触觉协同统一遵循**精密文具感（克制、丝滑、轻弹零拖沓）**，并**自动尊重 Android 系统「移除动画 / 减弱动效」设置**（通过 `LocalReducedMotion` 监听 `Settings.Global.ANIMATOR_DURATION_SCALE == 0f`，无需在设置页增加额外开关；开启减弱动效时全部位移、旋转、微抖与无限循环动画自动降级为瞬时切换或极简淡变）。
 
-### 统一动效 Token
+### 统一动效 Token（`ui/theme/AppMotion.kt`）
 
 | Token | 数值 / 定义 | 用途 |
 | --- | --- | --- |
+| `LocalReducedMotion` | `compositionLocalOf { false }`（由 `Theme.kt` 根部注入 `rememberSystemReducedMotion()`） | 全应用系统级减弱动效信号源（监听 `ANIMATOR_DURATION_SCALE == 0f`） |
 | `EmphasizedDecelerate` | `CubicBezierEasing(0.05f, 0.7f, 0.1f, 1.0f)` | 入场、展开、进度推进（快启慢停，丝滑落位） |
 | `EmphasizedAccelerate` | `CubicBezierEasing(0.3f, 0.0f, 0.8f, 0.15f)` | 退场位移、收起（干脆利落不拖泥带水） |
-| `StandardEasing` | `CubicBezierEasing(0.2f, 0.0f, 0.0f, 1.0f)` | 颜色渐变、按钮状态形变、胶囊切换 |
+| `StandardEasing` | `CubicBezierEasing(0.2f, 0.0f, 0.0f, 1.0f)` | 颜色渐变、按钮状态形变、主题切换、胶囊切换 |
 | `TAB_EXIT_DURATION` / `TAB_ENTER_DURATION` | `85ms` / `220ms`（入场 `delayMillis = 85`） | 顺序穿透淡变（Fade-Through）零残影标准时序 |
-| `DURATION_FAST` / `MEDIUM` / `EMPHASIZED` | `180ms` / `280ms` / `360ms` | 常规微交互三档标准时长 |
-| `gentleSpring()` | `NoBouncy`, `StiffnessMediumLow` | 温和回弹与容器过渡 |
-| `snappySpring()` | `LowBouncy`, `StiffnessMedium` | 对错图标、掌握徽章轻弹性弹出 |
+| `DURATION_INSTANT` / `FAST` / `MEDIUM` / `EMPHASIZED` | `100ms` / `180ms` / `280ms` / `360ms` | 减弱动效与常规微交互四档标准时长 |
+| `pressSpring()` | `NoBouncy`, `StiffnessHigh` | 按钮/胶囊/卡片按压回弹（干净利落无多余晃动） |
+| `gentleSpring()` | `NoBouncy`, `StiffnessMediumLow` | 温和回弹、滑块移动、字号预览缩放与容器过渡 |
+| `snappySpring()` | `LowBouncy`, `StiffnessMedium` | 对错图标、掌握徽章、导航图标轻弹性弹出 |
+| `celebrationSpring()` | `DampingRatioMediumBouncy`, `StiffnessMediumLow` | 收藏星标与全掌握庆贺徽章的克制轻弹 |
+| `hierarchicalTransform(isForward, reducedMotion)` | 85ms 线性退场 -> 85ms 延时后 220ms 方向视差进场（`sizeTransform = null`） | 二级页/复习模式/抽卡模式/设置维护页的前进与返回方向感知零残影穿透转场 |
+| `bottomBarEnterTransition` / `ExitTransition` | `220ms` 淡入微上浮 / `140ms` 淡出微下沉 | 进入全屏二级页（如词库浏览器）时底部导航栏平滑显隐 |
 | `listPlacementSpring` | `IntOffset` `NoBouncy`, `StiffnessMediumLow` | 列表筛选/增删重排平滑位移 |
+
+### 共享动效与分层触觉原语（`ui/components/MotionPrimitives.kt`）
+
+| 原语 | 核心行为 | 使用位置 |
+| --- | --- | --- |
+| `StationeryHaptics` | 四级分层触觉：`lightTap`（高频切换/点击，轻量）、`confirm`（保存/掌握/答对/收藏，清晰确认）、`reject`（答错/危险操作，阻尼警示）、`suspend fun celebrate`（全掌握双拍庆贺节奏） | 全应用按钮、开关、自测、星标、划卡与达成反馈 |
+| `Modifier.pressScale(pressedScale)` | 基于 `MutableInteractionSource` 的纯 GPU `graphicsLayer` 按压缩放（`0.96f..0.985f`），减弱动效时自动跳过 | 全应用按钮、胶囊、设置行、词卡、趋势芯片与弹窗操作 |
+| `Modifier.stationeryItemEntrance(key, index)` | 纯 `graphicsLayer` 首屏微浮入场（12dp 上浮 + `0.988f -> 1f` 渐显，前 8 项错峰 26ms 级联，滚动复用不重播） | 历史词卡、收藏词卡、词库总览词卡 |
+| `StationeryAudioWave` | 3 根等宽圆角声波柱（不对称相位平滑跳动），减弱动效时切换静态优雅三柱，保留完整 `contentDescription` 语义 | 闪卡词条/例句朗读、历史/收藏/词库列表项朗读、今日小结朗读、设置试听 |
+| `AnimatedFavoriteStarIcon` | 全应用统一星标微交互：标星时弹性轻弹 + 320ms 琥珀金细环扩散微光，取消时克制轻压回弹 | 闪卡顶栏、历史列表、收藏列表、词库浏览器 |
+| `RollingCounterText` | 纵向里程表滚动数字（支持方向感知），配合外层 `clearAndSetSemantics` 100% 保持完整可读语义与既有 `testTag` 文本断言 | 今日顶行掌握进度、专享复习掌握进度、底坞页码 |
+| `MasteryProgressHairline` | `3dp` 极细圆角进度条，进度推进走 `EmphasizedDecelerate`，当 `celebrateKey` 递增时触发薄荷青光束平滑扫过全条（减弱动效跳过扫光） | 今日页顶行、收藏/到期专享复习顶行、词库覆盖率进度条 |
 
 ### 全应用已落地的流转动画清单
 
-1. **一级底栏切换（零残影规范）**（`MainActivity.kt` & `AppMotion.kt`）：
-   - `AnimatedContent` + `AppMotion.tabSlideTransform(isMovingForward)`，采用 Material 3 **顺序穿透淡变（Fade-Through）**：旧页先以 `85ms LinearEasing` 线性淡出清场（伴随 ±2.5% 轻离场位移），彻底归零后新页在 `delayMillis = 85ms` 处以 `220ms EmphasizedDecelerate` 丝滑淡入（伴随 ±3.5% 方向轻视差 + `0.988f -> 1f` 景深渐显），且 `sizeTransform = null`。
-   - 外层容器挂载 `Modifier.clipToBounds()`，每个 Tab 页面外包独立不透明 `MaterialTheme.colorScheme.background` 容器，即使连续快速点击底栏也彻底杜绝双页透底与残影。
-2. **今日卡片 / 历史复习模式 / 加载骨架屏 / 空状态切换**（`TodayCardsScreen.kt` & `HistoryScreen.kt`）：
-   - `AnimatedContent` + `AppMotion.stateRevealTransform()`（同样遵循 `85ms LinearEasing` 清场 -> `85ms` 延时后 `220ms EmphasizedDecelerate` 淡入 + `0.975f -> 1f` 景深渐显，`sizeTransform = null`）。
-   - 复习模式使用 `contentKey = { it?.id ?: "today_mode" }`，确保在复习卡上切换「已掌握」时不会误触发整页重建。
-3. **底部页码计数器**（`TodayCardsScreen.kt`）：`AppMotion.rollingNumberTransform(isIncrementing)`，翻页时当前页数字按前进/后退方向执行纵向里程表式滚轮切换。
+1. **主题切换与根级导航**（`Theme.kt` & `MainActivity.kt`）：
+   - 浅色 / 深色主题切换时，`ColorScheme` 全部核心表面与文字色彩执行 `220ms StandardEasing` 平滑过渡（减弱动效时瞬时切换）。
+   - 底栏四大 Tab 切换走 `AppMotion.tabSlideTransform(isMovingForward, reducedMotion)` 顺序穿透淡变 + `clipToBounds()` + 不透明底色层，选中图标伴随 `snappySpring()` 微弹与填充态平滑过渡；进入/退出全屏词库浏览器时走方向感知 `hierarchicalTransform` 并联动 `AnimatedVisibility` 收放底栏。
+2. **层级与模式转场（方向感知零残影）**（`TodayCardsScreen.kt` / `TodayGeneratorPanel.kt` / `FavoritesScreen.kt` / `HistoryScreen.kt` / `DeckBrowserScreen.kt` / `SettingsScreen.kt`）：
+   - 历史单卡复习、收藏/到期专享复习、词库单卡预览、设置二级维护页以及抽卡双模式均采用 `AppMotion.hierarchicalTransform(isForward, reducedMotion)` + `clipToBounds()` + 不透明背景层，彻底消除双页重叠残影并建立明确空间进出方向。
+3. **闪卡学习核心与全掌握微光祝贺**（`FlashcardView.kt` & `FlashcardSections.kt` & `TodayCardsScreen.kt` & `FavoritesReviewView.kt`）：
+   - 标记单张卡片已掌握时，闪卡顶栏触发克制的薄荷微光对角扫过；当今日卡片或专享复习队列全部达成 `100%` 掌握时，联动 `MasteryProgressHairline` 微光扫条 + 进度徽章 `celebrationSpring()` 弹性轻弹 + `StationeryHaptics.celebrate` 双拍触觉反馈。
+   - 主动回忆遮罩开启/揭晓采用轻纱淡变 + `animateContentSize`；随堂自测答错触发一次克制的 5dp 阻尼水平微抖与 `reject` 震动，答对伴随微弹与 `confirm` 震动；TTS 朗读时按钮由静态喇叭平滑态变为实时 `StationeryAudioWave` + 同心呼吸环。
 4. **卡片翻页与划卡物理**（`TodayCardsScreen.kt` & `SwipeableMarkCard.kt`）：
-   - `HorizontalPager`：`PagerSnapDistance.atMost(1)` + `snapPositionalThreshold = 0.32f` + 非当前页缩放（`0.95f -> 1f`）、透明度（`0.75f -> 1f`）与 8px 纵深位移。
-   - `SwipeableMarkCard`：水平专属 `draggable`（与卡片内垂直滚动零冲突），触发阈值 `104.dp`（或轻甩 `44.dp` + `680.dp/s`），实时联动 `±7.5°` 倾角、底部状态色块与震动反馈，松手弹簧回位。
-5. **卡片内部微交互**（`FlashcardView.kt`）：
-   - 随堂自测答题时，选项背景/描边/文字/字母徽章全部通过 `animateColorAsState` 平滑过渡，对错图标带 `snappySpring()` 弹出，解析卡片按 `EmphasizedDecelerate` 展开。
-   - 底部「标记已掌握 / 取消掌握」采用单 `Surface` + `animateColorAsState` + `AnimatedContent` 形态渐变。
-   - 顶部「已掌握」徽章弹性弹出并与右上角日期印记交叉淡入淡出；TTS 朗读时伴随循环呼吸波纹动画。
-6. **历史列表、设置折叠项与七日趋势图**（`HistoryScreen.kt` & `SettingsScreen.kt` & `WeeklyTrendChart.kt`）：
-   - `LazyColumn` 列表项使用 `Modifier.animateItem(placementSpec = AppMotion.listPlacementSpring)`，搜索、筛选、删除、撤销时平滑让位重排。
-   - 设置页 API 折叠表单、条件操作行（测试通知 / 清空缓冲池 / 清空本地卡片）以及 7 日趋势面板均统一采用 `EmphasizedDecelerate / EmphasizedAccelerate` 平滑展开收起与箭头旋转。
+   - `HorizontalPager`：`PagerSnapDistance.atMost(1)` + `snapPositionalThreshold = 0.32f` + 非当前页缩放（`0.95f -> 1f`）、透明度（`0.75f -> 1f`）与纵深位移（减弱动效时自动跳过位移缩放）。
+   - `SwipeableMarkCard`：水平专属 `draggable`，超过阈值 `104.dp` 后施加橡皮筋渐进阻尼，越过阈值瞬间联动提示徽章微弹与触觉提示，操作文案通过 `AnimatedContent` 交叉切换，松手弹簧回位。
+5. **分段控制器、胶囊开关与搜索框**（`SettingsComponents.kt` & `KanaTogglePill.kt` & `HistoryComponents.kt` & `FavoritesScreen.kt` & `DeckBrowserScreen.kt`）：
+   - `StationerySegmentedControl` 内置与选项宽度实时同步的 GPU 滑动高光浮块（`gentleSpring()`），告别生硬背景色突变。
+   - `KanaTogglePill` / `RecallMaskTogglePill` / `QuickSwipeTogglePill` 统一具备 `pressScale`、`lightTap` 触觉、发光圆点脉动与图标/文案态变（划卡模式切换时图标平滑旋转 180°）。
+   - 历史、收藏与词库浏览器搜索框在获得焦点时，边框与搜索图标平滑过渡至主题强调色。
+6. **趋势图、骨架屏与弹窗**（`WeeklyTrendChart.kt` & `ShimmerFlashcard.kt` & `DailySummaryDialog.kt` & `DangerousActionDialog.kt` & `StationeryToastHost.kt`）：
+   - 7 日趋势弹窗点击日期时，曲线选中圆点半径与对应日环缩放平滑联动，右上角明细标签交叉淡变；`ShimmerFlashcard` 升级为 24dp 圆角极细描边和纸骨架（尊重减弱动效）；设置页外观弹窗中的实时日文字号预览随 `gentleSpring()` 平滑缩放；条件区块统一走 `EmphasizedDecelerate/Accelerate` 展开收起。
 
-> **Compose 作用域避坑提示**：在 `Row` 内部的 `Box` 中调用 `AnimatedVisibility` 时，Kotlin 会优先解析到 `RowScope.AnimatedVisibility` 而触发 `DSL_SCOPE_VIOLATION` 编译错误；请显式写成 `androidx.compose.animation.AnimatedVisibility(...)`（见 `FlashcardView.kt` 顶栏徽章与日期处）。
+> **Compose 作用域与布局避坑提示**：
+> 1. 在 `Row` 内部的 `Box` 中调用 `AnimatedVisibility` 时，Kotlin 会优先解析到 `RowScope.AnimatedVisibility` 而触发 `DSL_SCOPE_VIOLATION` 编译错误；请显式写成 `androidx.compose.animation.AnimatedVisibility(...)`（见 `FlashcardView.kt` 顶栏徽章与日期处、`SettingsTtsAndApiSections.kt` 等）。
+> 2. 严禁在带 `Modifier.height(IntrinsicSize.Min/Max)` 的容器内嵌套 `BoxWithConstraints` 等基于 `SubcomposeLayout` 的组件，否则运行时会触发 `IllegalStateException: Asking for intrinsic measurements of SubcomposeLayout layouts is not supported`；`StationerySegmentedControl` 滑动浮块统一采用 `Modifier.matchParentSize().layout { ... }` 实现零 `SubcomposeLayout` 测量与顺滑平移。

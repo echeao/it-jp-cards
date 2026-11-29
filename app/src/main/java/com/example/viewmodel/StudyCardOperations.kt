@@ -21,6 +21,23 @@ internal data class WeeklyStatsSnapshot(
     val weeklyStreakDays: Int,
 )
 
+internal data class HistoryDateSection(
+    val dateKey: String,
+    val displayLabel: String,
+    val cards: List<StudyCard>,
+)
+
+internal enum class HistorySrsStatusType {
+    DUE,
+    SCHEDULED,
+    PENDING,
+}
+
+internal data class HistorySrsBadgeInfo(
+    val label: String,
+    val type: HistorySrsStatusType,
+)
+
 /**
  * 纯函数集合：负责词卡去重合并、过滤检索、7 日趋势统计与摘要指纹计算。
  * 与 Android/协程解耦，便于单元测试和 ViewModel/UiState 复用。
@@ -79,31 +96,200 @@ internal object StudyCardOperations {
         )
     }
 
+    private val SRS_INTERVAL_DAYS = listOf(1, 3, 7, 14, 30, 60)
+
+    /**
+     * 基于间隔重复曲线计算下一次复习时间（1 → 3 → 7 → 14 → 30 → 60 天）。
+     */
+    fun scheduleOnMastered(card: StudyCard, todayDate: String): StudyCard {
+        val nextReviewCount = (card.reviewCount + 1).coerceAtLeast(1)
+        val intervalDays = SRS_INTERVAL_DAYS[(nextReviewCount - 1).coerceIn(0, SRS_INTERVAL_DAYS.lastIndex)]
+        return card.copy(
+            isMastered = true,
+            reviewCount = nextReviewCount,
+            lastReviewedDate = todayDate,
+            nextReviewDate = addDaysToDate(todayDate, intervalDays),
+        )
+    }
+
+    /**
+     * 答错或手动打回待复习时：重置间隔至今日立即到期，并在答错场景下累计错题次数。
+     */
+    fun scheduleOnPendingOrWrong(
+        card: StudyCard,
+        todayDate: String,
+        incrementWrong: Boolean,
+    ): StudyCard {
+        return card.copy(
+            isMastered = false,
+            reviewCount = 0,
+            wrongCount = if (incrementWrong) card.wrongCount + 1 else card.wrongCount,
+            lastReviewedDate = todayDate,
+            nextReviewDate = todayDate,
+        )
+    }
+
+    /**
+     * 判断卡片是否到达复习节点：
+     * 1) 已排期且 nextReviewDate <= todayDate；
+     * 2) 兼容旧数据：尚未排期、处于待复习态且非今日新建的历史词卡自动归入到期复习队列。
+     */
+    fun isDueForReview(card: StudyCard, todayDate: String): Boolean {
+        if (card.nextReviewDate.isNotBlank()) {
+            return card.nextReviewDate <= todayDate
+        }
+        return !card.isMastered && card.createdDate < todayDate
+    }
+
+    /**
+     * 返回到期复习优先级排序列表：错题优先、最早到期优先。
+     */
+    fun computeDueReviewCards(cards: List<StudyCard>, todayDate: String): List<StudyCard> {
+        return cards
+            .filter { isDueForReview(it, todayDate) }
+            .sortedWith(
+                compareByDescending<StudyCard> { it.wrongCount }
+                    .thenBy { it.nextReviewDate.ifBlank { it.createdDate } }
+                    .thenByDescending { it.createdAtMillis },
+            )
+    }
+
+    fun addDaysToDate(dateStr: String, days: Int): String {
+        val format = SimpleDateFormat("yyyy-MM-dd", Locale.US)
+        val cal = Calendar.getInstance().apply {
+            runCatching { format.parse(dateStr) }.getOrNull()?.let { time = it }
+            add(Calendar.DAY_OF_YEAR, days)
+        }
+        return format.format(cal.time)
+    }
+
+    /**
+     * 计算两个 yyyy-MM-dd 日期字符串之间的自然日差值（toDate - fromDate）。
+     * 统一在 UTC 午夜解析，避免夏令时切换导致的 23h/25h 偏移。
+     */
+    fun daysBetweenDates(fromDate: String, toDate: String): Int {
+        if (fromDate.isBlank() || toDate.isBlank()) return 0
+        val format = SimpleDateFormat("yyyy-MM-dd", Locale.US).apply {
+            timeZone = java.util.TimeZone.getTimeZone("UTC")
+        }
+        val fromMillis = runCatching { format.parse(fromDate)?.time }.getOrNull() ?: return 0
+        val toMillis = runCatching { format.parse(toDate)?.time }.getOrNull() ?: return 0
+        return ((toMillis - fromMillis) / 86_400_000L).toInt()
+    }
+
+    fun formatShortMonthDay(dateStr: String): String {
+        val parts = dateStr.split("-")
+        return if (parts.size == 3) "${parts[1]}·${parts[2]}" else dateStr
+    }
+
+    /**
+     * 将已过滤的历史卡片按学习日期分组（保持输入顺序，自动格式化今天/昨天/YYYY·MM·DD）。
+     */
+    fun groupHistoryCardsByDate(
+        cards: List<StudyCard>,
+        todayDate: String,
+    ): List<HistoryDateSection> {
+        if (cards.isEmpty()) return emptyList()
+        val yesterdayDate = addDaysToDate(todayDate, -1)
+        val grouped = LinkedHashMap<String, MutableList<StudyCard>>()
+        cards.forEach { card ->
+            val key = card.createdDate.ifBlank { todayDate }
+            grouped.getOrPut(key) { mutableListOf() }.add(card)
+        }
+        return grouped.map { (dateKey, sectionCards) ->
+            val displayLabel = when (dateKey) {
+                todayDate -> "今天 · ${formatShortMonthDay(dateKey)}"
+                yesterdayDate -> "昨天 · ${formatShortMonthDay(dateKey)}"
+                else -> dateKey.replace("-", "·")
+            }
+            HistoryDateSection(
+                dateKey = dateKey,
+                displayLabel = displayLabel,
+                cards = sectionCards,
+            )
+        }
+    }
+
+    /**
+     * 为历史列表单卡生成低干扰的 SRS 复习排期足标文案与语义类型。
+     */
+    fun buildSrsStatusInfo(card: StudyCard, todayDate: String): HistorySrsBadgeInfo {
+        if (isDueForReview(card, todayDate)) {
+            val reviewSuffix = if (card.reviewCount > 0) " · 已复习 ${card.reviewCount} 次" else ""
+            val label = if (card.nextReviewDate.isNotBlank()) {
+                val overdueDays = daysBetweenDates(card.nextReviewDate, todayDate)
+                if (overdueDays > 0) {
+                    "已逾期 $overdueDays 天$reviewSuffix"
+                } else {
+                    "今日到期$reviewSuffix"
+                }
+            } else {
+                "待巩固 · 今日到期"
+            }
+            return HistorySrsBadgeInfo(label = label, type = HistorySrsStatusType.DUE)
+        }
+
+        if (card.isMastered && card.nextReviewDate.isNotBlank()) {
+            val daysUntil = daysBetweenDates(todayDate, card.nextReviewDate).coerceAtLeast(1)
+            val shortDate = formatShortMonthDay(card.nextReviewDate)
+            val label = "$daysUntil 天后复习 · $shortDate"
+            return HistorySrsBadgeInfo(label = label, type = HistorySrsStatusType.SCHEDULED)
+        }
+
+        if (card.isMastered) {
+            return HistorySrsBadgeInfo(label = "已掌握", type = HistorySrsStatusType.SCHEDULED)
+        }
+
+        return HistorySrsBadgeInfo(label = "待首次掌握", type = HistorySrsStatusType.PENDING)
+    }
+
     fun filterStudyCards(
         cards: List<StudyCard>,
         rawQuery: String,
         filter: HistoryFilter,
+        scenarioFilter: StudyScenario = StudyScenario.MIXED,
+        todayDate: String = CardJsonCodec.todayDateString(),
     ): List<StudyCard> {
         val query = rawQuery.trim().lowercase()
-        if (filter == HistoryFilter.ALL && query.isEmpty()) return cards
-        return cards.filter { card ->
+        if (
+            filter == HistoryFilter.ALL &&
+            scenarioFilter == StudyScenario.MIXED &&
+            query.isEmpty()
+        ) {
+            return cards
+        }
+        val filtered = cards.filter { card ->
             val matchesFilter = when (filter) {
                 HistoryFilter.ALL -> true
+                HistoryFilter.DUE -> isDueForReview(card, todayDate)
+                HistoryFilter.MISTAKES -> card.wrongCount > 0
                 HistoryFilter.PENDING -> !card.isMastered
                 HistoryFilter.MASTERED -> card.isMastered
             }
             if (!matchesFilter) return@filter false
+            if (!OfflineCardRepository.matchesScenarioCategory(card.category, scenarioFilter)) {
+                return@filter false
+            }
             if (query.isEmpty()) return@filter true
             card.targetTerm.lowercase().contains(query) ||
                 card.kanaReading.lowercase().contains(query) ||
                 card.meaningCn.lowercase().contains(query) ||
                 card.logicBreakdown.lowercase().contains(query) ||
                 card.exampleSentence.lowercase().contains(query) ||
-                card.category.lowercase().contains(query)
+                card.category.lowercase().contains(query) ||
+                card.personalNote.lowercase().contains(query)
+        }
+        return when (filter) {
+            HistoryFilter.DUE -> filtered.sortedWith(
+                compareByDescending<StudyCard> { it.wrongCount }
+                    .thenBy { it.nextReviewDate.ifBlank { it.createdDate } },
+            )
+            HistoryFilter.MISTAKES -> filtered.sortedByDescending { it.wrongCount }
+            else -> filtered
         }
     }
 
-    fun resolveFavoriteReviewCards(
+    fun resolveReviewCardsByIds(
         allCards: List<StudyCard>,
         reviewCardIds: List<String>,
     ): List<StudyCard> {
@@ -111,6 +297,11 @@ internal object StudyCardOperations {
         val byId = allCards.associateBy { it.id }
         return reviewCardIds.mapNotNull { byId[it] }
     }
+
+    fun resolveFavoriteReviewCards(
+        allCards: List<StudyCard>,
+        reviewCardIds: List<String>,
+    ): List<StudyCard> = resolveReviewCardsByIds(allCards, reviewCardIds)
 
     fun filterDeckEntries(
         entries: List<DeckCatalogEntry>,

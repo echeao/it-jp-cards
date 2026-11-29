@@ -6,6 +6,7 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -19,9 +20,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -30,8 +30,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+import com.example.ui.theme.LocalReducedMotion
 
 @Composable
 fun ShimmerFlashcardSkeleton(
@@ -39,34 +42,46 @@ fun ShimmerFlashcardSkeleton(
     modelName: String,
     modifier: Modifier = Modifier,
 ) {
-    val transition = rememberInfiniteTransition(label = "card_shimmer")
-    val shimmerTranslate by transition.animateFloat(
-        initialValue = -300f,
-        targetValue = 900f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 1250, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart,
-        ),
-        label = "shimmer_offset",
-    )
-
+    val reducedMotion = LocalReducedMotion.current
+    val surfaceColor = MaterialTheme.colorScheme.surface
+    val isDarkSurface = surfaceColor.luminance() < 0.5f
     val baseColor = MaterialTheme.colorScheme.surfaceContainerHigh
     val highlightColor = MaterialTheme.colorScheme.surfaceContainerLowest
-    val shimmerBrush = Brush.linearGradient(
-        colors = listOf(baseColor, highlightColor, baseColor),
-        start = Offset(shimmerTranslate - 260f, 0f),
-        end = Offset(shimmerTranslate, 220f),
-    )
 
-    ElevatedCard(
+    val shimmerBrush: Brush = if (reducedMotion) {
+        SolidColor(baseColor)
+    } else {
+        val transition = rememberInfiniteTransition(label = "card_shimmer")
+        val shimmerTranslate by transition.animateFloat(
+            initialValue = -320f,
+            targetValue = 920f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 1320, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart,
+            ),
+            label = "shimmer_offset",
+        )
+        Brush.linearGradient(
+            colors = listOf(baseColor, highlightColor, baseColor),
+            start = Offset(shimmerTranslate - 260f, 0f),
+            end = Offset(shimmerTranslate, 220f),
+        )
+    }
+
+    Surface(
         modifier = modifier
             .fillMaxWidth()
             .testTag("shimmer_flashcard_skeleton"),
-        shape = MaterialTheme.shapes.large,
-        colors = CardDefaults.elevatedCardColors(
-            containerColor = MaterialTheme.colorScheme.surface,
+        shape = RoundedCornerShape(24.dp),
+        color = surfaceColor,
+        tonalElevation = 1.dp,
+        shadowElevation = if (isDarkSurface) 0.dp else 2.dp,
+        border = BorderStroke(
+            width = 1.dp,
+            color = MaterialTheme.colorScheme.outlineVariant.copy(
+                alpha = if (isDarkSurface) 0.42f else 0.52f,
+            ),
         ),
-        elevation = CardDefaults.elevatedCardElevation(defaultElevation = 2.dp),
     ) {
         Column(
             modifier = Modifier
@@ -84,7 +99,7 @@ fun ShimmerFlashcardSkeleton(
                     modifier = Modifier
                         .width(96.dp)
                         .height(26.dp)
-                        .clip(RoundedCornerShape(8.dp))
+                        .clip(RoundedCornerShape(999.dp))
                         .background(shimmerBrush),
                 )
                 Text(
@@ -129,7 +144,7 @@ fun ShimmerFlashcardSkeleton(
                 Spacer(modifier = Modifier.width(12.dp))
                 Box(
                     modifier = Modifier
-                        .size(44.dp)
+                        .size(42.dp)
                         .clip(CircleShape)
                         .background(shimmerBrush),
                 )
@@ -140,7 +155,7 @@ fun ShimmerFlashcardSkeleton(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(104.dp)
-                    .clip(MaterialTheme.shapes.medium)
+                    .clip(RoundedCornerShape(14.dp))
                     .background(shimmerBrush),
             )
 
@@ -149,7 +164,7 @@ fun ShimmerFlashcardSkeleton(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(82.dp)
-                    .clip(MaterialTheme.shapes.medium)
+                    .clip(RoundedCornerShape(14.dp))
                     .background(shimmerBrush),
             )
 

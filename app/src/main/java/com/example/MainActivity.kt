@@ -1,17 +1,27 @@
 package com.example
 
 import android.app.Activity
+import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.StarBorder
@@ -26,10 +36,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SnackbarDuration
-import androidx.compose.material3.SnackbarHost
-import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -37,6 +43,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.platform.LocalContext
@@ -50,12 +57,19 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import com.example.model.AppTab
 import com.example.model.AppThemeMode
 import com.example.model.DeckSourceFilter
 import com.example.tts.JapaneseTtsManager
+import com.example.ui.components.StationeryHaptics
+import com.example.ui.components.StationeryToastHost
+import com.example.ui.components.rememberStationeryToastState
+import com.example.ui.components.resolveToastTone
 import com.example.ui.screens.DeckBrowserScreen
 import com.example.ui.screens.FavoritesScreen
 import com.example.ui.screens.HistoryScreen
@@ -63,14 +77,35 @@ import com.example.ui.screens.SettingsScreen
 import com.example.ui.screens.TodayCardsScreen
 import com.example.ui.theme.AppMotion
 import com.example.ui.theme.ItJapaneseCardsTheme
+import com.example.ui.theme.LocalReducedMotion
 import com.example.viewmodel.StudyViewModel
+import com.example.widget.DailyStudyWidgetProvider
 
 class MainActivity : ComponentActivity() {
+    private val _pendingWidgetCardId = MutableStateFlow<String?>(null)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        extractWidgetCardIntent(intent)
         enableEdgeToEdge()
         setContent {
-            ItJapaneseCardsRoot()
+            ItJapaneseCardsRoot(
+                pendingWidgetCardIdFlow = _pendingWidgetCardId.asStateFlow(),
+                onConsumeWidgetCardId = { _pendingWidgetCardId.value = null },
+            )
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        extractWidgetCardIntent(intent)
+    }
+
+    private fun extractWidgetCardIntent(intent: Intent?) {
+        val cardId = intent?.getStringExtra(DailyStudyWidgetProvider.EXTRA_WIDGET_CARD_ID)?.trim()
+        if (!cardId.isNullOrEmpty()) {
+            _pendingWidgetCardId.value = cardId
         }
     }
 }
@@ -78,6 +113,8 @@ class MainActivity : ComponentActivity() {
 @Composable
 fun ItJapaneseCardsRoot(
     viewModel: StudyViewModel = viewModel(),
+    pendingWidgetCardIdFlow: StateFlow<String?> = remember { MutableStateFlow(null) },
+    onConsumeWidgetCardId: () -> Unit = {},
 ) {
     // 仅订阅 themeMode 切片，避免搜索输入、朗读状态等局部变动触发根部主题与系统栏频繁重组
     val themeMode by remember(viewModel) {
@@ -103,17 +140,34 @@ fun ItJapaneseCardsRoot(
     }
 
     ItJapaneseCardsTheme(darkTheme = useDarkTheme) {
-        ItJapaneseCardsApp(viewModel = viewModel)
+        ItJapaneseCardsApp(
+            viewModel = viewModel,
+            pendingWidgetCardIdFlow = pendingWidgetCardIdFlow,
+            onConsumeWidgetCardId = onConsumeWidgetCardId,
+        )
     }
 }
 
 @Composable
 fun ItJapaneseCardsApp(
     viewModel: StudyViewModel,
+    pendingWidgetCardIdFlow: StateFlow<String?> = remember { MutableStateFlow(null) },
+    onConsumeWidgetCardId: () -> Unit = {},
 ) {
     val context = LocalContext.current
+    val view = LocalView.current
+    val reducedMotion = LocalReducedMotion.current
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
-    val snackbarHostState = remember { SnackbarHostState() }
+    val pendingWidgetCardId by pendingWidgetCardIdFlow.collectAsStateWithLifecycle()
+    val toastState = rememberStationeryToastState()
+
+    LaunchedEffect(pendingWidgetCardId, uiState.isLoadingInitial) {
+        val targetCardId = pendingWidgetCardId
+        if (!uiState.isLoadingInitial && !targetCardId.isNullOrBlank()) {
+            viewModel.openCardFromWidget(targetCardId)
+            onConsumeWidgetCardId()
+        }
+    }
 
     val ttsManager = remember(context) {
         JapaneseTtsManager(
@@ -179,26 +233,29 @@ fun ItJapaneseCardsApp(
         }
     }
 
-    LaunchedEffect(Unit) {
+    LaunchedEffect(viewModel, toastState) {
         viewModel.snackbarEvents.collect { event ->
-            val hasUndo = event.undoDeletedCard != null || event.undoUnfavoriteCardId != null
-            val result = snackbarHostState.showSnackbar(
+            val tone = resolveToastTone(
                 message = event.message,
-                actionLabel = event.actionLabel,
-                withDismissAction = true,
-                duration = if (hasUndo) {
-                    SnackbarDuration.Long
-                } else {
-                    SnackbarDuration.Short
-                },
+                isDeleteUndo = event.undoDeletedCard != null,
+                isFavoriteUndo = event.undoUnfavoriteCardId != null,
             )
-            if (result == SnackbarResult.ActionPerformed) {
-                if (event.undoDeletedCard != null) {
-                    viewModel.restoreDeletedCard(event.undoDeletedCard)
-                } else if (event.undoUnfavoriteCardId != null) {
-                    viewModel.restoreFavorite(event.undoUnfavoriteCardId)
+            val undoAction: (() -> Unit)? = when {
+                event.undoDeletedCard != null -> {
+                    { viewModel.restoreDeletedCard(event.undoDeletedCard) }
                 }
+                event.undoUnfavoriteCardId != null -> {
+                    { viewModel.restoreFavorite(event.undoUnfavoriteCardId) }
+                }
+                else -> null
             }
+            toastState.show(
+                scope = this,
+                message = event.message,
+                tone = tone,
+                actionLabel = if (undoAction != null) event.actionLabel else null,
+                onAction = undoAction,
+            )
         }
     }
 
@@ -207,6 +264,7 @@ fun ItJapaneseCardsApp(
         enabled = uiState.isDeckBrowserOpen ||
             uiState.reviewingHistoryCardId != null ||
             uiState.isReviewingFavorites ||
+            uiState.isReviewingHistoryDue ||
             uiState.currentTab != AppTab.TODAY,
     ) {
         when {
@@ -219,6 +277,9 @@ fun ItJapaneseCardsApp(
             uiState.currentTab == AppTab.FAVORITES && uiState.isReviewingFavorites -> {
                 viewModel.exitFavoritesReview()
             }
+            uiState.currentTab == AppTab.HISTORY && uiState.isReviewingHistoryDue -> {
+                viewModel.exitHistoryDueReview()
+            }
             uiState.currentTab == AppTab.TODAY && uiState.reviewingHistoryCardId != null -> {
                 viewModel.exitHistoryReview()
             }
@@ -228,87 +289,102 @@ fun ItJapaneseCardsApp(
             uiState.reviewingHistoryCardId != null -> {
                 viewModel.exitHistoryReview()
             }
+            uiState.isReviewingHistoryDue -> {
+                viewModel.exitHistoryDueReview()
+            }
             else -> {
                 viewModel.exitFavoritesReview()
             }
         }
     }
 
+    Box(modifier = Modifier.fillMaxSize()) {
     Scaffold(
         modifier = Modifier.fillMaxSize(),
         containerColor = MaterialTheme.colorScheme.background,
-        snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
         bottomBar = {
-            if (!uiState.isDeckBrowserOpen) {
+            AnimatedVisibility(
+                visible = !uiState.isDeckBrowserOpen,
+                enter = AppMotion.bottomBarEnterTransition(reducedMotion),
+                exit = AppMotion.bottomBarExitTransition(reducedMotion),
+            ) {
                 NavigationBar(
                     containerColor = MaterialTheme.colorScheme.surface,
                     tonalElevation = 3.dp,
                 ) {
-                NavigationBarItem(
-                    selected = uiState.currentTab == AppTab.TODAY,
-                    onClick = { viewModel.selectTab(AppTab.TODAY) },
-                    icon = {
-                        Icon(
-                            imageVector = if (uiState.currentTab == AppTab.TODAY) {
-                                Icons.Rounded.Style
-                            } else {
-                                Icons.Outlined.Style
-                            },
-                            contentDescription = null,
-                        )
-                    },
-                    label = { Text(stringResource(R.string.tab_today)) },
-                    modifier = Modifier.testTag("nav_tab_today"),
-                )
-                NavigationBarItem(
-                    selected = uiState.currentTab == AppTab.FAVORITES,
-                    onClick = { viewModel.selectTab(AppTab.FAVORITES) },
-                    icon = {
-                        Icon(
-                            imageVector = if (uiState.currentTab == AppTab.FAVORITES) {
-                                Icons.Rounded.Star
-                            } else {
-                                Icons.Outlined.StarBorder
-                            },
-                            contentDescription = null,
-                        )
-                    },
-                    label = { Text(stringResource(R.string.tab_favorites)) },
-                    modifier = Modifier.testTag("nav_tab_favorites"),
-                )
-                NavigationBarItem(
-                    selected = uiState.currentTab == AppTab.HISTORY,
-                    onClick = { viewModel.selectTab(AppTab.HISTORY) },
-                    icon = {
-                        Icon(
-                            imageVector = if (uiState.currentTab == AppTab.HISTORY) {
-                                Icons.Rounded.History
-                            } else {
-                                Icons.Outlined.History
-                            },
-                            contentDescription = null,
-                        )
-                    },
-                    label = { Text(stringResource(R.string.tab_history)) },
-                    modifier = Modifier.testTag("nav_tab_history"),
-                )
-                NavigationBarItem(
-                    selected = uiState.currentTab == AppTab.SETTINGS,
-                    onClick = { viewModel.selectTab(AppTab.SETTINGS) },
-                    icon = {
-                        Icon(
-                            imageVector = if (uiState.currentTab == AppTab.SETTINGS) {
-                                Icons.Rounded.Tune
-                            } else {
-                                Icons.Outlined.Tune
-                            },
-                            contentDescription = null,
-                        )
-                    },
-                    label = { Text(stringResource(R.string.tab_settings)) },
-                    modifier = Modifier.testTag("nav_tab_settings"),
-                )
-            }
+                    NavigationBarItem(
+                        selected = uiState.currentTab == AppTab.TODAY,
+                        onClick = {
+                            if (uiState.currentTab != AppTab.TODAY) {
+                                StationeryHaptics.lightTap(view)
+                                viewModel.selectTab(AppTab.TODAY)
+                            }
+                        },
+                        icon = {
+                            AnimatedNavTabIcon(
+                                selected = uiState.currentTab == AppTab.TODAY,
+                                selectedIcon = Icons.Rounded.Style,
+                                unselectedIcon = Icons.Outlined.Style,
+                            )
+                        },
+                        label = { Text(stringResource(R.string.tab_today)) },
+                        modifier = Modifier.testTag("nav_tab_today"),
+                    )
+                    NavigationBarItem(
+                        selected = uiState.currentTab == AppTab.FAVORITES,
+                        onClick = {
+                            if (uiState.currentTab != AppTab.FAVORITES) {
+                                StationeryHaptics.lightTap(view)
+                                viewModel.selectTab(AppTab.FAVORITES)
+                            }
+                        },
+                        icon = {
+                            AnimatedNavTabIcon(
+                                selected = uiState.currentTab == AppTab.FAVORITES,
+                                selectedIcon = Icons.Rounded.Star,
+                                unselectedIcon = Icons.Outlined.StarBorder,
+                            )
+                        },
+                        label = { Text(stringResource(R.string.tab_favorites)) },
+                        modifier = Modifier.testTag("nav_tab_favorites"),
+                    )
+                    NavigationBarItem(
+                        selected = uiState.currentTab == AppTab.HISTORY,
+                        onClick = {
+                            if (uiState.currentTab != AppTab.HISTORY) {
+                                StationeryHaptics.lightTap(view)
+                                viewModel.selectTab(AppTab.HISTORY)
+                            }
+                        },
+                        icon = {
+                            AnimatedNavTabIcon(
+                                selected = uiState.currentTab == AppTab.HISTORY,
+                                selectedIcon = Icons.Rounded.History,
+                                unselectedIcon = Icons.Outlined.History,
+                            )
+                        },
+                        label = { Text(stringResource(R.string.tab_history)) },
+                        modifier = Modifier.testTag("nav_tab_history"),
+                    )
+                    NavigationBarItem(
+                        selected = uiState.currentTab == AppTab.SETTINGS,
+                        onClick = {
+                            if (uiState.currentTab != AppTab.SETTINGS) {
+                                StationeryHaptics.lightTap(view)
+                                viewModel.selectTab(AppTab.SETTINGS)
+                            }
+                        },
+                        icon = {
+                            AnimatedNavTabIcon(
+                                selected = uiState.currentTab == AppTab.SETTINGS,
+                                selectedIcon = Icons.Rounded.Tune,
+                                unselectedIcon = Icons.Outlined.Tune,
+                            )
+                        },
+                        label = { Text(stringResource(R.string.tab_settings)) },
+                        modifier = Modifier.testTag("nav_tab_settings"),
+                    )
+                }
             }
         },
     ) { innerPadding ->
@@ -319,39 +395,53 @@ fun ItJapaneseCardsApp(
 
         AnimatedContent(
             targetState = uiState.isDeckBrowserOpen,
-            transitionSpec = { AppMotion.stateRevealTransform() },
+            transitionSpec = {
+                AppMotion.hierarchicalTransform(
+                    isForward = targetState,
+                    reducedMotion = reducedMotion,
+                )
+            },
             modifier = contentModifier,
             label = "deck_browser_root_transition",
         ) { isDeckBrowserOpen ->
             if (isDeckBrowserOpen) {
-                DeckBrowserScreen(
-                    uiState = uiState,
-                    speakingText = speakingText,
-                    onBack = viewModel::closeDeckBrowser,
-                    onToggleGlobalKana = viewModel::toggleGlobalKana,
-                    onSearchQueryChange = viewModel::updateDeckSearchQuery,
-                    onSelectSourceFilter = viewModel::selectDeckSourceFilter,
-                    onSelectStatusFilter = viewModel::selectDeckStatusFilter,
-                    onSelectScenarioFilter = viewModel::selectDeckScenarioFilter,
-                    onResetFilters = viewModel::resetDeckBrowserFilters,
-                    onOpenEntryPreview = viewModel::openDeckEntryPreview,
-                    onCloseEntryPreview = viewModel::closeDeckEntryPreview,
-                    onSpeakJapanese = ttsManager::speakOrToggle,
-                    onAddEntryToToday = viewModel::addDeckEntryToToday,
-                    onRemoveUnlearnedEntry = viewModel::removeUnlearnedDeckEntry,
-                    onSelectQuizOption = viewModel::selectQuizOption,
-                    onResetQuiz = viewModel::resetQuizSelection,
-                    onToggleMastered = viewModel::toggleMastered,
-                    onToggleFavorite = { cardId -> viewModel.toggleFavorite(cardId) },
-                    onJumpToAiPasteWithTerm = viewModel::jumpToAiPasteWithTerm,
-                    modifier = Modifier.fillMaxSize(),
-                )
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(MaterialTheme.colorScheme.background),
+                ) {
+                    DeckBrowserScreen(
+                        uiState = uiState,
+                        speakingText = speakingText,
+                        onBack = viewModel::closeDeckBrowser,
+                        onToggleGlobalKana = viewModel::toggleGlobalKana,
+                        onToggleRecallMask = viewModel::toggleRecallMask,
+                        onSearchQueryChange = viewModel::updateDeckSearchQuery,
+                        onSelectSourceFilter = viewModel::selectDeckSourceFilter,
+                        onSelectStatusFilter = viewModel::selectDeckStatusFilter,
+                        onSelectScenarioFilter = viewModel::selectDeckScenarioFilter,
+                        onResetFilters = viewModel::resetDeckBrowserFilters,
+                        onOpenEntryPreview = viewModel::openDeckEntryPreview,
+                        onCloseEntryPreview = viewModel::closeDeckEntryPreview,
+                        onSpeakJapanese = ttsManager::speakOrToggle,
+                        onAddEntryToToday = viewModel::addDeckEntryToToday,
+                        onRemoveUnlearnedEntry = viewModel::removeUnlearnedDeckEntry,
+                        onSelectQuizOption = viewModel::selectQuizOption,
+                        onResetQuiz = viewModel::resetQuizSelection,
+                        onToggleMastered = viewModel::toggleMastered,
+                        onToggleFavorite = { cardId -> viewModel.toggleFavorite(cardId) },
+                        onSavePersonalNote = viewModel::updateCardPersonalNote,
+                        onJumpToAiPasteWithTerm = viewModel::jumpToAiPasteWithTerm,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
             } else {
                 AnimatedContent(
                     targetState = uiState.currentTab,
                     transitionSpec = {
                         AppMotion.tabSlideTransform(
                             isMovingForward = targetState.ordinal >= initialState.ordinal,
+                            reducedMotion = reducedMotion,
                         )
                     },
                     modifier = Modifier
@@ -370,6 +460,7 @@ fun ItJapaneseCardsApp(
                         uiState = uiState,
                         speakingText = speakingText,
                         onToggleGlobalKana = viewModel::toggleGlobalKana,
+                        onToggleRecallMask = viewModel::toggleRecallMask,
                         onToggleGeneratorPanel = viewModel::toggleGeneratorExpanded,
                         onToggleTrendExpanded = viewModel::toggleTrendExpanded,
                         onToggleQuickSwipeMark = viewModel::toggleQuickSwipeMark,
@@ -386,6 +477,8 @@ fun ItJapaneseCardsApp(
                         onToggleMastered = viewModel::toggleMastered,
                         onSetCardMastered = viewModel::setCardMastered,
                         onToggleFavorite = { cardId -> viewModel.toggleFavorite(cardId) },
+                        onSavePersonalNote = viewModel::updateCardPersonalNote,
+                        onStartDueReview = { viewModel.startHistoryDueReview(null) },
                         onExitHistoryReview = viewModel::exitHistoryReview,
                         onGoToSettings = { viewModel.selectTab(AppTab.SETTINGS) },
                         onOpenDeckBrowser = { viewModel.openDeckBrowser(DeckSourceFilter.ALL) },
@@ -401,6 +494,7 @@ fun ItJapaneseCardsApp(
                         uiState = uiState,
                         speakingText = speakingText,
                         onToggleGlobalKana = viewModel::toggleGlobalKana,
+                        onToggleRecallMask = viewModel::toggleRecallMask,
                         onToggleQuickSwipeMark = viewModel::toggleQuickSwipeMark,
                         onSearchQueryChange = viewModel::updateFavoritesSearchQuery,
                         onSelectFilter = viewModel::selectFavoritesFilter,
@@ -418,6 +512,7 @@ fun ItJapaneseCardsApp(
                         onToggleFavoriteInReview = { cardId ->
                             viewModel.toggleFavorite(cardId, allowUndoSnackbar = false)
                         },
+                        onSavePersonalNote = viewModel::updateCardPersonalNote,
                         onGoToToday = { viewModel.selectTab(AppTab.TODAY) },
                         modifier = Modifier.fillMaxSize(),
                     )
@@ -428,11 +523,22 @@ fun ItJapaneseCardsApp(
                         uiState = uiState,
                         speakingText = speakingText,
                         onToggleGlobalKana = viewModel::toggleGlobalKana,
+                        onToggleRecallMask = viewModel::toggleRecallMask,
+                        onToggleQuickSwipeMark = viewModel::toggleQuickSwipeMark,
                         onSearchQueryChange = viewModel::updateHistorySearchQuery,
                         onSelectFilter = viewModel::selectHistoryFilter,
+                        onSelectScenarioFilter = viewModel::selectHistoryScenarioFilter,
+                        onResetFilters = viewModel::resetHistoryFilters,
+                        onStartDueReview = viewModel::startHistoryDueReview,
+                        onExitDueReview = viewModel::exitHistoryDueReview,
                         onCardClick = viewModel::openHistoryCardForReview,
                         onSpeakJapanese = ttsManager::speakOrToggle,
+                        onSelectQuizOption = viewModel::selectQuizOption,
+                        onResetQuiz = viewModel::resetQuizSelection,
+                        onToggleMastered = viewModel::toggleMastered,
+                        onSetCardMastered = viewModel::setCardMastered,
                         onToggleFavorite = { cardId -> viewModel.toggleFavorite(cardId) },
+                        onSavePersonalNote = viewModel::updateCardPersonalNote,
                         onDeleteCard = viewModel::deleteCard,
                         onOpenDeckBrowserWithQuery = { query ->
                             viewModel.openDeckBrowser(
@@ -493,4 +599,53 @@ fun ItJapaneseCardsApp(
             }
         }
     }
+
+    StationeryToastHost(
+        state = toastState,
+        modifier = Modifier.align(Alignment.TopCenter),
+    )
+    }
 }
+
+@Composable
+private fun AnimatedNavTabIcon(
+    selected: Boolean,
+    selectedIcon: ImageVector,
+    unselectedIcon: ImageVector,
+) {
+    val reducedMotion = LocalReducedMotion.current
+    val popScale = remember { Animatable(1f) }
+    LaunchedEffect(selected, reducedMotion) {
+        if (selected && !reducedMotion) {
+            popScale.snapTo(0.88f)
+            popScale.animateTo(1.12f, tween(110, easing = AppMotion.EmphasizedDecelerate))
+            popScale.animateTo(1f, AppMotion.snappySpring())
+        } else {
+            popScale.snapTo(1f)
+        }
+    }
+
+    AnimatedContent(
+        targetState = selected,
+        transitionSpec = {
+            if (reducedMotion) {
+                fadeIn(tween(90)) togetherWith fadeOut(tween(70))
+            } else {
+                (fadeIn(tween(150, easing = AppMotion.EmphasizedDecelerate)) +
+                    scaleIn(initialScale = 0.86f, animationSpec = tween(160, easing = AppMotion.EmphasizedDecelerate))) togetherWith
+                    fadeOut(tween(90, easing = AppMotion.EmphasizedAccelerate))
+            }
+        },
+        modifier = Modifier.graphicsLayer {
+            scaleX = popScale.value
+            scaleY = popScale.value
+        },
+        label = "nav_tab_icon_morph",
+    ) { isSelected ->
+        Icon(
+            imageVector = if (isSelected) selectedIcon else unselectedIcon,
+            contentDescription = null,
+        )
+    }
+}
+

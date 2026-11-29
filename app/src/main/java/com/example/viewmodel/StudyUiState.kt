@@ -33,9 +33,10 @@ data class SnackbarNotification(
 class StudyDerivedMemo internal constructor(
     internal val todayBucket: TodayBucket? = null,
     internal val historyBucket: HistoryBucket? = null,
+    internal val historyDueReviewBucket: ReviewListBucket? = null,
     internal val favoritesBucket: FavoritesBucket? = null,
     internal val filteredFavoritesBucket: FilteredFavoritesBucket? = null,
-    internal val favoriteReviewBucket: FavoriteReviewBucket? = null,
+    internal val favoriteReviewBucket: ReviewListBucket? = null,
     internal val deckTotalsBucket: DeckTotalsBucket? = null,
     internal val filteredDeckBucket: FilteredDeckBucket? = null,
 ) {
@@ -43,6 +44,7 @@ class StudyDerivedMemo internal constructor(
     override fun equals(other: Any?): Boolean = other is StudyDerivedMemo
 
     override fun hashCode(): Int = 0
+
     internal class TodayBucket(
         val allCardsRef: List<StudyCard>,
         val todayDate: String,
@@ -50,6 +52,9 @@ class StudyDerivedMemo internal constructor(
         val todayMasteredCount: Int,
         val totalMasteredCount: Int,
         val totalPendingCount: Int,
+        val dueReviewCards: List<StudyCard>,
+        val dueReviewCount: Int,
+        val mistakeCount: Int,
     ) {
         fun matches(allCards: List<StudyCard>, date: String): Boolean =
             allCardsRef === allCards && todayDate == date
@@ -59,10 +64,22 @@ class StudyDerivedMemo internal constructor(
         val allCardsRef: List<StudyCard>,
         val query: String,
         val filter: HistoryFilter,
+        val scenarioFilter: StudyScenario,
+        val todayDate: String,
         val filteredCards: List<StudyCard>,
     ) {
-        fun matches(allCards: List<StudyCard>, q: String, f: HistoryFilter): Boolean =
-            allCardsRef === allCards && query == q && filter == f
+        fun matches(
+            allCards: List<StudyCard>,
+            q: String,
+            f: HistoryFilter,
+            scenario: StudyScenario,
+            date: String,
+        ): Boolean =
+            allCardsRef === allCards &&
+                query == q &&
+                filter == f &&
+                scenarioFilter == scenario &&
+                todayDate == date
     }
 
     internal class FavoritesBucket(
@@ -78,13 +95,14 @@ class StudyDerivedMemo internal constructor(
         val favoriteCardsRef: List<StudyCard>,
         val query: String,
         val filter: HistoryFilter,
+        val todayDate: String,
         val filteredCards: List<StudyCard>,
     ) {
-        fun matches(favorites: List<StudyCard>, q: String, f: HistoryFilter): Boolean =
-            favoriteCardsRef === favorites && query == q && filter == f
+        fun matches(favorites: List<StudyCard>, q: String, f: HistoryFilter, date: String): Boolean =
+            favoriteCardsRef === favorites && query == q && filter == f && todayDate == date
     }
 
-    internal class FavoriteReviewBucket(
+    internal class ReviewListBucket(
         val allCardsRef: List<StudyCard>,
         val reviewIdsRef: List<String>,
         val activeReviewCards: List<StudyCard>,
@@ -138,21 +156,26 @@ data class StudyUiState(
     val allCards: List<StudyCard> = emptyList(),
     val todayDate: String = CardJsonCodec.todayDateString(),
     val showKana: Boolean = true,
+    val isRecallMaskEnabled: Boolean = false,
     val selectedScenario: StudyScenario = StudyScenario.MIXED,
     val dailyBatchCount: Int = 3,
     val apiKey: String = "",
     val modelName: String = GeminiModelOptions.DEFAULT_MODEL,
-    val isGeneratorExpanded: Boolean = true,
+    val isGeneratorExpanded: Boolean = false,
     val isGenerating: Boolean = false,
     val reviewingHistoryCardId: String? = null,
     val quizSelections: Map<String, Int> = emptyMap(),
     val historySearchQuery: String = "",
     val historyFilter: HistoryFilter = HistoryFilter.ALL,
+    val historyScenarioFilter: StudyScenario = StudyScenario.MIXED,
+    val historyDueReviewCardIds: List<String> = emptyList(),
+    val historyDueReviewInitialIndex: Int = 0,
     val favoritesSearchQuery: String = "",
     val favoritesFilter: HistoryFilter = HistoryFilter.ALL,
     val favoriteReviewCardIds: List<String> = emptyList(),
     val favoriteReviewInitialIndex: Int = 0,
     val pagerJumpVersion: Int = 0,
+    val pagerTargetCardId: String? = null,
     val isSummaryDialogVisible: Boolean = false,
     val isGeneratingSummary: Boolean = false,
     val dailySummary: DailySummaryResult? = null,
@@ -215,11 +238,38 @@ data class StudyUiState(
         get() = derivedMemo.todayBucket?.takeIf { it.matches(allCards, todayDate) }?.totalPendingCount
             ?: allCards.count { !it.isMastered }
 
+    val dueReviewCards: List<StudyCard>
+        get() = derivedMemo.todayBucket?.takeIf { it.matches(allCards, todayDate) }?.dueReviewCards
+            ?: StudyCardOperations.computeDueReviewCards(allCards, todayDate)
+
+    val dueReviewCount: Int
+        get() = derivedMemo.todayBucket?.takeIf { it.matches(allCards, todayDate) }?.dueReviewCount
+            ?: dueReviewCards.size
+
+    val mistakeCount: Int
+        get() = derivedMemo.todayBucket?.takeIf { it.matches(allCards, todayDate) }?.mistakeCount
+            ?: allCards.count { it.wrongCount > 0 }
+
     val filteredHistoryCards: List<StudyCard>
         get() = derivedMemo.historyBucket
-            ?.takeIf { it.matches(allCards, historySearchQuery, historyFilter) }
+            ?.takeIf { it.matches(allCards, historySearchQuery, historyFilter, historyScenarioFilter, todayDate) }
             ?.filteredCards
-            ?: StudyCardOperations.filterStudyCards(allCards, historySearchQuery, historyFilter)
+            ?: StudyCardOperations.filterStudyCards(
+                cards = allCards,
+                rawQuery = historySearchQuery,
+                filter = historyFilter,
+                scenarioFilter = historyScenarioFilter,
+                todayDate = todayDate,
+            )
+
+    val activeHistoryDueReviewCards: List<StudyCard>
+        get() = derivedMemo.historyDueReviewBucket
+            ?.takeIf { it.matches(allCards, historyDueReviewCardIds) }
+            ?.activeReviewCards
+            ?: StudyCardOperations.resolveReviewCardsByIds(allCards, historyDueReviewCardIds)
+
+    val isReviewingHistoryDue: Boolean
+        get() = activeHistoryDueReviewCards.isNotEmpty()
 
     val favoriteCards: List<StudyCard>
         get() = derivedMemo.favoritesBucket?.takeIf { it.matches(allCards) }?.favoriteCards
@@ -237,16 +287,21 @@ data class StudyUiState(
         get() {
             val favs = favoriteCards
             return derivedMemo.filteredFavoritesBucket
-                ?.takeIf { it.matches(favs, favoritesSearchQuery, favoritesFilter) }
+                ?.takeIf { it.matches(favs, favoritesSearchQuery, favoritesFilter, todayDate) }
                 ?.filteredCards
-                ?: StudyCardOperations.filterStudyCards(favs, favoritesSearchQuery, favoritesFilter)
+                ?: StudyCardOperations.filterStudyCards(
+                    cards = favs,
+                    rawQuery = favoritesSearchQuery,
+                    filter = favoritesFilter,
+                    todayDate = todayDate,
+                )
         }
 
     val activeFavoriteReviewCards: List<StudyCard>
         get() = derivedMemo.favoriteReviewBucket
             ?.takeIf { it.matches(allCards, favoriteReviewCardIds) }
             ?.activeReviewCards
-            ?: StudyCardOperations.resolveFavoriteReviewCards(allCards, favoriteReviewCardIds)
+            ?: StudyCardOperations.resolveReviewCardsByIds(allCards, favoriteReviewCardIds)
 
     val isReviewingFavorites: Boolean
         get() = activeFavoriteReviewCards.isNotEmpty()
@@ -324,9 +379,12 @@ data class StudyUiState(
         } else {
             val todayList = allCards.filter { it.createdDate == todayDate }
             var totalMastered = 0
+            var mistakes = 0
             for (card in allCards) {
                 if (card.isMastered) totalMastered++
+                if (card.wrongCount > 0) mistakes++
             }
+            val dueList = StudyCardOperations.computeDueReviewCards(allCards, todayDate)
             StudyDerivedMemo.TodayBucket(
                 allCardsRef = allCards,
                 todayDate = todayDate,
@@ -334,17 +392,48 @@ data class StudyUiState(
                 todayMasteredCount = todayList.count { it.isMastered },
                 totalMasteredCount = totalMastered,
                 totalPendingCount = allCards.size - totalMastered,
+                dueReviewCards = dueList,
+                dueReviewCount = dueList.size,
+                mistakeCount = mistakes,
             )
         }
 
-        val nextHistory = if (prev.historyBucket?.matches(allCards, historySearchQuery, historyFilter) == true) {
+        val nextHistory = if (
+            prev.historyBucket?.matches(
+                allCards = allCards,
+                q = historySearchQuery,
+                f = historyFilter,
+                scenario = historyScenarioFilter,
+                date = todayDate,
+            ) == true
+        ) {
             prev.historyBucket
         } else {
             StudyDerivedMemo.HistoryBucket(
                 allCardsRef = allCards,
                 query = historySearchQuery,
                 filter = historyFilter,
-                filteredCards = StudyCardOperations.filterStudyCards(allCards, historySearchQuery, historyFilter),
+                scenarioFilter = historyScenarioFilter,
+                todayDate = todayDate,
+                filteredCards = StudyCardOperations.filterStudyCards(
+                    cards = allCards,
+                    rawQuery = historySearchQuery,
+                    filter = historyFilter,
+                    scenarioFilter = historyScenarioFilter,
+                    todayDate = todayDate,
+                ),
+            )
+        }
+
+        val nextHistoryDueReview = if (
+            prev.historyDueReviewBucket?.matches(allCards, historyDueReviewCardIds) == true
+        ) {
+            prev.historyDueReviewBucket
+        } else {
+            StudyDerivedMemo.ReviewListBucket(
+                allCardsRef = allCards,
+                reviewIdsRef = historyDueReviewCardIds,
+                activeReviewCards = StudyCardOperations.resolveReviewCardsByIds(allCards, historyDueReviewCardIds),
             )
         }
 
@@ -366,6 +455,7 @@ data class StudyUiState(
                 favorites = nextFavorites.favoriteCards,
                 q = favoritesSearchQuery,
                 f = favoritesFilter,
+                date = todayDate,
             ) == true
         ) {
             prev.filteredFavoritesBucket
@@ -374,10 +464,12 @@ data class StudyUiState(
                 favoriteCardsRef = nextFavorites.favoriteCards,
                 query = favoritesSearchQuery,
                 filter = favoritesFilter,
+                todayDate = todayDate,
                 filteredCards = StudyCardOperations.filterStudyCards(
                     cards = nextFavorites.favoriteCards,
                     rawQuery = favoritesSearchQuery,
                     filter = favoritesFilter,
+                    todayDate = todayDate,
                 ),
             )
         }
@@ -387,10 +479,10 @@ data class StudyUiState(
         ) {
             prev.favoriteReviewBucket
         } else {
-            StudyDerivedMemo.FavoriteReviewBucket(
+            StudyDerivedMemo.ReviewListBucket(
                 allCardsRef = allCards,
                 reviewIdsRef = favoriteReviewCardIds,
-                activeReviewCards = StudyCardOperations.resolveFavoriteReviewCards(allCards, favoriteReviewCardIds),
+                activeReviewCards = StudyCardOperations.resolveReviewCardsByIds(allCards, favoriteReviewCardIds),
             )
         }
 
@@ -452,6 +544,7 @@ data class StudyUiState(
         if (
             nextToday === prev.todayBucket &&
             nextHistory === prev.historyBucket &&
+            nextHistoryDueReview === prev.historyDueReviewBucket &&
             nextFavorites === prev.favoritesBucket &&
             nextFilteredFavorites === prev.filteredFavoritesBucket &&
             nextFavoriteReview === prev.favoriteReviewBucket &&
@@ -465,6 +558,7 @@ data class StudyUiState(
             derivedMemo = StudyDerivedMemo(
                 todayBucket = nextToday,
                 historyBucket = nextHistory,
+                historyDueReviewBucket = nextHistoryDueReview,
                 favoritesBucket = nextFavorites,
                 filteredFavoritesBucket = nextFilteredFavorites,
                 favoriteReviewBucket = nextFavoriteReview,

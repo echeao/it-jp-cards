@@ -17,6 +17,7 @@ import com.example.model.AppThemeMode
 import com.example.model.DeckOrigin
 import com.example.model.DeckSourceFilter
 import com.example.model.DeckStudyStatusFilter
+import com.example.model.GeminiModelOptions
 import com.example.model.GeminiTtsVoice
 import com.example.model.HistoryFilter
 import com.example.model.ImportSummary
@@ -27,6 +28,7 @@ import com.example.model.TtsPlaybackMode
 import com.example.model.TtsSpeechSpeed
 import com.example.reminder.DailyReminderScheduler
 import com.example.reminder.ReminderNotificationHelper
+import com.example.widget.DailyStudyWidgetProvider
 import java.util.UUID
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -93,6 +95,7 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
             it.copy(
                 todayDate = today,
                 showKana = settings.showKana,
+                isRecallMaskEnabled = settings.isRecallMaskEnabled,
                 selectedScenario = settings.selectedScenario,
                 dailyBatchCount = settings.dailyBatchCount,
                 apiKey = settings.apiKey,
@@ -145,7 +148,7 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
                     state.copy(
                         isLoadingInitial = false,
                         allCards = mergedWithLive,
-                        isGeneratorExpanded = !hasTodayCards && mergedWithLive.none { it.createdDate == today },
+                        isGeneratorExpanded = false,
                         isTrendExpanded = false,
                     ).withComputedWeeklyStats()
                 }
@@ -169,18 +172,26 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
                     totalBuiltInDeckCount = builtInDeck.size,
                 )
             }
+            DailyStudyWidgetProvider.requestWidgetUpdate(getApplication())
         }
     }
 
     fun selectTab(tab: AppTab) {
         updateState { state ->
-            if (tab == AppTab.FAVORITES && state.currentTab == AppTab.FAVORITES && state.isReviewingFavorites) {
-                state.copy(
-                    favoriteReviewCardIds = emptyList(),
-                    favoriteReviewInitialIndex = 0,
-                )
-            } else {
-                state.copy(currentTab = tab)
+            when {
+                tab == AppTab.FAVORITES && state.currentTab == AppTab.FAVORITES && state.isReviewingFavorites -> {
+                    state.copy(
+                        favoriteReviewCardIds = emptyList(),
+                        favoriteReviewInitialIndex = 0,
+                    )
+                }
+                tab == AppTab.HISTORY && state.currentTab == AppTab.HISTORY && state.isReviewingHistoryDue -> {
+                    state.copy(
+                        historyDueReviewCardIds = emptyList(),
+                        historyDueReviewInitialIndex = 0,
+                    )
+                }
+                else -> state.copy(currentTab = tab)
             }
         }
     }
@@ -189,6 +200,14 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
         val next = !_uiState.value.showKana
         settingsStorage.saveShowKana(next)
         updateState { it.copy(showKana = next) }
+        DailyStudyWidgetProvider.requestWidgetUpdate(getApplication())
+    }
+
+    fun toggleRecallMask() {
+        val next = !_uiState.value.isRecallMaskEnabled
+        settingsStorage.saveRecallMaskEnabled(next)
+        updateState { it.copy(isRecallMaskEnabled = next) }
+        emitMessage(if (next) "已开启主动回忆遮罩：先想意思再点击揭晓" else "已关闭主动回忆遮罩")
     }
 
     fun toggleGeneratorExpanded() {
@@ -248,14 +267,15 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
 
     fun saveApiSettings(apiKey: String, modelName: String) {
         val trimmedKey = apiKey.trim()
-        settingsStorage.saveApiConfig(trimmedKey, modelName)
+        val normalizedModel = GeminiModelOptions.sanitizeModelName(modelName)
+        settingsStorage.saveApiConfig(trimmedKey, normalizedModel)
         updateState {
             it.copy(
                 apiKey = trimmedKey,
-                modelName = modelName,
+                modelName = normalizedModel,
             )
         }
-        emitMessage("已保存 API 与模型配置（$modelName）")
+        emitMessage("已保存 API 与模型配置（$normalizedModel）")
     }
 
     fun generateTodayCards() {
@@ -300,12 +320,14 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
                             todayDate = today,
                             isGeneratorExpanded = false,
                             reviewingHistoryCardId = null,
+                            pagerTargetCardId = null,
                             pagerJumpVersion = prev.pagerJumpVersion + 1,
                         ).withComputedWeeklyStats()
                     }
                     runCatching { cardStorage.saveAllCards(committed.allCards) }
                         .onFailure { emitMessage("本地保存失败：${it.message}") }
                 }
+                DailyStudyWidgetProvider.requestWidgetUpdate(getApplication())
                 refreshOfflineMetricsAndCatalog(refreshOfflineCounts = true)
                 emitMessage("成功生成 ${generatedCards.size} 张新卡片")
             }.onFailure { error ->
@@ -383,12 +405,14 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
                             isGeneratorExpanded = false,
                             pasteSourceText = "",
                             reviewingHistoryCardId = null,
+                            pagerTargetCardId = null,
                             pagerJumpVersion = prev.pagerJumpVersion + 1,
                         ).withComputedWeeklyStats()
                     }
                     runCatching { cardStorage.saveAllCards(committed.allCards) }
                         .onFailure { emitMessage("本地保存失败：${it.message}") }
                 }
+                DailyStudyWidgetProvider.requestWidgetUpdate(getApplication())
                 refreshOfflineMetricsAndCatalog(refreshOfflineCounts = true)
                 val effectiveCount = if (addedCount > 0) addedCount else stamped.size
                 val favHint = if (autoStar) "并已自动加入收藏夹" else ""
@@ -423,6 +447,7 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
                             todayDate = today,
                             isGeneratorExpanded = false,
                             reviewingHistoryCardId = null,
+                            pagerTargetCardId = null,
                             pagerJumpVersion = prev.pagerJumpVersion + 1,
                             prefetchQueueCount = drawn.remainingPrefetchQueue.size,
                         ).withComputedWeeklyStats()
@@ -445,6 +470,7 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
                 return@launch
             }
 
+            DailyStudyWidgetProvider.requestWidgetUpdate(getApplication())
             refreshOfflineMetricsAndCatalog(refreshOfflineCounts = true)
 
             val sourceParts = buildList {
@@ -570,27 +596,30 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
     fun selectQuizOption(cardId: String, optionIndex: Int) {
         val card = _uiState.value.allCards.firstOrNull { it.id == cardId } ?: return
         val isCorrect = optionIndex == card.quiz.correctIndex
-        val shouldMarkMastered = isCorrect && !card.isMastered
+        val alreadyAnswered = _uiState.value.quizSelections.containsKey(cardId)
 
         updateState { state ->
             val nextSelections = state.quizSelections + (cardId to optionIndex)
-            val nextCards = if (shouldMarkMastered) {
-                state.allCards.map { item ->
-                    if (item.id == cardId) item.copy(isMastered = true) else item
+            val nextCards = state.allCards.map { item ->
+                if (item.id != cardId) {
+                    item
+                } else if (isCorrect) {
+                    StudyCardOperations.scheduleOnMastered(item, state.todayDate)
+                } else {
+                    StudyCardOperations.scheduleOnPendingOrWrong(
+                        card = item,
+                        todayDate = state.todayDate,
+                        incrementWrong = !alreadyAnswered,
+                    )
                 }
-            } else {
-                state.allCards
             }
-            val updatedState = state.copy(
+            state.copy(
                 quizSelections = nextSelections,
                 allCards = nextCards,
-            )
-            if (shouldMarkMastered) updatedState.withComputedWeeklyStats() else updatedState
+            ).withComputedWeeklyStats()
         }
 
-        if (shouldMarkMastered) {
-            persistCurrentCards(refreshOfflineCounts = false)
-        }
+        persistCurrentCards(refreshOfflineCounts = false)
     }
 
     fun resetQuizSelection(cardId: String) {
@@ -602,7 +631,17 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
     fun toggleMastered(cardId: String) {
         updateState { state ->
             val nextCards = state.allCards.map { item ->
-                if (item.id == cardId) item.copy(isMastered = !item.isMastered) else item
+                if (item.id != cardId) {
+                    item
+                } else if (!item.isMastered) {
+                    StudyCardOperations.scheduleOnMastered(item, state.todayDate)
+                } else {
+                    StudyCardOperations.scheduleOnPendingOrWrong(
+                        card = item,
+                        todayDate = state.todayDate,
+                        incrementWrong = false,
+                    )
+                }
             }
             state.copy(allCards = nextCards).withComputedWeeklyStats()
         }
@@ -610,11 +649,23 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun setCardMastered(cardId: String, mastered: Boolean) {
-        val card = _uiState.value.allCards.firstOrNull { it.id == cardId } ?: return
-        if (card.isMastered != mastered) {
+        val stateBefore = _uiState.value
+        val card = stateBefore.allCards.firstOrNull { it.id == cardId } ?: return
+        val shouldScheduleDueAgain = mastered && StudyCardOperations.isDueForReview(card, stateBefore.todayDate)
+        if (card.isMastered != mastered || shouldScheduleDueAgain) {
             updateState { state ->
                 val nextCards = state.allCards.map { item ->
-                    if (item.id == cardId) item.copy(isMastered = mastered) else item
+                    if (item.id != cardId) {
+                        item
+                    } else if (mastered) {
+                        StudyCardOperations.scheduleOnMastered(item, state.todayDate)
+                    } else {
+                        StudyCardOperations.scheduleOnPendingOrWrong(
+                            card = item,
+                            todayDate = state.todayDate,
+                            incrementWrong = false,
+                        )
+                    }
                 }
                 state.copy(allCards = nextCards).withComputedWeeklyStats()
             }
@@ -624,6 +675,20 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
             if (mastered) "「${card.targetTerm}」已标记为已掌握"
             else "「${card.targetTerm}」已标记为待复习",
         )
+    }
+
+    fun updateCardPersonalNote(cardId: String, rawNote: String) {
+        val cleaned = rawNote.trim()
+        val target = _uiState.value.allCards.firstOrNull { it.id == cardId } ?: return
+        if (target.personalNote == cleaned) return
+        updateState { state ->
+            val nextCards = state.allCards.map { item ->
+                if (item.id == cardId) item.copy(personalNote = cleaned) else item
+            }
+            state.copy(allCards = nextCards)
+        }
+        persistCurrentCards(refreshOfflineCounts = false)
+        emitMessage(if (cleaned.isNotEmpty()) "已保存项目备注" else "已清空项目备注")
     }
 
     fun toggleFavorite(cardId: String, allowUndoSnackbar: Boolean = false) {
@@ -716,6 +781,87 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
         updateState { it.copy(historyFilter = filter) }
     }
 
+    fun selectHistoryScenarioFilter(scenario: StudyScenario) {
+        updateState { it.copy(historyScenarioFilter = scenario) }
+    }
+
+    fun resetHistoryFilters() {
+        updateState {
+            it.copy(
+                historySearchQuery = "",
+                historyFilter = HistoryFilter.ALL,
+                historyScenarioFilter = StudyScenario.MIXED,
+            )
+        }
+    }
+
+    fun startHistoryDueReview(startCardId: String? = null) {
+        val state = _uiState.value
+        val deck = state.dueReviewCards
+        if (deck.isEmpty()) {
+            emitMessage("今日暂无到期复习词条，继续保持节奏")
+            return
+        }
+        val startIndex = startCardId
+            ?.let { id -> deck.indexOfFirst { it.id == id }.takeIf { it >= 0 } }
+            ?: 0
+        updateState {
+            it.copy(
+                currentTab = AppTab.HISTORY,
+                isDeckBrowserOpen = false,
+                historyDueReviewCardIds = deck.map { card -> card.id },
+                historyDueReviewInitialIndex = startIndex,
+            )
+        }
+    }
+
+    fun exitHistoryDueReview() {
+        updateState {
+            it.copy(
+                historyDueReviewCardIds = emptyList(),
+                historyDueReviewInitialIndex = 0,
+            )
+        }
+    }
+
+    /**
+     * 响应桌面小组件点击事件，直达目标词卡。
+     */
+    fun openCardFromWidget(cardId: String) {
+        val trimmed = cardId.trim()
+        if (trimmed.isEmpty()) {
+            updateState {
+                it.copy(
+                    currentTab = AppTab.TODAY,
+                    isDeckBrowserOpen = false,
+                )
+            }
+            return
+        }
+        val state = _uiState.value
+        val target = state.allCards.firstOrNull { it.id == trimmed }
+        if (target == null) {
+            updateState {
+                it.copy(
+                    currentTab = AppTab.TODAY,
+                    isDeckBrowserOpen = false,
+                )
+            }
+            return
+        }
+        val isTodayCard = target.createdDate == state.todayDate
+        updateState { prev ->
+            prev.copy(
+                currentTab = AppTab.TODAY,
+                isDeckBrowserOpen = false,
+                isGeneratorExpanded = false,
+                reviewingHistoryCardId = if (isTodayCard) null else target.id,
+                pagerTargetCardId = if (isTodayCard) target.id else null,
+                pagerJumpVersion = if (isTodayCard) prev.pagerJumpVersion + 1 else prev.pagerJumpVersion,
+            )
+        }
+    }
+
     /**
      * Opens a history card inside the Today tab's review mode without modifying timestamps
      * or reordering the underlying history list.
@@ -739,6 +885,7 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
             val remaining = state.allCards.filterNot { it.id == cardId }
             val nextReviewId = if (state.reviewingHistoryCardId == cardId) null else state.reviewingHistoryCardId
             val nextFavoriteReviewIds = state.favoriteReviewCardIds.filterNot { it == cardId }
+            val nextHistoryDueIds = state.historyDueReviewCardIds.filterNot { it == cardId }
             val hasTodayCards = remaining.any { it.createdDate == state.todayDate }
             state.copy(
                 allCards = remaining,
@@ -747,8 +894,11 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
                 favoriteReviewInitialIndex = if (nextFavoriteReviewIds.isEmpty()) 0 else {
                     state.favoriteReviewInitialIndex.coerceAtMost(nextFavoriteReviewIds.lastIndex)
                 },
+                historyDueReviewCardIds = nextHistoryDueIds,
+                historyDueReviewInitialIndex = if (nextHistoryDueIds.isEmpty()) 0 else {
+                    state.historyDueReviewInitialIndex.coerceAtMost(nextHistoryDueIds.lastIndex)
+                },
                 quizSelections = state.quizSelections - cardId,
-                isGeneratorExpanded = if (!hasTodayCards) true else state.isGeneratorExpanded,
             ).withComputedWeeklyStats()
         }
         persistCurrentCards(refreshOfflineCounts = true)
@@ -883,6 +1033,7 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
                 offlineRepository.removeCardFromPrefetchQueue(normalizedKey)
             }
 
+            DailyStudyWidgetProvider.requestWidgetUpdate(getApplication())
             refreshOfflineMetricsAndCatalog(
                 refreshOfflineCounts = true,
                 refreshQueueCount = true,
@@ -1006,6 +1157,7 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
                 summary
             }
             result.onSuccess { summary ->
+                DailyStudyWidgetProvider.requestWidgetUpdate(getApplication())
                 refreshOfflineMetricsAndCatalog(refreshOfflineCounts = true)
                 emitMessage(
                     "导入完成：新增 ${summary.addedCount} 张，跳过重复 ${summary.skippedCount} 张（共 ${summary.totalAfterImport} 张）",
@@ -1040,6 +1192,7 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
                             todayDate = today,
                             isGeneratorExpanded = if (todayCount > 0) false else prev.isGeneratorExpanded,
                             reviewingHistoryCardId = null,
+                            pagerTargetCardId = null,
                             pagerJumpVersion = prev.pagerJumpVersion + 1,
                             dailySummary = null,
                             dailySummaryFingerprint = "",
@@ -1056,6 +1209,7 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
                 return@launch
             }
             settingsStorage.markDemoDataSeeded()
+            DailyStudyWidgetProvider.requestWidgetUpdate(getApplication())
             refreshOfflineMetricsAndCatalog(refreshOfflineCounts = true)
             emitMessage("已载入 $addedCount 张 IT 日语测试词卡（今日 $todayCount 张，历史共 $totalAfter 张）")
         }
@@ -1070,8 +1224,10 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
                         reviewingHistoryCardId = null,
                         favoriteReviewCardIds = emptyList(),
                         favoriteReviewInitialIndex = 0,
+                        historyDueReviewCardIds = emptyList(),
+                        historyDueReviewInitialIndex = 0,
                         quizSelections = emptyMap(),
-                        isGeneratorExpanded = true,
+                        isGeneratorExpanded = false,
                         dailySummary = null,
                         dailySummaryError = null,
                         dailySummaryFingerprint = "",
@@ -1080,6 +1236,7 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
                 runCatching { cardStorage.saveAllCards(emptyList()) }
                     .onFailure { emitMessage("本地清空失败：${it.message}") }
             }
+            DailyStudyWidgetProvider.requestWidgetUpdate(getApplication())
             refreshOfflineMetricsAndCatalog(refreshOfflineCounts = true)
             emitMessage("已清空全部本地卡片")
         }
@@ -1229,12 +1386,13 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
         updateState { prev ->
             prev.copy(
                 todayDate = currentDate,
-                isGeneratorExpanded = if (!hasTodayCards) true else prev.isGeneratorExpanded,
+                isGeneratorExpanded = false,
                 dailySummary = null,
                 dailySummaryError = null,
                 dailySummaryFingerprint = "",
             ).withComputedWeeklyStats()
         }
+        DailyStudyWidgetProvider.requestWidgetUpdate(getApplication())
     }
 
     /**
@@ -1249,6 +1407,7 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
                 runCatching { cardStorage.saveAllCards(latest) }
                     .onFailure { emitMessage("本地保存失败：${it.message}") }
             }
+            DailyStudyWidgetProvider.requestWidgetUpdate(getApplication())
             refreshOfflineMetricsAndCatalog(refreshOfflineCounts = refreshOfflineCounts)
         }
     }

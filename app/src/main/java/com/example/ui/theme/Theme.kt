@@ -1,7 +1,11 @@
 package com.example.ui.theme
 
 import android.os.Build
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.darkColorScheme
@@ -9,9 +13,11 @@ import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
-import androidx.compose.foundation.shape.RoundedCornerShape
 
 private val DarkColorScheme = darkColorScheme(
     primary = IndigoPrimaryDark,
@@ -91,12 +97,56 @@ val AppShapes = Shapes(
 )
 
 @Composable
+private fun animateThemeColor(target: Color, reducedMotion: Boolean): Color {
+    if (reducedMotion) return target
+    val animated by animateColorAsState(
+        targetValue = target,
+        animationSpec = tween(durationMillis = 220, easing = AppMotion.StandardEasing),
+        label = "theme_color_transition",
+    )
+    return animated
+}
+
+@Composable
+private fun ColorScheme.animated(reducedMotion: Boolean): ColorScheme {
+    if (reducedMotion) return this
+    return copy(
+        primary = animateThemeColor(primary, reducedMotion),
+        onPrimary = animateThemeColor(onPrimary, reducedMotion),
+        primaryContainer = animateThemeColor(primaryContainer, reducedMotion),
+        onPrimaryContainer = animateThemeColor(onPrimaryContainer, reducedMotion),
+        secondary = animateThemeColor(secondary, reducedMotion),
+        onSecondary = animateThemeColor(onSecondary, reducedMotion),
+        secondaryContainer = animateThemeColor(secondaryContainer, reducedMotion),
+        onSecondaryContainer = animateThemeColor(onSecondaryContainer, reducedMotion),
+        tertiary = animateThemeColor(tertiary, reducedMotion),
+        onTertiary = animateThemeColor(onTertiary, reducedMotion),
+        tertiaryContainer = animateThemeColor(tertiaryContainer, reducedMotion),
+        onTertiaryContainer = animateThemeColor(onTertiaryContainer, reducedMotion),
+        background = animateThemeColor(background, reducedMotion),
+        onBackground = animateThemeColor(onBackground, reducedMotion),
+        surface = animateThemeColor(surface, reducedMotion),
+        onSurface = animateThemeColor(onSurface, reducedMotion),
+        surfaceVariant = animateThemeColor(surfaceVariant, reducedMotion),
+        onSurfaceVariant = animateThemeColor(onSurfaceVariant, reducedMotion),
+        surfaceContainerLowest = animateThemeColor(surfaceContainerLowest, reducedMotion),
+        surfaceContainerLow = animateThemeColor(surfaceContainerLow, reducedMotion),
+        surfaceContainer = animateThemeColor(surfaceContainer, reducedMotion),
+        surfaceContainerHigh = animateThemeColor(surfaceContainerHigh, reducedMotion),
+        surfaceContainerHighest = animateThemeColor(surfaceContainerHighest, reducedMotion),
+        outline = animateThemeColor(outline, reducedMotion),
+        outlineVariant = animateThemeColor(outlineVariant, reducedMotion),
+    )
+}
+
+@Composable
 fun ItJapaneseCardsTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
     dynamicColor: Boolean = false,
     content: @Composable () -> Unit,
 ) {
-    val colorScheme = when {
+    val reducedMotion = rememberSystemReducedMotion()
+    val targetScheme = when {
         dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
             val context = LocalContext.current
             if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
@@ -104,11 +154,14 @@ fun ItJapaneseCardsTheme(
         darkTheme -> DarkColorScheme
         else -> LightColorScheme
     }
+    val animatedScheme = targetScheme.animated(reducedMotion = reducedMotion)
 
-    MaterialTheme(
-        colorScheme = colorScheme,
-        typography = AppTypography,
-        shapes = AppShapes,
-        content = content,
-    )
+    CompositionLocalProvider(LocalReducedMotion provides reducedMotion) {
+        MaterialTheme(
+            colorScheme = animatedScheme,
+            typography = AppTypography,
+            shapes = AppShapes,
+            content = content,
+        )
+    }
 }

@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="widget_surface">#131927</color>
+    <color name="widget_stroke">#28334A</color>
+    <color name="widget_badge_bg">#1E2942</color>
+    <color name="widget_badge_text">#9FB8FF</color>
+    <color name="widget_due_bg">#3A201B</color>
+    <color name="widget_due_text">#FFB4A3</color>
+    <color name="widget_title_text">#F3F4F6</color>
+    <color name="widget_kana_text">#9FB8FF</color>
+    <color name="widget_body_text">#C7D0DF</color>
+    <color name="widget_muted_text">#8B97AD</color>
+    <color name="widget_progress_track">#222C42</color>
+    <color name="widget_progress_fill">#5EEAD4</color>
+</resources>

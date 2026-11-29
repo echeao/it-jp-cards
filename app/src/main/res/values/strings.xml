@@ -17,4 +17,13 @@
     <string name="cd_exit_favorites_review">返回收藏列表</string>
     <string name="cd_stop_speaking">停止朗读</string>
     <string name="cd_test_tts_voice">试听日语自然发音</string>
+    <string name="recall_mask_on">遮罩：开</string>
+    <string name="recall_mask_off">遮罩：关</string>
+    <string name="cd_toggle_recall_mask">切换主动回忆释义遮罩</string>
+    <string name="cd_edit_personal_note">编辑个人项目备注</string>
+    <string name="widget_daily_study_label">今日一词 · 学习进度</string>
+    <string name="widget_daily_study_description">在桌面展示今日 IT 日语精选词条、到期复习数与今日掌握进度</string>
+    <string name="widget_next_card">换一词</string>
+    <string name="widget_next_card_desc">切换下一张推荐词卡</string>
+    <string name="cd_back_to_settings">返回设置首页</string>
 </resources>

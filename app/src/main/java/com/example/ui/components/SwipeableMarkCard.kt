@@ -1,9 +1,13 @@
 package com.example.ui.components
 
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.draggable
@@ -12,7 +16,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -34,12 +37,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.example.ui.theme.AppMotion
+import com.example.ui.theme.LocalReducedMotion
 import kotlinx.coroutines.launch
 import kotlin.math.absoluteValue
 
@@ -47,7 +51,7 @@ import kotlin.math.absoluteValue
  * Wraps a flashcard with conflict-free horizontal swipe-to-mark physics:
  * - Dragging RIGHT marks the card as Mastered (已掌握)
  * - Dragging LEFT marks the card as Pending Review (待复习)
- * Coexists cleanly with inner vertical scrolling via Orientation.Horizontal draggable.
+ * Includes rubber-band damping past threshold, badge pop, and layered haptics.
  */
 @Composable
 fun SwipeableMarkCard(
@@ -60,7 +64,8 @@ fun SwipeableMarkCard(
 ) {
     val scope = rememberCoroutineScope()
     val density = LocalDensity.current
-    val haptic = LocalHapticFeedback.current
+    val view = LocalView.current
+    val reducedMotion = LocalReducedMotion.current
 
     val triggerDistancePx = with(density) { 104.dp.toPx() }
     val maxDragPx = with(density) { 190.dp.toPx() }
@@ -68,11 +73,22 @@ fun SwipeableMarkCard(
     val flickVelocityPx = with(density) { 680.dp.toPx() }
 
     val offsetX = remember(cardId) { Animatable(0f) }
+    val thresholdPop = remember(cardId) { Animatable(1f) }
     var crossedThreshold by remember(cardId) { mutableStateOf(false) }
 
     LaunchedEffect(enabled) {
         if (!enabled && offsetX.value != 0f) {
             offsetX.snapTo(0f)
+        }
+    }
+
+    LaunchedEffect(crossedThreshold, reducedMotion) {
+        if (crossedThreshold && !reducedMotion) {
+            thresholdPop.snapTo(0.94f)
+            thresholdPop.animateTo(1.14f, tween(100, easing = AppMotion.EmphasizedDecelerate))
+            thresholdPop.animateTo(1f, AppMotion.celebrationSpring())
+        } else {
+            thresholdPop.snapTo(1f)
         }
     }
 
@@ -83,13 +99,19 @@ fun SwipeableMarkCard(
 
     val draggableState = rememberDraggableState { delta ->
         scope.launch {
-            val next = (offsetX.value + delta).coerceIn(-maxDragPx, maxDragPx)
+            val current = offsetX.value
+            val dampedDelta = if (current.absoluteValue > triggerDistancePx && (current * delta > 0f)) {
+                delta * 0.42f
+            } else {
+                delta
+            }
+            val next = (current + dampedDelta).coerceIn(-maxDragPx, maxDragPx)
             offsetX.snapTo(next)
 
             val nowCrossed = next.absoluteValue >= triggerDistancePx
             if (nowCrossed && !crossedThreshold) {
                 crossedThreshold = true
-                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                StationeryHaptics.lightTap(view)
             } else if (!nowCrossed && crossedThreshold) {
                 crossedThreshold = false
             }
@@ -136,7 +158,7 @@ fun SwipeableMarkCard(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                     modifier = Modifier.graphicsLayer {
-                        val badgeScale = 0.82f + progress * 0.24f
+                        val badgeScale = (0.82f + progress * 0.22f) * thresholdPop.value
                         scaleX = badgeScale
                         scaleY = badgeScale
                         alpha = (0.4f + progress * 0.6f).coerceIn(0f, 1f)
@@ -160,16 +182,26 @@ fun SwipeableMarkCard(
                             modifier = Modifier.size(26.dp),
                         )
                     }
-                    Text(
-                        text = when {
-                            isSwipingRight && progress >= 1f -> "松手标记已掌握"
-                            isSwipingRight -> "右滑 · 已掌握"
-                            progress >= 1f -> "松手标记待复习"
-                            else -> "左滑 · 待复习"
+                    val statusText = when {
+                        isSwipingRight && progress >= 1f -> "松手标记已掌握"
+                        isSwipingRight -> "右滑 · 已掌握"
+                        progress >= 1f -> "松手标记待复习"
+                        else -> "左滑 · 待复习"
+                    }
+                    AnimatedContent(
+                        targetState = statusText,
+                        transitionSpec = {
+                            fadeIn(tween(120, easing = AppMotion.EmphasizedDecelerate)) togetherWith
+                                fadeOut(tween(75, easing = AppMotion.EmphasizedAccelerate))
                         },
-                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-                        color = contentColor,
-                    )
+                        label = "swipe_status_label_fade",
+                    ) { label ->
+                        Text(
+                            text = label,
+                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                            color = contentColor,
+                        )
+                    }
                 }
             }
         }
@@ -180,7 +212,7 @@ fun SwipeableMarkCard(
                 .fillMaxSize()
                 .graphicsLayer {
                     translationX = offsetX.value
-                    rotationZ = (offsetX.value / 46f).coerceIn(-7.5f, 7.5f)
+                    rotationZ = if (reducedMotion) 0f else (offsetX.value / 46f).coerceIn(-7.5f, 7.5f)
                 }
                 .then(
                     if (enabled) {
@@ -198,7 +230,7 @@ fun SwipeableMarkCard(
 
                                     when {
                                         triggerMastered -> {
-                                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                            StationeryHaptics.confirm(view)
                                             offsetX.animateTo(
                                                 targetValue = triggerDistancePx * 1.25f,
                                                 animationSpec = tween(durationMillis = 100),
@@ -214,7 +246,7 @@ fun SwipeableMarkCard(
                                         }
 
                                         triggerPending -> {
-                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            StationeryHaptics.lightTap(view)
                                             offsetX.animateTo(
                                                 targetValue = -triggerDistancePx * 1.25f,
                                                 animationSpec = tween(durationMillis = 100),
@@ -232,10 +264,7 @@ fun SwipeableMarkCard(
                                         else -> {
                                             offsetX.animateTo(
                                                 targetValue = 0f,
-                                                animationSpec = spring(
-                                                    dampingRatio = Spring.DampingRatioMediumBouncy,
-                                                    stiffness = Spring.StiffnessMedium,
-                                                ),
+                                                animationSpec = AppMotion.snappySpring(),
                                             )
                                         }
                                     }

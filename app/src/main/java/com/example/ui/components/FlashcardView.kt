@@ -1,7 +1,16 @@
 package com.example.ui.components
 
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
@@ -10,8 +19,12 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -31,16 +44,20 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -49,9 +66,9 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -63,6 +80,7 @@ import com.example.model.ReadingFontScale
 import com.example.model.StudyCard
 import com.example.ui.theme.AppMotion
 import com.example.ui.theme.JetBrainsMonoFontFamily
+import com.example.ui.theme.LocalReducedMotion
 import com.example.ui.theme.scenarioColorTokensFor
 import kotlinx.coroutines.launch
 
@@ -80,12 +98,40 @@ fun FlashcardView(
     onToggleFavorite: () -> Unit,
     modifier: Modifier = Modifier,
     showSwipeHint: Boolean = false,
+    isRecallMaskEnabled: Boolean = false,
+    onSavePersonalNote: ((String) -> Unit)? = null,
 ) {
     val scrollState = rememberScrollState()
     val coroutineScope = rememberCoroutineScope()
-    val haptic = LocalHapticFeedback.current
+    val view = LocalView.current
+    val reducedMotion = LocalReducedMotion.current
     val scenarioColors = scenarioColorTokensFor(card.category)
     val scaleFactor = fontScale.multiplier
+
+    var isRevealed by remember(card.id, isRecallMaskEnabled) {
+        mutableStateOf(!isRecallMaskEnabled)
+    }
+    LaunchedEffect(selectedQuizOption) {
+        if (selectedQuizOption != null) {
+            isRevealed = true
+        }
+    }
+    val isContentMasked = isRecallMaskEnabled && !isRevealed
+
+    // Restrained mint sheen sweep across header when transitioning !mastered -> mastered on the same card
+    var previousMastered by remember(card.id) { mutableStateOf(card.isMastered) }
+    val masteredSheen = remember(card.id) { Animatable(-0.35f) }
+    LaunchedEffect(card.id, card.isMastered, reducedMotion) {
+        if (card.isMastered && !previousMastered && !reducedMotion) {
+            masteredSheen.snapTo(-0.35f)
+            masteredSheen.animateTo(
+                targetValue = 1.35f,
+                animationSpec = tween(durationMillis = 620, easing = AppMotion.EmphasizedDecelerate),
+            )
+            masteredSheen.snapTo(-0.35f)
+        }
+        previousMastered = card.isMastered
+    }
 
     LaunchedEffect(card.id) {
         scrollState.scrollTo(0)
@@ -102,6 +148,11 @@ fun FlashcardView(
             scrollState.value > 8
         }
     }
+    val dividerScrollFactor by animateFloatAsState(
+        targetValue = if (isScrolledDown) 1f else 0f,
+        animationSpec = tween(durationMillis = AppMotion.DURATION_FAST, easing = AppMotion.StandardEasing),
+        label = "flashcard_divider_blend",
+    )
 
     val isTermSpeaking = speakingText != null && speakingText == card.targetTerm.trim()
     val isExampleSpeaking = speakingText != null && speakingText == card.exampleSentence.trim()
@@ -141,6 +192,7 @@ fun FlashcardView(
         BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
             val isCompactHeight = maxHeight < 420.dp
 
+            val secondaryColor = MaterialTheme.colorScheme.secondary
             Column(modifier = Modifier.fillMaxSize()) {
                 // ==================== 顶部词条区 (Editorial Frosted Atmosphere Header) ====================
                 Column(
@@ -174,6 +226,22 @@ fun FlashcardView(
                                 center = arcCenter,
                                 style = Stroke(width = 0.7.dp.toPx()),
                             )
+                            val sheen = masteredSheen.value
+                            if (sheen > -0.3f && sheen < 1.3f) {
+                                val cx = size.width * sheen
+                                val band = size.width * 0.42f
+                                drawRect(
+                                    brush = Brush.linearGradient(
+                                        colors = listOf(
+                                            Color.Transparent,
+                                            secondaryColor.copy(alpha = if (isDarkSurface) 0.22f else 0.16f),
+                                            Color.Transparent,
+                                        ),
+                                        start = Offset(cx - band / 2f, 0f),
+                                        end = Offset(cx + band / 2f, size.height),
+                                    ),
+                                )
+                            }
                         }
                         .padding(
                             start = 18.dp,
@@ -224,6 +292,22 @@ fun FlashcardView(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
+                            if (card.wrongCount > 0) {
+                                Surface(
+                                    shape = RoundedCornerShape(50),
+                                    color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.85f),
+                                    contentColor = MaterialTheme.colorScheme.onErrorContainer,
+                                ) {
+                                    Text(
+                                        text = "错 ${card.wrongCount}",
+                                        style = MaterialTheme.typography.labelSmall.copy(
+                                            fontWeight = FontWeight.SemiBold,
+                                            fontFamily = JetBrainsMonoFontFamily,
+                                        ),
+                                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
+                                    )
+                                }
+                            }
                             Box(contentAlignment = Alignment.CenterEnd) {
                                 androidx.compose.animation.AnimatedVisibility(
                                     visible = card.isMastered,
@@ -283,16 +367,15 @@ fun FlashcardView(
                             }
 
                             FavoriteStarButton(
+                                itemKey = card.id,
                                 isFavorite = card.isFavorite,
                                 compact = isCompactHeight,
                                 onClick = {
-                                    haptic.performHapticFeedback(
-                                        if (card.isFavorite) {
-                                            HapticFeedbackType.TextHandleMove
-                                        } else {
-                                            HapticFeedbackType.LongPress
-                                        },
-                                    )
+                                    if (card.isFavorite) {
+                                        StationeryHaptics.lightTap(view)
+                                    } else {
+                                        StationeryHaptics.confirm(view)
+                                    }
                                     onToggleFavorite()
                                 },
                                 modifier = Modifier.testTag("favorite_star_button"),
@@ -369,36 +452,98 @@ fun FlashcardView(
                     } else {
                         MaterialTheme.typography.titleMedium
                     }
-                    Text(
-                        text = card.meaningCn,
-                        style = meaningStyle.scaledBy(scaleFactor),
-                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.78f),
-                    )
+                    AnimatedContent(
+                        targetState = isContentMasked,
+                        transitionSpec = {
+                            if (reducedMotion) {
+                                fadeIn(tween(110)) togetherWith fadeOut(tween(80))
+                            } else if (!targetState) {
+                                (fadeIn(tween(200, easing = AppMotion.EmphasizedDecelerate)) +
+                                    slideInVertically(
+                                        animationSpec = tween(210, easing = AppMotion.EmphasizedDecelerate),
+                                        initialOffsetY = { it / 4 },
+                                    ) +
+                                    scaleIn(
+                                        initialScale = 0.97f,
+                                        animationSpec = tween(200, easing = AppMotion.EmphasizedDecelerate),
+                                    )) togetherWith fadeOut(tween(110, easing = AppMotion.EmphasizedAccelerate))
+                            } else {
+                                fadeIn(tween(160, easing = AppMotion.StandardEasing)) togetherWith
+                                    fadeOut(tween(110, easing = AppMotion.EmphasizedAccelerate))
+                            }
+                        },
+                        modifier = Modifier.animateContentSize(
+                            animationSpec = if (reducedMotion) tween(AppMotion.DURATION_INSTANT) else AppMotion.gentleSpring(),
+                        ),
+                        label = "meaning_mask_transition",
+                    ) { masked ->
+                        if (masked) {
+                            val revealInteraction = remember { MutableInteractionSource() }
+                            Surface(
+                                onClick = {
+                                    StationeryHaptics.lightTap(view)
+                                    isRevealed = true
+                                },
+                                interactionSource = revealInteraction,
+                                shape = RoundedCornerShape(12.dp),
+                                color = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = if (isDarkSurface) 0.55f else 0.72f),
+                                contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+                                border = BorderStroke(
+                                    width = 1.dp,
+                                    color = MaterialTheme.colorScheme.tertiary.copy(alpha = 0.28f),
+                                ),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .minimumInteractiveComponentSize()
+                                    .pressScale(revealInteraction, pressedScale = 0.975f)
+                                    .testTag("recall_reveal_button"),
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Visibility,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(16.dp),
+                                    )
+                                    Text(
+                                        text = "点击揭晓释义与解析",
+                                        style = MaterialTheme.typography.labelLarge.copy(
+                                            fontWeight = FontWeight.Medium,
+                                        ),
+                                    )
+                                }
+                            }
+                        } else {
+                            Text(
+                                text = card.meaningCn,
+                                style = meaningStyle.scaledBy(scaleFactor),
+                                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.78f),
+                                modifier = Modifier.testTag("card_meaning_cn"),
+                            )
+                        }
+                    }
                 }
 
-                // Feathered Editorial Divider (crispens gently when scrolled)
+                // Feathered Editorial Divider (smoothly blends edge alpha as body scrolls)
+                val edgeAlpha = 0.45f * dividerScrollFactor
+                val centerAlpha = 0.65f + 0.20f * dividerScrollFactor
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(1.dp)
                         .background(
-                            if (isScrolledDown) {
-                                Brush.horizontalGradient(
-                                    colors = listOf(
-                                        outlineVariant.copy(alpha = 0.45f),
-                                        outlineVariant.copy(alpha = 0.85f),
-                                        outlineVariant.copy(alpha = 0.45f),
-                                    ),
-                                )
-                            } else {
-                                Brush.horizontalGradient(
-                                    colors = listOf(
-                                        Color.Transparent,
-                                        outlineVariant.copy(alpha = 0.65f),
-                                        Color.Transparent,
-                                    ),
-                                )
-                            },
+                            Brush.horizontalGradient(
+                                colors = listOf(
+                                    outlineVariant.copy(alpha = edgeAlpha),
+                                    outlineVariant.copy(alpha = centerAlpha),
+                                    outlineVariant.copy(alpha = edgeAlpha),
+                                ),
+                            ),
                         ),
                 )
 
@@ -432,6 +577,7 @@ fun FlashcardView(
                                 surfaceColor = surfaceColor,
                                 outlineVariant = outlineVariant,
                                 onSpeakExample = { onSpeakJapanese(card.exampleSentence) },
+                                isContentMasked = isContentMasked,
                             )
                         }
 
@@ -439,6 +585,8 @@ fun FlashcardView(
                             logicBreakdown = card.logicBreakdown,
                             scaleFactor = scaleFactor,
                             isDarkSurface = isDarkSurface,
+                            isContentMasked = isContentMasked,
+                            onReveal = { isRevealed = true },
                         )
 
                         FlashcardQuizSection(
@@ -448,6 +596,15 @@ fun FlashcardView(
                             onSelectQuizOption = onSelectQuizOption,
                             onResetQuiz = onResetQuiz,
                         )
+
+                        if (onSavePersonalNote != null) {
+                            FlashcardPersonalNoteSection(
+                                cardId = card.id,
+                                personalNote = card.personalNote,
+                                scaleFactor = scaleFactor,
+                                onSaveNote = onSavePersonalNote,
+                            )
+                        }
 
                         Box(
                             modifier = Modifier
@@ -464,20 +621,29 @@ fun FlashcardView(
                                 ),
                         )
 
-                        FlashcardMasteredToggleButton(
-                            isMastered = card.isMastered,
-                            onToggleMastered = onToggleMastered,
-                        )
-
                         if (showSwipeHint) {
-                            Text(
-                                text = "← 左滑标记待复习 · 右滑标记已掌握 →",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f),
-                                textAlign = TextAlign.Center,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .testTag("swipe_gesture_hint_text"),
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                            ) {
+                                Text(
+                                    text = "← 待复习 · 右滑掌握 →",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f),
+                                    modifier = Modifier.testTag("swipe_gesture_hint_text"),
+                                )
+                                FlashcardMasteredToggleButton(
+                                    isMastered = card.isMastered,
+                                    onToggleMastered = onToggleMastered,
+                                    compactForSwipeMode = true,
+                                )
+                            }
+                        } else {
+                            FlashcardMasteredToggleButton(
+                                isMastered = card.isMastered,
+                                onToggleMastered = onToggleMastered,
+                                compactForSwipeMode = false,
                             )
                         }
                     }
@@ -509,12 +675,45 @@ fun FlashcardView(
                     // Soft bottom scroll fade + quick-jump pill when more content (quiz) lies below
                     androidx.compose.animation.AnimatedVisibility(
                         visible = showScrollCue,
-                        enter = fadeIn(tween(180)),
-                        exit = fadeOut(tween(180)),
+                        enter = if (reducedMotion) {
+                            fadeIn(tween(120))
+                        } else {
+                            fadeIn(tween(190, easing = AppMotion.EmphasizedDecelerate)) +
+                                slideInVertically(
+                                    animationSpec = tween(210, easing = AppMotion.EmphasizedDecelerate),
+                                    initialOffsetY = { it / 2 },
+                                )
+                        },
+                        exit = if (reducedMotion) {
+                            fadeOut(tween(100))
+                        } else {
+                            fadeOut(tween(140, easing = AppMotion.EmphasizedAccelerate)) +
+                                slideOutVertically(
+                                    animationSpec = tween(160, easing = AppMotion.EmphasizedAccelerate),
+                                    targetOffsetY = { it / 2 },
+                                )
+                        },
                         modifier = Modifier
                             .align(Alignment.BottomCenter)
                             .fillMaxWidth(),
                     ) {
+                        val cueInteraction = remember { MutableInteractionSource() }
+                        val chevronBob = if (!reducedMotion) {
+                            val infinite = rememberInfiniteTransition(label = "scroll_cue_bob")
+                            val bob by infinite.animateFloat(
+                                initialValue = -1f,
+                                targetValue = 2f,
+                                animationSpec = infiniteRepeatable(
+                                    animation = tween(durationMillis = 980, easing = FastOutSlowInEasing),
+                                    repeatMode = RepeatMode.Reverse,
+                                ),
+                                label = "scroll_cue_chevron_y",
+                            )
+                            bob
+                        } else {
+                            0f
+                        }
+
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -531,16 +730,19 @@ fun FlashcardView(
                         ) {
                             Surface(
                                 onClick = {
+                                    StationeryHaptics.lightTap(view)
                                     coroutineScope.launch {
                                         scrollState.animateScrollTo(scrollState.maxValue)
                                     }
                                 },
+                                interactionSource = cueInteraction,
                                 shape = RoundedCornerShape(16.dp),
                                 color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.95f),
                                 contentColor = MaterialTheme.colorScheme.primary,
                                 shadowElevation = 2.dp,
                                 modifier = Modifier
                                     .padding(bottom = 6.dp)
+                                    .pressScale(cueInteraction, pressedScale = 0.95f)
                                     .testTag("scroll_to_quiz_hint"),
                             ) {
                                 Row(
@@ -555,7 +757,9 @@ fun FlashcardView(
                                     Icon(
                                         imageVector = Icons.Rounded.KeyboardArrowDown,
                                         contentDescription = "下滑查看例句与自测",
-                                        modifier = Modifier.size(15.dp),
+                                        modifier = Modifier
+                                            .size(15.dp)
+                                            .graphicsLayer { translationY = chevronBob.dp.toPx() },
                                     )
                                 }
                             }

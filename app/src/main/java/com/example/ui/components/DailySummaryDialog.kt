@@ -1,6 +1,13 @@
 package com.example.ui.components
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -31,15 +38,21 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.model.DailySummaryResult
 import com.example.model.StudyCard
+import com.example.ui.theme.AppMotion
+import com.example.ui.theme.LocalReducedMotion
 
 @Composable
 fun DailySummaryDialog(
@@ -54,7 +67,10 @@ fun DailySummaryDialog(
     onRefreshSummary: () -> Unit,
     onGoToSettings: () -> Unit,
     onDismiss: () -> Unit,
+    speakingText: String? = null,
 ) {
+    val view = LocalView.current
+    val reducedMotion = LocalReducedMotion.current
     val masteredCount = todayCards.count { it.isMastered }
     val pendingCount = todayCards.size - masteredCount
 
@@ -93,6 +109,13 @@ fun DailySummaryDialog(
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 // 1. AI Review Advice Card
+                val adviceStateKey = when {
+                    isGenerating -> 0
+                    !hasApiKey -> 1
+                    errorMessage != null -> 2
+                    summary != null -> 3
+                    else -> 4
+                }
                 Surface(
                     shape = MaterialTheme.shapes.medium,
                     color = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -102,6 +125,9 @@ fun DailySummaryDialog(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .animateContentSize(
+                                animationSpec = if (reducedMotion) tween(AppMotion.DURATION_INSTANT) else AppMotion.gentleSpring(),
+                            )
                             .padding(12.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
@@ -122,139 +148,177 @@ fun DailySummaryDialog(
                             )
                         }
 
-                        when {
-                            isGenerating -> {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                    modifier = Modifier.padding(vertical = 8.dp),
-                                ) {
-                                    CircularProgressIndicator(
-                                        modifier = Modifier.size(18.dp),
-                                        strokeWidth = 2.dp,
-                                    )
-                                    Text(
-                                        text = "正在结合今日卡片生成日语复习建议…",
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                }
-                            }
-
-                            !hasApiKey -> {
-                                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    Text(
-                                        text = "未配置 Gemini API Key，下方为您展示今日重点词条清单。配置 API Key 后即可自动生成个性化复习建议与日语总结句。",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                    TextButton(
-                                        onClick = {
-                                            onDismiss()
-                                            onGoToSettings()
-                                        },
-                                        modifier = Modifier.testTag("summary_goto_settings_button"),
-                                    ) {
-                                        Text("前往配置 API Key")
-                                    }
-                                }
-                            }
-
-                            errorMessage != null -> {
-                                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        AnimatedContent(
+                            targetState = adviceStateKey,
+                            transitionSpec = {
+                                fadeIn(tween(180, easing = AppMotion.EmphasizedDecelerate)) togetherWith
+                                    fadeOut(tween(100, easing = AppMotion.EmphasizedAccelerate))
+                            },
+                            label = "daily_summary_advice_state",
+                        ) { stateKey ->
+                            when (stateKey) {
+                                0 -> {
                                     Row(
                                         verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                        modifier = Modifier.padding(vertical = 8.dp),
                                     ) {
-                                        Icon(
-                                            imageVector = Icons.Rounded.ErrorOutline,
-                                            contentDescription = null,
-                                            tint = MaterialTheme.colorScheme.error,
-                                            modifier = Modifier.size(16.dp),
+                                        CircularProgressIndicator(
+                                            modifier = Modifier.size(18.dp),
+                                            strokeWidth = 2.dp,
                                         )
                                         Text(
-                                            text = errorMessage,
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.error,
+                                            text = "正在结合今日卡片生成日语复习建议…",
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         )
-                                    }
-                                    TextButton(
-                                        onClick = onRefreshSummary,
-                                        modifier = Modifier.testTag("summary_retry_button"),
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Rounded.Refresh,
-                                            contentDescription = null,
-                                            modifier = Modifier.size(15.dp),
-                                        )
-                                        Spacer(modifier = Modifier.width(4.dp))
-                                        Text("重试生成")
                                     }
                                 }
-                            }
 
-                            summary != null -> {
-                                Text(
-                                    text = summary.reviewAdvice,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                    modifier = Modifier.testTag("summary_advice_text"),
-                                )
-
-                                if (summary.keyFocusPoints.isNotEmpty()) {
-                                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                        summary.keyFocusPoints.forEach { point ->
-                                            Text(
-                                                text = "• $point",
-                                                style = MaterialTheme.typography.bodySmall,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            )
+                                1 -> {
+                                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        Text(
+                                            text = "未配置 Gemini API Key，下方为您展示今日重点词条清单。配置 API Key 后即可自动生成个性化复习建议与日语总结句。",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                        TextButton(
+                                            onClick = {
+                                                StationeryHaptics.lightTap(view)
+                                                onDismiss()
+                                                onGoToSettings()
+                                            },
+                                            modifier = Modifier.testTag("summary_goto_settings_button"),
+                                        ) {
+                                            Text("前往配置 API Key")
                                         }
                                     }
                                 }
 
-                                if (summary.jpClosingSentence.isNotBlank()) {
-                                    Surface(
-                                        shape = RoundedCornerShape(10.dp),
-                                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f),
-                                        modifier = Modifier.fillMaxWidth(),
-                                    ) {
+                                2 -> {
+                                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                         Row(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .padding(start = 10.dp, top = 8.dp, end = 4.dp, bottom = 8.dp),
                                             verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp),
                                         ) {
-                                            Column(
-                                                modifier = Modifier.weight(1f),
-                                                verticalArrangement = Arrangement.spacedBy(2.dp),
-                                            ) {
-                                                Text(
-                                                    text = summary.jpClosingSentence,
-                                                    style = MaterialTheme.typography.bodyMedium.copy(
-                                                        fontWeight = FontWeight.Medium,
-                                                    ),
-                                                    color = MaterialTheme.colorScheme.onPrimaryContainer,
-                                                )
-                                                if (summary.jpClosingTranslation.isNotBlank()) {
-                                                    Text(
-                                                        text = summary.jpClosingTranslation,
-                                                        style = MaterialTheme.typography.bodySmall,
-                                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                    )
+                                            Icon(
+                                                imageVector = Icons.Rounded.ErrorOutline,
+                                                contentDescription = null,
+                                                tint = MaterialTheme.colorScheme.error,
+                                                modifier = Modifier.size(16.dp),
+                                            )
+                                            Text(
+                                                text = errorMessage.orEmpty(),
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.error,
+                                            )
+                                        }
+                                        TextButton(
+                                            onClick = {
+                                                StationeryHaptics.lightTap(view)
+                                                onRefreshSummary()
+                                            },
+                                            modifier = Modifier.testTag("summary_retry_button"),
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.Refresh,
+                                                contentDescription = null,
+                                                modifier = Modifier.size(15.dp),
+                                            )
+                                            Spacer(modifier = Modifier.width(4.dp))
+                                            Text("重试生成")
+                                        }
+                                    }
+                                }
+
+                                3 -> {
+                                    val resolvedSummary = summary
+                                    if (resolvedSummary != null) {
+                                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            Text(
+                                                text = resolvedSummary.reviewAdvice,
+                                                style = MaterialTheme.typography.bodyMedium,
+                                                color = MaterialTheme.colorScheme.onSurface,
+                                                modifier = Modifier.testTag("summary_advice_text"),
+                                            )
+
+                                            if (resolvedSummary.keyFocusPoints.isNotEmpty()) {
+                                                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                                    resolvedSummary.keyFocusPoints.forEach { point ->
+                                                        Text(
+                                                            text = "• $point",
+                                                            style = MaterialTheme.typography.bodySmall,
+                                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                        )
+                                                    }
                                                 }
                                             }
-                                            IconButton(
-                                                onClick = { onSpeakJapanese(summary.jpClosingSentence) },
-                                                modifier = Modifier.testTag("speak_summary_closing_button"),
-                                            ) {
-                                                Icon(
-                                                    imageVector = Icons.AutoMirrored.Rounded.VolumeUp,
-                                                    contentDescription = stringResource(R.string.cd_speak_example),
-                                                    tint = MaterialTheme.colorScheme.primary,
-                                                    modifier = Modifier.size(18.dp),
-                                                )
+
+                                            if (resolvedSummary.jpClosingSentence.isNotBlank()) {
+                                                val isClosingSpeaking = speakingText != null &&
+                                                    speakingText == resolvedSummary.jpClosingSentence.trim()
+                                                val speakInteraction = remember { MutableInteractionSource() }
+                                                Surface(
+                                                    shape = RoundedCornerShape(10.dp),
+                                                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f),
+                                                    modifier = Modifier.fillMaxWidth(),
+                                                ) {
+                                                    Row(
+                                                        modifier = Modifier
+                                                            .fillMaxWidth()
+                                                            .padding(start = 10.dp, top = 8.dp, end = 4.dp, bottom = 8.dp),
+                                                        verticalAlignment = Alignment.CenterVertically,
+                                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                                    ) {
+                                                        Column(
+                                                            modifier = Modifier.weight(1f),
+                                                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                                                        ) {
+                                                            Text(
+                                                                text = resolvedSummary.jpClosingSentence,
+                                                                style = MaterialTheme.typography.bodyMedium.copy(
+                                                                    fontWeight = FontWeight.Medium,
+                                                                ),
+                                                                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                                            )
+                                                            if (resolvedSummary.jpClosingTranslation.isNotBlank()) {
+                                                                Text(
+                                                                    text = resolvedSummary.jpClosingTranslation,
+                                                                    style = MaterialTheme.typography.bodySmall,
+                                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                                )
+                                                            }
+                                                        }
+                                                        IconButton(
+                                                            onClick = {
+                                                                StationeryHaptics.lightTap(view)
+                                                                onSpeakJapanese(resolvedSummary.jpClosingSentence)
+                                                            },
+                                                            interactionSource = speakInteraction,
+                                                            modifier = Modifier
+                                                                .pressScale(speakInteraction, pressedScale = 0.90f)
+                                                                .testTag("speak_summary_closing_button"),
+                                                        ) {
+                                                            if (isClosingSpeaking) {
+                                                                StationeryAudioWave(
+                                                                    isPlaying = true,
+                                                                    color = MaterialTheme.colorScheme.primary,
+                                                                    size = 18.dp,
+                                                                    modifier = Modifier.semantics {
+                                                                        contentDescription = "停止朗读"
+                                                                    },
+                                                                )
+                                                            } else {
+                                                                Icon(
+                                                                    imageVector = Icons.AutoMirrored.Rounded.VolumeUp,
+                                                                    contentDescription = stringResource(R.string.cd_speak_example),
+                                                                    tint = MaterialTheme.colorScheme.primary,
+                                                                    modifier = Modifier.size(18.dp),
+                                                                )
+                                                            }
+                                                        }
+                                                    }
+                                                }
                                             }
                                         }
                                     }
@@ -318,16 +382,35 @@ fun DailySummaryDialog(
                                 )
                             }
 
+                            val isTermSpeaking = speakingText != null && speakingText == card.targetTerm.trim()
+                            val termSpeakInteraction = remember(card.id) { MutableInteractionSource() }
                             IconButton(
-                                onClick = { onSpeakJapanese(card.targetTerm) },
-                                modifier = Modifier.size(36.dp),
+                                onClick = {
+                                    StationeryHaptics.lightTap(view)
+                                    onSpeakJapanese(card.targetTerm)
+                                },
+                                interactionSource = termSpeakInteraction,
+                                modifier = Modifier
+                                    .size(36.dp)
+                                    .pressScale(termSpeakInteraction, pressedScale = 0.90f),
                             ) {
-                                Icon(
-                                    imageVector = Icons.AutoMirrored.Rounded.VolumeUp,
-                                    contentDescription = stringResource(R.string.cd_speak_term),
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.size(18.dp),
-                                )
+                                if (isTermSpeaking) {
+                                    StationeryAudioWave(
+                                        isPlaying = true,
+                                        color = MaterialTheme.colorScheme.primary,
+                                        size = 18.dp,
+                                        modifier = Modifier.semantics {
+                                            contentDescription = "停止朗读"
+                                        },
+                                    )
+                                } else {
+                                    Icon(
+                                        imageVector = Icons.AutoMirrored.Rounded.VolumeUp,
+                                        contentDescription = stringResource(R.string.cd_speak_term),
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                }
                             }
                         }
                         if (index < sortedForRecap.lastIndex) {

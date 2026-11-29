@@ -18,19 +18,20 @@ app/src/main/
 │   │   └── it_jp_master_expansion_489.json     # 内置 489 张精校 IT 职场扩充词库（自动发现合并，合计 549 张内置）
 │   └── audio/                                  # 方案 1 已全量打包的 1,123 条离线真人音频 `b_<32位SHA256>.m4a`（ja-JP-NanamiNeural, 12.68 MB）
 ├── res/
-│   ├── drawable/                        # HyperOS 4 图标、空状态插画、通知小图标
+│   ├── drawable/                        # HyperOS 4 图标、空状态插画、通知小图标、桌面小组件浅/深色背景与进度条 Drawable
 │   ├── font/                            # 本地字体：plus_jakarta_sans.ttf, jetbrains_mono.ttf
+│   ├── layout/                          # widget_daily_study.xml（零依赖原生桌面小组件 RemoteViews 布局）
 │   ├── mipmap-*/                        # 自适应启动器图标各分辨率资源
-│   ├── values/                          # strings.xml, themes.xml
-│   └── xml/                             # backup_rules.xml & data_extraction_rules.xml（备份主卡片库并严格排除敏感密钥）
+│   ├── values/ & values-night/          # strings.xml, themes.xml, colors.xml（含桌面小组件日/夜配色）
+│   └── xml/                             # backup_rules.xml, data_extraction_rules.xml, daily_study_widget_info.xml
 └── java/com/example/
-    ├── MainActivity.kt                  # 单 Activity 入口、Edge-to-Edge、主题/状态栏联动、无顶栏 Scaffold、零残影底栏穿透过渡、TTS 生命周期、BackHandler
+    ├── MainActivity.kt                  # 单 Activity 入口（singleTop，支持桌面小组件深链 EXTRA_WIDGET_CARD_ID）、Edge-to-Edge、主题/状态栏联动、无顶栏 Scaffold + 顶层 StationeryToastHost 悬浮提示、零残影底栏穿透过渡、TTS 生命周期、BackHandler
     ├── model/
-    │   └── StudyModels.kt               # 全应用不可变数据模型与枚举（StudyCard, CardQuiz, StudyScenario 等）
+    │   └── StudyModels.kt               # 全应用不可变数据模型与枚举（StudyCard 含 SRS 与个人备注、HistoryFilter 含 DUE/MISTAKES、GeminiModelOptions 官方预设与自定义清洗）
     ├── viewmodel/
-    │   ├── StudyViewModel.kt            # 核心状态容器（cardPersistMutex 原子合并落盘 + Snackbar SharedFlow），驱动全部业务流
-    │   ├── StudyUiState.kt              # 不可变状态定义与 7 桶键值校验衍生缓存 StudyDerivedMemo
-    │   └── StudyCardOperations.kt       # 卡片合并去重、搜索筛选、收藏专注复习快照与 7 日趋势纯函数
+    │   ├── StudyViewModel.kt            # 核心状态容器（cardPersistMutex 原子合并落盘 + 桌面小组件同步刷新 + Snackbar SharedFlow），驱动全部业务流
+    │   ├── StudyUiState.kt              # 不可变状态定义与 8 桶键值校验衍生缓存 StudyDerivedMemo（含 HistoryDueReviewBucket）
+    │   └── StudyCardOperations.kt       # SRS 排期计算、到期/错题/场景多维过滤、卡片合并去重、专注复习快照与 7 日趋势纯函数
     ├── data/
     │   ├── CardJsonCodec.kt             # StudyCard 与 JSON 的双向编解码及 Gemini 响应容错解析
     │   ├── CardStorage.kt               # 主卡片库持久化（filesDir/study_cards.json 原子写）与导入去重合并
@@ -48,34 +49,39 @@ app/src/main/
     │   ├── DailyReminderReceiver.kt     # 定时触发通知并自动续订次日闹钟
     │   ├── BootReminderReceiver.kt      # 开机/改时区/改时间后自动恢复提醒调度
     │   └── ReminderNotificationHelper.kt# 通知渠道创建与发送（含测试通知）
+    ├── widget/
+    │   └── DailyStudyWidgetProvider.kt  # 零依赖原生桌面小组件（今日进度 + 到期角标 + 精选一词 + 「换一词」广播轮播 + 点击深链直达 MainActivity）
     └── ui/
         ├── theme/
         │   ├── Color.kt                 # Tokyo Tech Stationery 浅色 + Midnight Indigo-Slate 深色色板
-        │   ├── Theme.kt                 # ItJapaneseCardsTheme & AppShapes
+        │   ├── Theme.kt                 # ItJapaneseCardsTheme（含 220ms 浅/深色平滑过渡与全局 LocalReducedMotion 注入）& AppShapes
         │   ├── Type.kt                  # Plus Jakarta Sans + JetBrains Mono 排版体系 & MonoCounterStyle
         │   ├── ScenarioStyle.kt         # 四大 IT 场景语义色彩映射（自动适配深浅色）
-        │   └── AppMotion.kt             # 全应用统一流转动画 Token、缓动曲线与 ContentTransform
+        │   └── AppMotion.kt             # 全应用统一流转动画 Token、LocalReducedMotion 系统监听、弹簧参数与方向感知零残影 ContentTransform
         ├── screens/
-        │   ├── TodayCardsScreen.kt      # 「今日卡片」主屏（悬浮离线条/复习条/悬浮控制条含假名切换/骨架屏/Pager/底栏）
-        │   ├── TodayGeneratorPanel.kt   # 今日页双模式抽卡与「粘贴原文精解」折叠面板（含查词库快捷入口）
-        │   ├── FavoritesScreen.kt       # 「收藏夹」屏（微光概览头/搜索与状态筛选/星标词卡列表）
-        │   ├── FavoritesReviewView.kt   # 收藏夹内置 HorizontalPager + SwipeableMarkCard 专注复习模式
-        │   ├── HistoryScreen.kt         # 「历史复习」屏（搜索/状态筛选 + 行内假名切换/搜全库入口/星标与删除/平滑位移卡片列表）
+        │   ├── TodayCardsScreen.kt      # 「今日卡片」主屏（极简无框顶行 + 带全掌握扫光的 3dp 进度线 / 单槽位状态微条 / Pager / 悬浮学习底坞 TodayFloatingStudyDock / 双底部弹窗宿主）
+        │   ├── TodayGeneratorPanel.kt   # 「抽取今日卡片」底部弹窗（GeneratorBottomSheet：离线抽卡 & 粘贴原文双模式 + 统一 StationerySegmentedControl）与极简空状态 EmptyTodayState
+        │   ├── FavoritesScreen.kt       # 「收藏夹」屏（42dp 紧凑搜索顶栏 + 轻量计数状态筛选 / 可滚走琥珀微光概览卡 / 对齐历史页的细描边文具星标词卡含备注预览与 SRS 足标）
+        │   ├── FavoritesReviewView.kt   # 收藏夹 & 历史到期 SRS 共用的专注复习视图（极简无框返回顶行 + 带全掌握扫光的 3dp 进度发丝线 / HorizontalPager + SwipeableMarkCard / 悬浮学习底坞）
+        │   ├── HistoryScreen.kt         # 「历史复习」屏编排（SRS 到期专享复习切换、吸顶日期分组列表与危险删除弹窗）
+        │   ├── HistoryComponents.kt     # 历史页组件（42dp 紧凑搜索栏、轻量状态胶囊与可折叠场景抽屉、可滚走微光档案概览卡、吸顶日期头、细描边文具词卡含备注预览与 SRS 足标）
         │   ├── DeckBrowserScreen.kt     # 全屏二级页「词库总览与检索」（搜索筛选栏/跨源列表/单卡完整预览与加入今日）
-        │   ├── DeckBrowserItems.kt      # 词库浏览器概览卡、词条列表项、空态（含直达 AI 精解）与来源徽标原语
-        │   ├── SettingsScreen.kt        # 「设置 / 备份」主屏编排（SAF/通知权限启动器、状态协调与分组装配）
-        │   ├── SettingsTtsAndApiSections.kt      # 设置页：可折叠 Gemini API 配置、主题与字号、神经网络/混合 TTS 分组
-        │   └── SettingsDataAndReminderSections.kt# 设置页：每日学习提醒与选时弹窗、离线词库库存与导入、JSON 备份与危险操作弹窗宿主
+        │   ├── DeckBrowserItems.kt      # 词库浏览器概览卡、统一 0.85dp 细描边文具词条列表项、空态（含直达 AI 精解）与来源徽标原语
+        │   ├── SettingsScreen.kt        # 「设置 / 备份」主屏编排（极简 3 组值回显首页、4 类 ModalBottomSheet 宿主、方向感知 Fade-Through 二级页切换与 BackHandler 拦截、SAF/权限启动器）
+        │   ├── SettingsTtsAndApiSections.kt      # 设置页 4 类轻盈底部弹窗内容（外观与弹簧实时字号预览、日语语音与引擎/音色、Gemini AI Key 与自定义模型、JSON 备份恢复）
+        │   └── SettingsDataAndReminderSections.kt# 设置页独立二级页「高级与数据维护」（三列可点离线库存、预缓存/导入扩展库、示例/测试通知、条件危险清理区）+ 危险弹窗宿主与选时弹窗
         └── components/
-            ├── FlashcardView.kt         # 双段式编辑感核心闪卡容器（顶部词条固定区 + 底部 weight(1f) 独立滚动区）
-            ├── FlashcardSections.kt     # 闪卡子区块（顶部词条区、职场例句、逻辑易错剖析、随堂三选一自测、底部掌握操作）
-            ├── SwipeableMarkCard.kt     # 无冲突水平划卡物理包装器（右滑已掌握 / 左滑待复习）
-            ├── KanaTogglePill.kt        # 紧凑圆点式全局假名切换胶囊（复用于今日控制条、历史复习条与历史筛选栏）
-            ├── SettingsComponents.kt    # 设置页高级感基础原语（微光工作台概览卡、细描边分组卡、内缩分割线、操作行、胶囊分段器）
-            ├── DangerousActionDialog.kt # 统一危险操作弹窗确认方案（CAUTION / CRITICAL 两级风险、影响范围清单与高危二次勾选确认）
-            ├── WeeklyTrendChart.kt      # 顶栏七日趋势胶囊 + 可展开 7 天折线/达成环 Canvas 图表
-            ├── DailySummaryDialog.kt    # 今日小结弹窗（AI 点评 + 离线降级重点清单 + 日语金句朗读）
-            └── ShimmerFlashcard.kt      # 生成卡片时的 Shimmer 骨架加载卡片
+            ├── MotionPrimitives.kt      # 全应用共享微交互与触觉原语（StationeryHaptics 四级分层触觉、pressScale、stationeryItemEntrance、StationeryAudioWave、AnimatedFavoriteStarIcon、RollingCounterText、MasteryProgressHairline）
+            ├── FlashcardView.kt         # 双段式编辑感核心闪卡容器（顶部词条固定区含掌握扫光与遮罩揭晓 + 底部 weight(1f) 独立滚动区）
+            ├── FlashcardSections.kt     # 闪卡子区块（实时声波朗读钮、无框柔和底色例句/剖析/项目备注内联编辑、带答错微抖的随堂三选一自测、全宽/划卡紧凑双态掌握按钮）
+            ├── SwipeableMarkCard.kt     # 无冲突水平划卡物理包装器（右滑已掌握 / 左滑待复习，含超阈值橡皮筋阻尼与徽章轻弹）
+            ├── KanaTogglePill.kt        # 紧凑圆点式全局假名开关、RecallMaskTogglePill 主动回忆遮罩开关与悬浮底坞专用 QuickSwipeTogglePill（支持 compactDock 48dp 热区模式）
+            ├── SettingsComponents.kt    # 设置页基础原语（单行品牌状态栏 SettingsOverviewHeader、细描边分组卡、极简值回显行 SettingsValueRow、弹窗容器 SettingsSheetContainer、带 GPU 滑动浮块的胶囊分段器）
+            ├── DangerousActionDialog.kt # 统一危险操作弹窗确认方案（CAUTION / CRITICAL 两级风险、柔和景深入场、影响范围清单与高危二次勾选确认）
+            ├── StationeryToastHost.kt   # 顶部居中悬浮微光磨砂提示胶囊（StationeryToastState 即时顶替控制器、6 态语义色分类、轻滑关闭与紧凑撤销）
+            ├── WeeklyTrendChart.kt      # 顶栏七日趋势胶囊 WeeklyTrendChip + 七日学习趋势底部弹窗 WeeklyTrendBottomSheet（3 列统计 + 64dp 曲线图 + 7 日达成环）
+            ├── DailySummaryDialog.kt    # 今日小结弹窗（AI 点评 + 离线降级重点清单 + 日语金句实时声波朗读）
+            └── ShimmerFlashcard.kt      # 生成卡片时的 24dp 极细描边文具 Shimmer 骨架加载卡片
 
 scripts/
 ├── generate_offline_deck.py             # 零三方依赖 Python 3 批量造库与 JSON 校验脚本（12 主题、支持 500+ 词卡、断点续跑与自动去重）
@@ -91,16 +97,16 @@ scripts/
   - `snackbarEvents: SharedFlow<SnackbarNotification>`：一次性提示事件（支持删除卡片后的「撤销」回调 `restoreDeletedCard` 与在收藏列表中取消收藏后的「撤销」回调 `restoreFavorite`）。
 - **并发持久化一致性**：所有会修改 `allCards` 的异步操作（冷启动、AI 制卡、粘贴原文精解、离线抽卡、词库加今日、JSON 导入、示例载入、清空全部）均在 `cardPersistMutex.withLock` 内先执行原子 `updateStateAndGet` 合并，再调用 `cardStorage.saveAllCards(committed.allCards)` 落盘，彻底杜绝异步写入期间用户并发收藏/掌握操作被旧快照覆盖。
 - **核心派生计算与分桶缓存（`StudyUiState.kt` & `StudyDerivedMemo`）**：
-  - `StudyUiState` 通过 7 桶不可变缓存（`TodayBucket`、`HistoryBucket`、`FavoritesBucket`、`FilteredFavoritesBucket`、`FavoriteReviewBucket`、`DeckTotalsBucket`、`FilteredDeckBucket`）按输入对象引用（`===`）与筛选值精确校验；无关字段（如粘贴文本框、趋势展开开关）变更时直接复用既有 `List` 引用，零重复过滤。
-  - `todayCards`：筛选 `createdDate == todayDate` 的卡片。
-  - `reviewingHistoryCard`：通过 `reviewingHistoryCardId` 定位当前在今日页「历史复习模式」中展示的历史卡片（不修改其原始时间戳或排序）。
-  - `favoriteCards`、`filteredFavoriteCards`、`activeFavoriteReviewCards`、`isReviewingFavorites`：筛选 `isFavorite == true` 的收藏词卡，支持搜索/状态过滤以及以 ID 快照驱动的收藏夹专享复习队列（复习途中切换收藏/掌握状态不会导致 Pager 异常跳页）。
-  - `totalOfflineAvailableCount`：聚合 `prefetchQueueCount + availableCustomDeckCount + availableBuiltInCount`，实时反映当前可直接离线抽取的未学词卡总余量（同步展示于设置页工作台概览卡「离线待学」与今日页抽卡面板）。
-  - `pasteSourceText`、`autoFavoritePastedCards`：驱动今日页「粘贴原文精解」模式输入与入库自动标星收藏开关（默认开启）。
+  - `StudyUiState` 通过 8 桶不可变缓存（`TodayBucket`、`HistoryBucket`、`HistoryDueReviewBucket`、`FavoritesBucket`、`FilteredFavoritesBucket`、`FavoriteReviewBucket`、`DeckTotalsBucket`、`FilteredDeckBucket`）按输入对象引用（`===`）与筛选值精确校验；无关字段变更时直接复用既有 `List` 引用，零重复过滤。
+  - `todayCards`、`dueReviewCards`、`dueReviewCount`、`mistakeCount`：计算今日词卡、SRS 到期应复习队列（`nextReviewDate <= todayDate` 或遗留旧待复习卡，按过期优先/错题优先排序）与错题总数。
+  - `reviewingHistoryCard` 与 `pagerTargetCardId`：定位在今日页「历史复习模式」展示的历史卡片，以及从桌面小组件深链点击直达今日卡片时的精确 Pager 跳转目标。
+  - `favoriteCards`、`filteredFavoriteCards`、`activeFavoriteReviewCards`、`isReviewingFavorites` 与 `activeHistoryDueReviewCards`、`isReviewingHistoryDue`：分别驱动收藏夹专享复习与历史到期 SRS 专享复习的稳定 ID 快照队列（复习途中切换掌握/收藏状态不会导致 Pager 异常跳页）。
+  - `totalOfflineAvailableCount`：聚合 `prefetchQueueCount + availableCustomDeckCount + availableBuiltInCount`，实时反映当前可直接离线抽取的未学词卡总余量。
+  - `pasteSourceText`、`autoFavoritePastedCards`、`isRecallMaskEnabled`：驱动「粘贴原文精解」模式与全局主动回忆遮罩状态。
   - `lastSevenDaysStats`、`weeklyMasteredCount`、`weeklyStreakDays`：动态按本地日历近 7 天聚合，驱动 `WeeklyTrendChart`。
-  - `filteredHistoryCards`：综合 `historyFilter`（全部/待复习/已掌握）与 `historySearchQuery`（匹配词条、假名、中文释义、逻辑剖析、例句、分类）实时过滤。
-  - `deckCatalogEntries`、`filteredDeckEntries`、`previewingDeckEntry`：聚合「自建导入库 → AI 缓冲池 → 内置 549 词库 → 自主入库」四源去重目录，支持按来源/学习状态/场景与关键词即时过滤、单卡完整预览、一键加入今日学习/收藏及查无结果带入今日页「粘贴原文精解」（通过 `pasteModeRequestVersion` 自动切至精解模式）。
-- **返回键行为**：`MainActivity` 中的 `BackHandler` 统一处理全应用状态回退优先级：若「词库浏览器」处于单卡预览模式先退回词库列表 → 若「词库浏览器」打开则关闭回主视图 → 若处于「收藏夹」专享复习模式先退回收藏列表 → 若处于「今日卡片」历史单卡复习模式先退回今日卡片 → 若位于非「今日卡片」Tab 先回到「今日卡片」。
+  - `filteredHistoryCards`：综合 `historyFilter`（全部 / 到期复习 / 错题本 / 待复习 / 已掌握）、`historyScenarioFilter`（全部及四大职场场景）与 `historySearchQuery`（匹配词条、假名、中文释义、逻辑剖析、例句、分类与个人备注）实时过滤。
+  - `deckCatalogEntries`、`filteredDeckEntries`、`previewingDeckEntry`：聚合四源去重全库目录，支持即时筛选、预览与查无结果一键带入 AI 精解。
+- **返回键行为**：`MainActivity` 中的 `BackHandler` 统一处理全应用状态回退优先级：若「词库浏览器」处于单卡预览模式先退回词库列表 → 若「词库浏览器」打开则关闭回主视图 → 若处于「历史到期 SRS」专享复习模式先退回历史列表 → 若处于「收藏夹」专享复习模式先退回收藏列表 → 若处于「今日卡片」历史单卡复习模式先退回今日卡片 → 若位于非「今日卡片」Tab 先回到「今日卡片」。
 
 ---
 
@@ -123,18 +129,24 @@ data class StudyCard(
     val logicBreakdown: String,   // 逻辑边界与易错剖析
     val quiz: CardQuiz,           // 随堂三选一自测（question, options[3], correctIndex 0..2, explanation）
     val isMastered: Boolean = false,
-    val isFavorite: Boolean = false, // 是否已加入收藏夹（JSON 键 is_favorite，旧备份默认 false）
+    val isFavorite: Boolean = false,       // 是否已加入收藏夹（JSON 键 is_favorite，旧备份默认 false）
+    val reviewCount: Int = 0,              // SRS 连续成功复习次数（决定 1→3→7→14→30→60 天间隔）
+    val wrongCount: Int = 0,               // 随堂自测答错累计次数（>0 即进入错题本）
+    val nextReviewDate: String = "",       // SRS 下次建议复习日（yyyy-MM-dd，空字符串表示尚未排期）
+    val lastReviewedDate: String = "",     // 最近一次复习/标记日期（yyyy-MM-dd）
+    val personalNote: String = "",         // 用户为当前词条记录的个人项目备注（JSON 键 personal_note）
 )
 ```
 
-> **向后兼容原则**：未来若扩展 `StudyCard` 字段（如 SRS 复习时间、笔记等），必须提供默认值并在 `CardJsonCodec` 中使用 `optString` / `optInt` / `optLong` 容错读取，保证旧版备份 JSON 可无损导入。
+> **向后兼容原则**：所有新增字段（SRS 与 `personalNote`）均提供默认值并在 `CardJsonCodec` 中使用 `optString` / `optInt` 容错读取，保证旧版备份 JSON 可无损导入。
 
 ### 支持的模型与场景
 
-- `GeminiModelOptions.DEFAULT_MODEL = "gemini-3.5-flash-lite"`
-- `GeminiModelOptions.supportedModels`：`gemini-3.5-flash-lite`、`gemini-3.8-flash`、`gemini-3.6-flash`、`gemini-4-hydrogen`
+- `GeminiModelOptions.DEFAULT_MODEL = "gemini-2.5-flash"`
+- `GeminiModelOptions.supportedModels`：官方稳定预设 `gemini-2.5-flash`（推荐）、`gemini-2.5-flash-lite`（极速省费）、`gemini-2.5-pro`（深度推理）、`gemini-2.0-flash`（稳定经典）；同时通过 `GeminiModelOptions.sanitizeModelName()` 支持任意合法自定义模型 ID（自动去除 `models/` 前缀，并自动将历史占位符模型名平滑迁移至默认 `gemini-2.5-flash`）。
 - `GeminiModelOptions.batchCounts`：`listOf(1, 3, 5)`
 - `StudyScenario`：`MIXED`、`SPEC_READING`、`CODE_COMMENT`、`INCIDENT_REPORT`、`TEAMS_CONFIRM`
+- `HistoryFilter`：`ALL`、`DUE`（到期复习）、`MISTAKES`（错题本）、`PENDING`、`MASTERED`
 
 ---
 
@@ -162,8 +174,9 @@ data class StudyCard(
 | 所属文件 | Key | 类型 | 默认值 | 说明 |
 | --- | --- | --- | --- | --- |
 | `it_jp_cards_secrets` | `gemini_api_key` | String | `""` | 用户自行配置的 Gemini API Key（旧版自动从 `it_jp_cards_prefs` 无感迁移；已在 `backup_rules.xml` 与 `data_extraction_rules.xml` 显式排除云备份和设备迁移，同时两份规则均保留 `study_cards.json` 备份包含） |
-| `it_jp_cards_prefs` | `gemini_model_name` | String | `gemini-3.5-flash-lite` | 当前所选 Gemini 模型 |
+| `it_jp_cards_prefs` | `gemini_model_name` | String | `gemini-2.5-flash` | 当前所选或自定义输入的 Gemini 模型 ID（旧版占位符自动迁移至默认模型） |
 | `it_jp_cards_prefs` | `show_kana` | Boolean | `true` | 全局假名显示开关 |
+| `it_jp_cards_prefs` | `recall_mask_enabled` | Boolean | `false` | 主动回忆（释义遮罩）全局开关 |
 | `it_jp_cards_prefs` | `daily_batch_count` | Int | `3` | 单次生成/抽取张数（1 / 3 / 5） |
 | `it_jp_cards_prefs` | `selected_scenario` | String | `MIXED` | 当前训练场景枚举名 |
 | `it_jp_cards_prefs` | `daily_reminder_enabled` | Boolean | `false` | 每日学习提醒开关 |
@@ -176,6 +189,7 @@ data class StudyCard(
 | `it_jp_cards_prefs` | `tts_playback_mode` | String | `AUTO` | 日语语音引擎方案（AUTO AI 真人优先 / CLOUD_FREE 免 Key 云端 / SYSTEM_ONLY 仅本机引擎） |
 | `it_jp_cards_prefs` | `gemini_tts_voice` | String | `KORE` | Gemini 原生真人日语音色（KORE / AOEDE / ZEPHYR / PUCK / CHARON） |
 | `it_jp_cards_prefs` | `demo_data_seeded_v1` | Boolean | `false` | 首次启动测试数据是否已注入标记 |
+| `it_jp_cards_widget_prefs` | `widget_card_index_<id>` | Int | `0` | 桌面小组件各实例当前轮播游标（按「换一词」递增） |
 
 ---
 

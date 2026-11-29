@@ -176,4 +176,45 @@ class CloudTtsAndCodecTest {
             manager.shutdown()
         }
     }
+
+    @Test
+    fun `cardJsonCodec preserves SRS scheduling fields and personalNote with legacy fallback`() {
+        val sample = com.example.data.SampleTestDataProvider.buildSampleCards().first().copy(
+            isMastered = true,
+            reviewCount = 3,
+            wrongCount = 2,
+            nextReviewDate = "2026-12-05",
+            lastReviewedDate = "2026-11-28",
+            personalNote = "本项目中用于描述支付接口幂等校验",
+        )
+        val encoded = CardJsonCodec.encodeCardsToJson(listOf(sample))
+        val decoded = CardJsonCodec.decodeStoredCards(encoded).first()
+
+        assertEquals(3, decoded.reviewCount)
+        assertEquals(2, decoded.wrongCount)
+        assertEquals("2026-12-05", decoded.nextReviewDate)
+        assertEquals("2026-11-28", decoded.lastReviewedDate)
+        assertEquals("本项目中用于描述支付接口幂等校验", decoded.personalNote)
+    }
+
+    @Test
+    fun `settingsStorage migrates legacy placeholder model supports custom model IDs and persists recall mask`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val prefs = context.getSharedPreferences("it_jp_cards_prefs", Context.MODE_PRIVATE)
+        prefs.edit()
+            .clear()
+            .putString("gemini_model_name", "gemini-3.5-flash-lite")
+            .apply()
+
+        val storage = SettingsStorage(context)
+        val migrated = storage.load()
+        assertEquals(com.example.model.GeminiModelOptions.DEFAULT_MODEL, migrated.modelName)
+        assertEquals(false, migrated.isRecallMaskEnabled)
+
+        storage.saveApiConfig("", "  models/gemini-2.5-flash-preview-05-20  ")
+        storage.saveRecallMaskEnabled(true)
+        val reloaded = storage.load()
+        assertEquals("gemini-2.5-flash-preview-05-20", reloaded.modelName)
+        assertTrue(reloaded.isRecallMaskEnabled)
+    }
 }

@@ -1,12 +1,15 @@
 package com.example.ui.screens
 
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -26,12 +29,8 @@ import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.DeleteOutline
-import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Star
-import androidx.compose.material.icons.rounded.StarOutline
 import androidx.compose.material3.Button
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -47,17 +46,25 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.model.DeckCatalogEntry
 import com.example.model.DeckOrigin
+import com.example.ui.components.AnimatedFavoriteStarIcon
 import com.example.ui.components.FlashcardView
 import com.example.ui.components.KanaTogglePill
+import com.example.ui.components.RecallMaskTogglePill
+import com.example.ui.components.StationeryAudioWave
+import com.example.ui.components.StationeryHaptics
+import com.example.ui.components.pressScale
+import com.example.ui.components.stationeryItemEntrance
 import com.example.ui.theme.AppMotion
 import com.example.ui.theme.favoriteColorTokens
 import com.example.ui.theme.scenarioColorTokensFor
@@ -78,19 +85,32 @@ internal fun DeckCatalogCardItem(
     val card = entry.card
     val scenarioColors = scenarioColorTokensFor(card.category)
     val favoriteColors = favoriteColorTokens()
-    val haptic = LocalHapticFeedback.current
+    val view = LocalView.current
+    val isDarkSurface = MaterialTheme.colorScheme.surface.luminance() < 0.5f
+    val cardInteraction = remember { MutableInteractionSource() }
     val canDeleteUnlearned = !entry.isLearned &&
         (entry.origin == DeckOrigin.CUSTOM || entry.origin == DeckOrigin.PREFETCH)
 
-    ElevatedCard(
-        onClick = onClick,
-        shape = MaterialTheme.shapes.medium,
-        colors = CardDefaults.elevatedCardColors(
-            containerColor = MaterialTheme.colorScheme.surface,
+    Surface(
+        onClick = {
+            StationeryHaptics.lightTap(view)
+            onClick()
+        },
+        interactionSource = cardInteraction,
+        shape = RoundedCornerShape(18.dp),
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(
+            width = 0.85.dp,
+            color = MaterialTheme.colorScheme.outlineVariant.copy(
+                alpha = if (isDarkSurface) 0.42f else 0.62f,
+            ),
         ),
-        elevation = CardDefaults.elevatedCardElevation(defaultElevation = 1.dp),
+        tonalElevation = 0.dp,
+        shadowElevation = 0.dp,
         modifier = modifier
             .fillMaxWidth()
+            .stationeryItemEntrance(entry.normalizedKey)
+            .pressScale(cardInteraction, pressedScale = 0.985f)
             .testTag("deck_item_${entry.normalizedKey.hashCode()}"),
     ) {
         Column(
@@ -202,55 +222,74 @@ internal fun DeckCatalogCardItem(
                     }
                 }
 
+                val stopSpeakingCd = stringResource(R.string.cd_stop_speaking)
+                val speakTermCd = stringResource(R.string.cd_speak_term)
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     IconButton(
                         onClick = {
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            StationeryHaptics.lightTap(view)
                             onSpeak()
                         },
                         modifier = Modifier
                             .minimumInteractiveComponentSize()
                             .testTag("speak_deck_item_${entry.normalizedKey.hashCode()}"),
                     ) {
-                        Icon(
-                            imageVector = if (isSpeaking) Icons.Rounded.GraphicEq else Icons.AutoMirrored.Rounded.VolumeUp,
-                            contentDescription = stringResource(
-                                if (isSpeaking) R.string.cd_stop_speaking else R.string.cd_speak_term,
-                            ),
-                            tint = if (isSpeaking) MaterialTheme.colorScheme.primary else scenarioColors.accent,
-                            modifier = Modifier.size(20.dp),
-                        )
+                        AnimatedContent(
+                            targetState = isSpeaking,
+                            transitionSpec = {
+                                fadeIn(tween(140)) togetherWith fadeOut(tween(110))
+                            },
+                            label = "deck_speak_icon_${entry.normalizedKey.hashCode()}",
+                        ) { speaking ->
+                            if (speaking) {
+                                StationeryAudioWave(
+                                    isPlaying = true,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    size = 18.dp,
+                                    modifier = Modifier.semantics {
+                                        contentDescription = stopSpeakingCd
+                                    },
+                                )
+                            } else {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Rounded.VolumeUp,
+                                    contentDescription = speakTermCd,
+                                    tint = scenarioColors.accent,
+                                    modifier = Modifier.size(20.dp),
+                                )
+                            }
+                        }
                     }
 
                     if (entry.isLearned) {
                         IconButton(
                             onClick = {
-                                haptic.performHapticFeedback(
-                                    if (entry.isFavorite) HapticFeedbackType.TextHandleMove else HapticFeedbackType.LongPress,
-                                )
+                                if (!entry.isFavorite) {
+                                    StationeryHaptics.confirm(view)
+                                } else {
+                                    StationeryHaptics.lightTap(view)
+                                }
                                 onToggleFavorite()
                             },
                             modifier = Modifier
                                 .minimumInteractiveComponentSize()
                                 .testTag("favorite_deck_item_${entry.normalizedKey.hashCode()}"),
                         ) {
-                            Icon(
-                                imageVector = if (entry.isFavorite) Icons.Rounded.Star else Icons.Rounded.StarOutline,
+                            AnimatedFavoriteStarIcon(
+                                itemKey = entry.normalizedKey,
+                                isFavorite = entry.isFavorite,
+                                activeTint = favoriteColors.accent,
+                                inactiveTint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
                                 contentDescription = stringResource(
                                     if (entry.isFavorite) R.string.cd_remove_favorite else R.string.cd_add_favorite,
                                 ),
-                                tint = if (entry.isFavorite) {
-                                    favoriteColors.accent
-                                } else {
-                                    MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
-                                },
-                                modifier = Modifier.size(20.dp),
+                                iconSize = 20.dp,
                             )
                         }
                     } else {
                         IconButton(
                             onClick = {
-                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                StationeryHaptics.confirm(view)
                                 onQuickAddToToday()
                             },
                             modifier = Modifier
@@ -268,7 +307,10 @@ internal fun DeckCatalogCardItem(
 
                     if (canDeleteUnlearned) {
                         IconButton(
-                            onClick = onRequestRemoveUnlearned,
+                            onClick = {
+                                StationeryHaptics.lightTap(view)
+                                onRequestRemoveUnlearned()
+                            },
                             modifier = Modifier
                                 .minimumInteractiveComponentSize()
                                 .testTag("remove_deck_item_${entry.normalizedKey.hashCode()}"),
@@ -327,6 +369,7 @@ internal fun DeckEntryPreviewView(
     speakingText: String?,
     onBack: () -> Unit,
     onToggleGlobalKana: () -> Unit,
+    onToggleRecallMask: () -> Unit,
     onSpeakJapanese: (String) -> Unit,
     onAddEntryToToday: (normalizedKey: String, markFavorite: Boolean) -> Unit,
     onRequestRemoveUnlearned: (DeckCatalogEntry) -> Unit,
@@ -334,8 +377,10 @@ internal fun DeckEntryPreviewView(
     onResetQuiz: (cardId: String) -> Unit,
     onToggleMastered: (cardId: String) -> Unit,
     onToggleFavorite: (cardId: String) -> Unit,
+    onSavePersonalNote: (cardId: String, note: String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val view = LocalView.current
     val learnedId = entry.learnedCardId
     var localPreviewQuizSelection by remember(entry.normalizedKey) { mutableStateOf<Int?>(null) }
     val selectedQuizOption = if (learnedId != null) {
@@ -365,10 +410,16 @@ internal fun DeckEntryPreviewView(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
+                val backInteraction = remember { MutableInteractionSource() }
                 IconButton(
-                    onClick = onBack,
+                    onClick = {
+                        StationeryHaptics.lightTap(view)
+                        onBack()
+                    },
+                    interactionSource = backInteraction,
                     modifier = Modifier
                         .minimumInteractiveComponentSize()
+                        .pressScale(backInteraction, pressedScale = 0.90f)
                         .testTag("deck_preview_back_button"),
                 ) {
                     Icon(
@@ -403,6 +454,12 @@ internal fun DeckEntryPreviewView(
                 KanaTogglePill(
                     showKana = uiState.showKana,
                     onToggle = onToggleGlobalKana,
+                    onInverseSurface = true,
+                )
+
+                RecallMaskTogglePill(
+                    isRecallMaskEnabled = uiState.isRecallMaskEnabled,
+                    onToggle = onToggleRecallMask,
                     onInverseSurface = true,
                 )
             }
@@ -450,16 +507,26 @@ internal fun DeckEntryPreviewView(
                         onAddEntryToToday(entry.normalizedKey, true)
                     }
                 },
+                isRecallMaskEnabled = uiState.isRecallMaskEnabled,
+                onSavePersonalNote = learnedId?.let { id -> { note -> onSavePersonalNote(id, note) } },
                 modifier = Modifier.fillMaxSize(),
             )
         }
 
-        if (!entry.isLearned) {
+        AnimatedVisibility(
+            visible = !entry.isLearned,
+            enter = fadeIn(tween(AppMotion.DURATION_FAST, easing = AppMotion.EmphasizedDecelerate)) +
+                expandVertically(tween(AppMotion.DURATION_MEDIUM, easing = AppMotion.EmphasizedDecelerate)),
+            exit = fadeOut(tween(140, easing = AppMotion.EmphasizedAccelerate)) +
+                shrinkVertically(tween(AppMotion.DURATION_FAST, easing = AppMotion.EmphasizedAccelerate)),
+        ) {
             Surface(
                 color = MaterialTheme.colorScheme.surface,
                 tonalElevation = 2.dp,
                 modifier = Modifier.fillMaxWidth(),
             ) {
+                val addFavInteraction = remember { MutableInteractionSource() }
+                val addTodayInteraction = remember { MutableInteractionSource() }
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -470,7 +537,10 @@ internal fun DeckEntryPreviewView(
                 ) {
                     if (canDeleteUnlearned) {
                         IconButton(
-                            onClick = { onRequestRemoveUnlearned(entry) },
+                            onClick = {
+                                StationeryHaptics.lightTap(view)
+                                onRequestRemoveUnlearned(entry)
+                            },
                             modifier = Modifier
                                 .minimumInteractiveComponentSize()
                                 .testTag("deck_preview_remove_button"),
@@ -484,11 +554,16 @@ internal fun DeckEntryPreviewView(
                     }
 
                     FilledTonalButton(
-                        onClick = { onAddEntryToToday(entry.normalizedKey, true) },
+                        onClick = {
+                            StationeryHaptics.confirm(view)
+                            onAddEntryToToday(entry.normalizedKey, true)
+                        },
+                        interactionSource = addFavInteraction,
                         shape = RoundedCornerShape(12.dp),
                         modifier = Modifier
                             .weight(1f)
                             .height(48.dp)
+                            .pressScale(addFavInteraction, pressedScale = 0.96f)
                             .testTag("deck_preview_add_favorite_button"),
                     ) {
                         Icon(
@@ -505,11 +580,16 @@ internal fun DeckEntryPreviewView(
                     }
 
                     Button(
-                        onClick = { onAddEntryToToday(entry.normalizedKey, false) },
+                        onClick = {
+                            StationeryHaptics.confirm(view)
+                            onAddEntryToToday(entry.normalizedKey, false)
+                        },
+                        interactionSource = addTodayInteraction,
                         shape = RoundedCornerShape(12.dp),
                         modifier = Modifier
                             .weight(1f)
                             .height(48.dp)
+                            .pressScale(addTodayInteraction, pressedScale = 0.96f)
                             .testTag("deck_preview_add_today_button"),
                     ) {
                         Icon(

@@ -25,6 +25,7 @@ data class AppSettings(
     val ttsPreferredVoiceId: String = "",
     val ttsPlaybackMode: TtsPlaybackMode = TtsPlaybackMode.AUTO,
     val geminiTtsVoice: GeminiTtsVoice = GeminiTtsVoice.KORE,
+    val isRecallMaskEnabled: Boolean = false,
     val demoDataSeeded: Boolean = false,
 )
 
@@ -56,9 +57,9 @@ class SettingsStorage(context: Context) {
     }
 
     fun load(): AppSettings {
-        val rawModel = prefs.getString(KEY_MODEL_NAME, GeminiModelOptions.DEFAULT_MODEL)
-            ?.takeIf { it in GeminiModelOptions.supportedModels }
-            ?: GeminiModelOptions.DEFAULT_MODEL
+        val rawModel = GeminiModelOptions.sanitizeModelName(
+            prefs.getString(KEY_MODEL_NAME, GeminiModelOptions.DEFAULT_MODEL),
+        )
         val rawBatch = prefs.getInt(KEY_BATCH_COUNT, 3)
             .takeIf { it in GeminiModelOptions.batchCounts }
             ?: 3
@@ -79,13 +80,13 @@ class SettingsStorage(context: Context) {
             ttsPreferredVoiceId = prefs.getString(KEY_TTS_VOICE_ID, "").orEmpty(),
             ttsPlaybackMode = TtsPlaybackMode.fromNameOrDefault(prefs.getString(KEY_TTS_PLAYBACK_MODE, null)),
             geminiTtsVoice = GeminiTtsVoice.fromNameOrDefault(prefs.getString(KEY_GEMINI_TTS_VOICE, null)),
+            isRecallMaskEnabled = prefs.getBoolean(KEY_RECALL_MASK_ENABLED, false),
             demoDataSeeded = prefs.getBoolean(KEY_DEMO_DATA_SEEDED, false),
         )
     }
 
     fun saveApiConfig(apiKey: String, modelName: String) {
-        val normalizedModel = modelName.takeIf { it in GeminiModelOptions.supportedModels }
-            ?: GeminiModelOptions.DEFAULT_MODEL
+        val normalizedModel = GeminiModelOptions.sanitizeModelName(modelName)
         secretPrefs.edit()
             .putString(KEY_API_KEY, apiKey.trim())
             .apply()
@@ -97,6 +98,10 @@ class SettingsStorage(context: Context) {
 
     fun saveShowKana(showKana: Boolean) {
         prefs.edit().putBoolean(KEY_SHOW_KANA, showKana).apply()
+    }
+
+    fun saveRecallMaskEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_RECALL_MASK_ENABLED, enabled).apply()
     }
 
     fun saveBatchCount(count: Int) {
@@ -165,6 +170,7 @@ class SettingsStorage(context: Context) {
         const val KEY_TTS_VOICE_ID = "tts_preferred_voice_id"
         const val KEY_TTS_PLAYBACK_MODE = "tts_playback_mode"
         const val KEY_GEMINI_TTS_VOICE = "gemini_tts_voice"
+        const val KEY_RECALL_MASK_ENABLED = "recall_mask_enabled"
         const val KEY_DEMO_DATA_SEEDED = "demo_data_seeded_v1"
     }
 }

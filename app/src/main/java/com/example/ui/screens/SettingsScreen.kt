@@ -3,19 +3,50 @@ package com.example.ui.screens
 import android.Manifest
 import android.net.Uri
 import android.os.Build
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.VolumeUp
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Contrast
+import androidx.compose.material.icons.rounded.LibraryBooks
+import androidx.compose.material.icons.rounded.NotificationsActive
+import androidx.compose.material.icons.rounded.NotificationsNone
+import androidx.compose.material.icons.rounded.RecordVoiceOver
+import androidx.compose.material.icons.rounded.Storage
+import androidx.compose.material.icons.rounded.SyncAlt
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -25,10 +56,17 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.R
 import com.example.data.CardJsonCodec
 import com.example.model.AppThemeMode
 import com.example.model.DeckSourceFilter
@@ -36,9 +74,21 @@ import com.example.model.GeminiTtsVoice
 import com.example.model.ReadingFontScale
 import com.example.model.TtsPlaybackMode
 import com.example.model.TtsSpeechSpeed
+import com.example.reminder.DailyReminderScheduler
 import com.example.reminder.ReminderNotificationHelper
+import com.example.tts.JapaneseTtsManager
 import com.example.tts.TtsEngineStatus
+import com.example.ui.components.SettingsGroupCard
+import com.example.ui.components.SettingsInsetDivider
 import com.example.ui.components.SettingsOverviewHeader
+import com.example.ui.components.SettingsSectionHeader
+import com.example.ui.components.SettingsValueRow
+import com.example.ui.components.StationeryAudioWave
+import com.example.ui.components.StationeryHaptics
+import com.example.ui.components.pressScale
+import com.example.ui.theme.AppMotion
+import com.example.ui.theme.JetBrainsMonoFontFamily
+import com.example.ui.theme.LocalReducedMotion
 import com.example.viewmodel.StudyUiState
 
 private enum class PendingNotificationAction {
@@ -46,6 +96,14 @@ private enum class PendingNotificationAction {
     SEND_TEST,
 }
 
+private enum class SettingsModalSheet {
+    APPEARANCE,
+    VOICE,
+    AI_CONFIG,
+    BACKUP,
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsScreen(
     uiState: StudyUiState,
@@ -79,7 +137,8 @@ fun SettingsScreen(
     val context = LocalContext.current
     var apiKeyDraft by rememberSaveable { mutableStateOf(uiState.apiKey) }
     var modelDraft by rememberSaveable { mutableStateOf(uiState.modelName) }
-    var isApiEditorExpanded by rememberSaveable { mutableStateOf(uiState.apiKey.isBlank()) }
+    var activeSheet by rememberSaveable { mutableStateOf<SettingsModalSheet?>(null) }
+    var isMaintenanceOpen by rememberSaveable { mutableStateOf(false) }
     var showTimePickerDialog by rememberSaveable { mutableStateOf(false) }
     var activeDangerDialog by rememberSaveable { mutableStateOf<SettingsDangerDialog?>(null) }
     var pendingNotificationAction by remember { mutableStateOf<PendingNotificationAction?>(null) }
@@ -87,6 +146,11 @@ fun SettingsScreen(
     LaunchedEffect(uiState.apiKey, uiState.modelName) {
         apiKeyDraft = uiState.apiKey
         modelDraft = uiState.modelName
+    }
+
+    // Intercept system back when the Maintenance sub-page is open before popping the Settings tab
+    BackHandler(enabled = isMaintenanceOpen) {
+        isMaintenanceOpen = false
     }
 
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
@@ -143,129 +207,154 @@ fun SettingsScreen(
         }
     }
 
-    Box(
-        modifier = modifier.fillMaxSize(),
-        contentAlignment = Alignment.TopCenter,
-    ) {
-        Column(
+    val reducedMotion = LocalReducedMotion.current
+    AnimatedContent(
+        targetState = isMaintenanceOpen,
+        transitionSpec = {
+            AppMotion.hierarchicalTransform(
+                isForward = targetState,
+                reducedMotion = reducedMotion,
+            )
+        },
+        modifier = modifier
+            .fillMaxSize()
+            .clipToBounds(),
+        label = "settings_subpage_transition",
+    ) { maintenanceVisible ->
+        Box(
             modifier = Modifier
                 .fillMaxSize()
-                .widthIn(max = 640.dp)
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+                .background(MaterialTheme.colorScheme.background),
+            contentAlignment = Alignment.TopCenter,
         ) {
-            // 1. Architectural Workspace Overview Banner
-            SettingsOverviewHeader(
-                totalCards = uiState.allCards.size,
-                masteredCards = uiState.totalMasteredCount,
-                prefetchCount = uiState.totalOfflineAvailableCount,
-                isOnline = uiState.isOnline,
-                isApiConfigured = uiState.apiKey.isNotBlank(),
-            )
-
-            // 2. AI Engine Group
-            SettingsAiEngineSection(
-                savedApiKey = uiState.apiKey,
-                savedModelName = uiState.modelName,
-                apiKeyDraft = apiKeyDraft,
-                modelDraft = modelDraft,
-                isApiEditorExpanded = isApiEditorExpanded,
-                onToggleExpanded = { isApiEditorExpanded = !isApiEditorExpanded },
-                onApiKeyDraftChange = { apiKeyDraft = it },
-                onModelDraftChange = { modelDraft = it },
-                onSaveClick = {
-                    val trimmedDraft = apiKeyDraft.trim()
-                    if (uiState.apiKey.isNotBlank() && trimmedDraft.isEmpty()) {
-                        activeDangerDialog = SettingsDangerDialog.CLEAR_API_KEY
-                    } else {
-                        onSaveApiConfig(trimmedDraft, modelDraft)
-                        if (trimmedDraft.isNotBlank()) {
-                            isApiEditorExpanded = false
+            if (maintenanceVisible) {
+                SettingsMaintenanceScreen(
+                    uiState = uiState,
+                    ttsStatus = ttsStatus,
+                    onBack = { isMaintenanceOpen = false },
+                    onOpenDeckBrowser = onOpenDeckBrowser,
+                    onPrefetchOfflineCards = onPrefetchOfflineCards,
+                    onRequestImportOfflineDeck = {
+                        importOfflineDeckLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
+                    },
+                    onLoadSampleTestData = onLoadSampleTestData,
+                    onSendTestReminderClick = {
+                        requestNotificationThenRun(PendingNotificationAction.SEND_TEST)
+                    },
+                    onRequestClearPrefetchQueue = {
+                        activeDangerDialog = SettingsDangerDialog.CLEAR_PREFETCH_QUEUE
+                    },
+                    onRequestClearTtsCache = {
+                        activeDangerDialog = SettingsDangerDialog.CLEAR_TTS_CACHE
+                    },
+                    onRequestClearCustomDeck = {
+                        activeDangerDialog = SettingsDangerDialog.CLEAR_CUSTOM_DECK
+                    },
+                    onRequestClearAllCards = {
+                        activeDangerDialog = SettingsDangerDialog.CLEAR_ALL_CARDS
+                    },
+                )
+            } else {
+                SettingsHomeContent(
+                    uiState = uiState,
+                    ttsStatus = ttsStatus,
+                    speakingText = speakingText,
+                    onOpenAppearanceSheet = { activeSheet = SettingsModalSheet.APPEARANCE },
+                    onOpenVoiceSheet = { activeSheet = SettingsModalSheet.VOICE },
+                    onTestTtsVoice = onTestTtsVoice,
+                    onToggleReminder = { checked ->
+                        if (checked) {
+                            requestNotificationThenRun(PendingNotificationAction.ENABLE_REMINDER)
+                        } else {
+                            onSetReminderEnabled(false)
                         }
-                    }
-                },
-            )
+                    },
+                    onOpenTimePicker = { showTimePickerDialog = true },
+                    onOpenAiConfigSheet = { activeSheet = SettingsModalSheet.AI_CONFIG },
+                    onOpenDeckBrowser = { onOpenDeckBrowser(DeckSourceFilter.ALL) },
+                    onOpenBackupSheet = { activeSheet = SettingsModalSheet.BACKUP },
+                    onOpenMaintenance = { isMaintenanceOpen = true },
+                )
+            }
+        }
+    }
 
-            // 3. Appearance & Reading Experience Group
-            SettingsAppearanceSection(
-                themeMode = uiState.themeMode,
-                fontScale = uiState.fontScale,
-                onSelectThemeMode = onSelectThemeMode,
-                onSelectFontScale = onSelectFontScale,
-            )
+    // Sleek ModalBottomSheet Host
+    val currentSheet = activeSheet
+    if (currentSheet != null) {
+        val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        ModalBottomSheet(
+            onDismissRequest = { activeSheet = null },
+            sheetState = sheetState,
+            shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+            containerColor = MaterialTheme.colorScheme.surface,
+            tonalElevation = 1.dp,
+        ) {
+            when (currentSheet) {
+                SettingsModalSheet.APPEARANCE -> {
+                    SettingsAppearanceSheetContent(
+                        themeMode = uiState.themeMode,
+                        fontScale = uiState.fontScale,
+                        onSelectThemeMode = onSelectThemeMode,
+                        onSelectFontScale = onSelectFontScale,
+                    )
+                }
 
-            // 3.5. Hybrid Cloud & Native Japanese TTS Group
-            SettingsTtsSection(
-                uiState = uiState,
-                ttsStatus = ttsStatus,
-                speakingText = speakingText,
-                onSelectTtsSpeechSpeed = onSelectTtsSpeechSpeed,
-                onSelectTtsPreferredVoice = onSelectTtsPreferredVoice,
-                onSelectTtsPlaybackMode = onSelectTtsPlaybackMode,
-                onSelectGeminiTtsVoice = onSelectGeminiTtsVoice,
-                onTestTtsVoice = onTestTtsVoice,
-                onRequestClearTtsCache = { activeDangerDialog = SettingsDangerDialog.CLEAR_TTS_CACHE },
-                onOpenSystemTtsSettings = onOpenSystemTtsSettings,
-            )
+                SettingsModalSheet.VOICE -> {
+                    SettingsVoiceSheetContent(
+                        uiState = uiState,
+                        ttsStatus = ttsStatus,
+                        speakingText = speakingText,
+                        onSelectTtsSpeechSpeed = onSelectTtsSpeechSpeed,
+                        onSelectTtsPreferredVoice = onSelectTtsPreferredVoice,
+                        onSelectTtsPlaybackMode = onSelectTtsPlaybackMode,
+                        onSelectGeminiTtsVoice = onSelectGeminiTtsVoice,
+                        onTestTtsVoice = onTestTtsVoice,
+                        onOpenAiConfig = { activeSheet = SettingsModalSheet.AI_CONFIG },
+                        onRequestClearTtsCache = {
+                            activeSheet = null
+                            activeDangerDialog = SettingsDangerDialog.CLEAR_TTS_CACHE
+                        },
+                        onOpenSystemTtsSettings = onOpenSystemTtsSettings,
+                    )
+                }
 
-            // 4. Daily Study Rhythm Group
-            SettingsReminderSection(
-                reminderEnabled = uiState.reminderEnabled,
-                reminderHour = uiState.reminderHour,
-                reminderMinute = uiState.reminderMinute,
-                onToggleReminder = { checked ->
-                    if (checked) {
-                        requestNotificationThenRun(PendingNotificationAction.ENABLE_REMINDER)
-                    } else {
-                        onSetReminderEnabled(false)
-                    }
-                },
-                onOpenTimePicker = { showTimePickerDialog = true },
-                onSendTestReminderClick = {
-                    requestNotificationThenRun(PendingNotificationAction.SEND_TEST)
-                },
-            )
+                SettingsModalSheet.AI_CONFIG -> {
+                    SettingsAiConfigSheetContent(
+                        savedApiKey = uiState.apiKey,
+                        savedModelName = uiState.modelName,
+                        apiKeyDraft = apiKeyDraft,
+                        modelDraft = modelDraft,
+                        onApiKeyDraftChange = { apiKeyDraft = it },
+                        onModelDraftChange = { modelDraft = it },
+                        onSaveClick = {
+                            val trimmedDraft = apiKeyDraft.trim()
+                            if (uiState.apiKey.isNotBlank() && trimmedDraft.isEmpty()) {
+                                activeSheet = null
+                                activeDangerDialog = SettingsDangerDialog.CLEAR_API_KEY
+                            } else {
+                                onSaveApiConfig(trimmedDraft, modelDraft)
+                                activeSheet = null
+                            }
+                        },
+                    )
+                }
 
-            // 5. Offline Large Deck & Commute Prefetch Group
-            SettingsOfflineDeckSection(
-                uiState = uiState,
-                onPrefetchOfflineCards = onPrefetchOfflineCards,
-                onOpenDeckBrowser = onOpenDeckBrowser,
-                onRequestImportOfflineDeck = {
-                    importOfflineDeckLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
-                },
-                onRequestClearCustomDeck = { activeDangerDialog = SettingsDangerDialog.CLEAR_CUSTOM_DECK },
-                onRequestClearPrefetchQueue = { activeDangerDialog = SettingsDangerDialog.CLEAR_PREFETCH_QUEUE },
-            )
-
-            // 6. Local Data, Backup & Sample Deck Group
-            SettingsBackupAndDataSection(
-                totalCards = uiState.allCards.size,
-                onRequestExportBackup = {
-                    val dateStamp = CardJsonCodec.todayDateString().replace("-", "")
-                    exportLauncher.launch("it_jp_cards_backup_$dateStamp.json")
-                },
-                onRequestImportBackup = {
-                    importLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
-                },
-                onLoadSampleTestData = onLoadSampleTestData,
-                onRequestClearAllCards = { activeDangerDialog = SettingsDangerDialog.CLEAR_ALL_CARDS },
-            )
-
-            // Quiet Stationery Colophon
-            Text(
-                text = "IT 日语随身卡 · LOCAL-FIRST · TOKYO STATIONERY",
-                style = MaterialTheme.typography.labelSmall.copy(
-                    fontSize = 10.sp,
-                    letterSpacing = 0.9.sp,
-                ),
-                color = MaterialTheme.colorScheme.outline.copy(alpha = 0.7f),
-                textAlign = TextAlign.Center,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 6.dp, bottom = 14.dp),
-            )
+                SettingsModalSheet.BACKUP -> {
+                    SettingsBackupSheetContent(
+                        totalCards = uiState.allCards.size,
+                        onRequestExportBackup = {
+                            activeSheet = null
+                            val dateStamp = CardJsonCodec.todayDateString().replace("-", "")
+                            exportLauncher.launch("it_jp_cards_backup_$dateStamp.json")
+                        },
+                        onRequestImportBackup = {
+                            activeSheet = null
+                            importLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
+                        },
+                    )
+                }
+            }
         }
     }
 
@@ -311,4 +400,273 @@ fun SettingsScreen(
             onSaveApiConfig("", modelDraft)
         },
     )
+}
+
+@Composable
+private fun SettingsHomeContent(
+    uiState: StudyUiState,
+    ttsStatus: TtsEngineStatus,
+    speakingText: String?,
+    onOpenAppearanceSheet: () -> Unit,
+    onOpenVoiceSheet: () -> Unit,
+    onTestTtsVoice: () -> Unit,
+    onToggleReminder: (Boolean) -> Unit,
+    onOpenTimePicker: () -> Unit,
+    onOpenAiConfigSheet: () -> Unit,
+    onOpenDeckBrowser: () -> Unit,
+    onOpenBackupSheet: () -> Unit,
+    onOpenMaintenance: () -> Unit,
+) {
+    val isTestingSample = speakingText == JapaneseTtsManager.SAMPLE_IT_JAPANESE_SENTENCE
+    val fontScaleShort = if (uiState.fontScale == ReadingFontScale.LARGE) "1.16×" else "1.0×"
+    val voicePrimaryLabel = if (ttsStatus.bundledAudioCount > 0) "内置离线" else ttsStatus.fallbackEngineBadge
+    val shortModelLabel = uiState.modelName.removePrefix("gemini-").ifBlank { uiState.modelName }
+    val totalDeckPool = uiState.totalBuiltInDeckCount + uiState.totalCustomDeckCount + uiState.prefetchQueueCount
+    val maintenanceValue = buildString {
+        val parts = mutableListOf<String>()
+        if (uiState.prefetchQueueCount > 0) parts += "缓冲 ${uiState.prefetchQueueCount}"
+        if (uiState.totalCustomDeckCount > 0) parts += "自建 ${uiState.totalCustomDeckCount}"
+        if (ttsStatus.cachedAudioCount > 0) parts += "缓存 ${ttsStatus.cachedAudioCount}"
+        append(if (parts.isNotEmpty()) parts.take(2).joinToString(" · ") else "词库 · 清理")
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .widthIn(max = 640.dp)
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        // 1. Slim Single-Row Brand & Status Header
+        SettingsOverviewHeader(
+            totalCards = uiState.allCards.size,
+            masteredCards = uiState.totalMasteredCount,
+            isOnline = uiState.isOnline,
+            isApiConfigured = uiState.apiKey.isNotBlank(),
+            onAiStatusClick = onOpenAiConfigSheet,
+        )
+
+        // 2. Group 1 — Study Experience
+        SettingsSectionHeader(title = "学习体验")
+        SettingsGroupCard(
+            modifier = Modifier.testTag("appearance_settings_card"),
+        ) {
+            SettingsValueRow(
+                icon = Icons.Rounded.Contrast,
+                title = "外观与字号",
+                valueText = "${uiState.themeMode.label} · $fontScaleShort",
+                onClick = onOpenAppearanceSheet,
+                modifier = Modifier.testTag("appearance_settings_row"),
+            )
+
+            SettingsInsetDivider()
+
+            SettingsValueRow(
+                icon = Icons.Rounded.RecordVoiceOver,
+                title = "日语语音",
+                valueText = if (isTestingSample) {
+                    "试听中"
+                } else {
+                    "$voicePrimaryLabel · ${uiState.ttsSpeechSpeed.rateBadge}"
+                },
+                valueColor = if (isTestingSample) {
+                    MaterialTheme.colorScheme.primary
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                },
+                trailing = {
+                    val view = LocalView.current
+                    val testBtnInteraction = remember { MutableInteractionSource() }
+                    val testTtsCd = stringResource(R.string.cd_test_tts_voice)
+                    Surface(
+                        shape = CircleShape,
+                        color = if (isTestingSample) {
+                            MaterialTheme.colorScheme.primaryContainer
+                        } else {
+                            MaterialTheme.colorScheme.surfaceContainerLow
+                        },
+                        border = BorderStroke(
+                            width = 0.6.dp,
+                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f),
+                        ),
+                        modifier = Modifier
+                            .size(32.dp)
+                            .pressScale(testBtnInteraction, pressedScale = 0.90f),
+                    ) {
+                        IconButton(
+                            onClick = {
+                                StationeryHaptics.lightTap(view)
+                                onTestTtsVoice()
+                            },
+                            interactionSource = testBtnInteraction,
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .testTag("test_tts_voice_button"),
+                        ) {
+                            AnimatedContent(
+                                targetState = isTestingSample,
+                                transitionSpec = {
+                                    fadeIn(tween(140)) togetherWith fadeOut(tween(110))
+                                },
+                                label = "settings_tts_sample_icon",
+                            ) { speaking ->
+                                if (speaking) {
+                                    StationeryAudioWave(
+                                        isPlaying = true,
+                                        color = MaterialTheme.colorScheme.primary,
+                                        size = 15.dp,
+                                        modifier = Modifier.semantics {
+                                            contentDescription = testTtsCd
+                                        },
+                                    )
+                                } else {
+                                    Icon(
+                                        imageVector = Icons.AutoMirrored.Rounded.VolumeUp,
+                                        contentDescription = testTtsCd,
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(16.dp),
+                                    )
+                                }
+                            }
+                        }
+                    }
+                },
+                onClick = onOpenVoiceSheet,
+                modifier = Modifier.testTag("tts_settings_card"),
+            )
+
+            SettingsInsetDivider()
+
+            // Integrated single-row Daily Reminder (Time Pill + Switch)
+            SettingsValueRow(
+                icon = if (uiState.reminderEnabled) {
+                    Icons.Rounded.NotificationsActive
+                } else {
+                    Icons.Rounded.NotificationsNone
+                },
+                title = "每日提醒",
+                showChevron = false,
+                trailing = {
+                    val view = LocalView.current
+                    val timePillInteraction = remember { MutableInteractionSource() }
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Surface(
+                            onClick = {
+                                StationeryHaptics.lightTap(view)
+                                onOpenTimePicker()
+                            },
+                            interactionSource = timePillInteraction,
+                            shape = RoundedCornerShape(9.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainerLow,
+                            border = BorderStroke(
+                                width = 0.6.dp,
+                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+                            ),
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .pressScale(timePillInteraction, pressedScale = 0.94f)
+                                .testTag("reminder_time_row"),
+                        ) {
+                            Text(
+                                text = DailyReminderScheduler.formatTime(
+                                    uiState.reminderHour,
+                                    uiState.reminderMinute,
+                                ),
+                                style = MaterialTheme.typography.labelMedium.copy(
+                                    fontFamily = JetBrainsMonoFontFamily,
+                                ),
+                                color = if (uiState.reminderEnabled) {
+                                    MaterialTheme.colorScheme.onSurface
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                },
+                                modifier = Modifier
+                                    .padding(horizontal = 9.dp, vertical = 5.dp)
+                                    .testTag("reminder_time_text"),
+                            )
+                        }
+                        Switch(
+                            checked = uiState.reminderEnabled,
+                            onCheckedChange = { checked ->
+                                StationeryHaptics.lightTap(view)
+                                onToggleReminder(checked)
+                            },
+                            modifier = Modifier.testTag("daily_reminder_switch"),
+                        )
+                    }
+                },
+                modifier = Modifier.testTag("daily_reminder_card"),
+            )
+        }
+
+        // 3. Group 2 — AI & Vocabulary Decks
+        SettingsSectionHeader(title = "AI 与词库")
+        SettingsGroupCard {
+            SettingsValueRow(
+                icon = Icons.Rounded.AutoAwesome,
+                title = "Gemini AI 引擎",
+                valueText = if (uiState.apiKey.isNotBlank()) shortModelLabel else "未配置",
+                isMonoValue = uiState.apiKey.isNotBlank(),
+                valueDotColor = if (uiState.apiKey.isNotBlank()) {
+                    MaterialTheme.colorScheme.secondary
+                } else {
+                    MaterialTheme.colorScheme.tertiary
+                },
+                onClick = onOpenAiConfigSheet,
+                modifier = Modifier.testTag("api_config_expand_row"),
+            )
+
+            SettingsInsetDivider()
+
+            SettingsValueRow(
+                icon = Icons.Rounded.LibraryBooks,
+                title = "全部词库",
+                valueText = "待学 ${uiState.totalOfflineAvailableCount}/$totalDeckPool",
+                isMonoValue = true,
+                onClick = onOpenDeckBrowser,
+                modifier = Modifier.testTag("open_deck_browser_button"),
+            )
+        }
+
+        // 4. Group 3 — Data & Maintenance
+        SettingsSectionHeader(title = "数据与维护")
+        SettingsGroupCard {
+            SettingsValueRow(
+                icon = Icons.Rounded.SyncAlt,
+                title = "备份与恢复",
+                valueText = "${uiState.allCards.size} 张本地",
+                isMonoValue = true,
+                onClick = onOpenBackupSheet,
+                modifier = Modifier.testTag("backup_sheet_row"),
+            )
+
+            SettingsInsetDivider()
+
+            SettingsValueRow(
+                icon = Icons.Rounded.Storage,
+                title = "高级与数据维护",
+                valueText = maintenanceValue,
+                onClick = onOpenMaintenance,
+                modifier = Modifier.testTag("advanced_maintenance_row"),
+            )
+        }
+
+        // Quiet Stationery Colophon
+        Text(
+            text = "IT 日语随身卡 · LOCAL-FIRST",
+            style = MaterialTheme.typography.labelSmall.copy(
+                fontSize = 10.sp,
+                letterSpacing = 0.8.sp,
+            ),
+            color = MaterialTheme.colorScheme.outline.copy(alpha = 0.65f),
+            textAlign = TextAlign.Center,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 6.dp, bottom = 14.dp),
+        )
+    }
 }

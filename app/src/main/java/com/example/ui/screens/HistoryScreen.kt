@@ -1,20 +1,14 @@
 package com.example.ui.screens
 
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
-import androidx.compose.animation.shrinkVertically
-import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -22,56 +16,43 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.VolumeUp
-import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.DeleteOutline
-import androidx.compose.material.icons.rounded.GraphicEq
+import androidx.compose.material.icons.automirrored.rounded.LibraryBooks
 import androidx.compose.material.icons.rounded.History
-import androidx.compose.material.icons.rounded.LibraryBooks
-import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material.icons.rounded.Star
-import androidx.compose.material.icons.rounded.StarOutline
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.example.R
 import com.example.model.HistoryFilter
 import com.example.model.StudyCard
+import com.example.model.StudyScenario
 import com.example.ui.components.DangerLevel
 import com.example.ui.components.DangerousActionConfirmDialog
-import com.example.ui.components.KanaTogglePill
+import com.example.ui.components.StationeryHaptics
+import com.example.ui.components.pressScale
 import com.example.ui.theme.AppMotion
-import com.example.ui.theme.favoriteColorTokens
-import com.example.ui.theme.scenarioColorTokensFor
+import com.example.ui.theme.LocalReducedMotion
+import com.example.viewmodel.StudyCardOperations
 import com.example.viewmodel.StudyUiState
 
 @Composable
@@ -79,17 +60,29 @@ fun HistoryScreen(
     uiState: StudyUiState,
     speakingText: String?,
     onToggleGlobalKana: () -> Unit,
+    onToggleRecallMask: () -> Unit,
+    onToggleQuickSwipeMark: () -> Unit,
     onSearchQueryChange: (String) -> Unit,
     onSelectFilter: (HistoryFilter) -> Unit,
+    onSelectScenarioFilter: (StudyScenario) -> Unit,
+    onResetFilters: () -> Unit,
+    onStartDueReview: (startCardId: String?) -> Unit,
+    onExitDueReview: () -> Unit,
     onCardClick: (cardId: String) -> Unit,
     onSpeakJapanese: (String) -> Unit,
+    onSelectQuizOption: (cardId: String, optionIndex: Int) -> Unit,
+    onResetQuiz: (cardId: String) -> Unit,
+    onToggleMastered: (cardId: String) -> Unit,
+    onSetCardMastered: (cardId: String, mastered: Boolean) -> Unit,
     onToggleFavorite: (cardId: String) -> Unit,
+    onSavePersonalNote: (cardId: String, note: String) -> Unit,
     onDeleteCard: (cardId: String) -> Unit,
     onOpenDeckBrowserWithQuery: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val filteredCards = uiState.filteredHistoryCards
-    var pendingDeleteCard by remember { mutableStateOf<StudyCard?>(null) }
+    val dueReviewDeck = uiState.activeHistoryDueReviewCards
+    val isReviewingDue = dueReviewDeck.isNotEmpty()
+    val reducedMotion = LocalReducedMotion.current
 
     Box(
         modifier = modifier.fillMaxSize(),
@@ -98,209 +91,236 @@ fun HistoryScreen(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .widthIn(max = 640.dp)
-                .padding(horizontal = 16.dp),
+                .widthIn(max = 640.dp),
         ) {
-            Spacer(modifier = Modifier.height(12.dp))
-
-            // Search Input
-            OutlinedTextField(
-                value = uiState.historySearchQuery,
-                onValueChange = onSearchQueryChange,
-                placeholder = { Text("搜索词条、假名、中文释义或解析…") },
-                leadingIcon = {
-                    Icon(
-                        imageVector = Icons.Rounded.Search,
-                        contentDescription = null,
+            AnimatedContent(
+                targetState = isReviewingDue,
+                transitionSpec = {
+                    AppMotion.hierarchicalTransform(
+                        isForward = targetState,
+                        reducedMotion = reducedMotion,
                     )
                 },
-                trailingIcon = {
-                    AnimatedVisibility(
-                        visible = uiState.historySearchQuery.isNotEmpty(),
-                        enter = fadeIn(tween(AppMotion.DURATION_FAST)) + scaleIn(initialScale = 0.8f),
-                        exit = fadeOut(tween(120)) + scaleOut(targetScale = 0.8f),
-                    ) {
-                        IconButton(
-                            onClick = { onSearchQueryChange("") },
-                            modifier = Modifier.testTag("clear_search_button"),
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Close,
-                                contentDescription = stringResource(R.string.cd_clear_search),
-                            )
-                        }
-                    }
-                },
-                singleLine = true,
-                shape = RoundedCornerShape(14.dp),
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("history_search_input"),
-            )
-
-            Spacer(modifier = Modifier.height(10.dp))
-
-            // Filter Chips + Inline Kana Toggle
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Row(
+                    .fillMaxSize()
+                    .clipToBounds(),
+                label = "history_due_review_mode_transition",
+            ) { inDueReview ->
+                Box(
                     modifier = Modifier
-                        .weight(1f)
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
+                        .fillMaxSize()
+                        .background(MaterialTheme.colorScheme.background),
                 ) {
-                    HistoryFilter.entries.forEach { filter ->
-                        FilterChip(
-                            selected = uiState.historyFilter == filter,
-                            onClick = { onSelectFilter(filter) },
-                            label = { Text(filter.label) },
-                            modifier = Modifier.testTag("history_filter_${filter.name.lowercase()}"),
-                        )
-                    }
-                }
-
-                KanaTogglePill(
-                    showKana = uiState.showKana,
-                    onToggle = onToggleGlobalKana,
-                )
-            }
-
-            // Stats Line + Quick Jump to Full Deck Catalog
-            val statsText = buildString {
-                append("共 ${uiState.allCards.size} 张 · 已掌握 ${uiState.totalMasteredCount} · 待复习 ${uiState.totalPendingCount}")
-                if (uiState.historySearchQuery.isNotBlank() || uiState.historyFilter != HistoryFilter.ALL) {
-                    append("（匹配 ${filteredCards.size}）")
-                }
-            }
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Text(
-                    text = statsText,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier
-                        .weight(1f)
-                        .testTag("history_stats_text"),
-                )
-
-                Surface(
-                    onClick = { onOpenDeckBrowserWithQuery(uiState.historySearchQuery.trim()) },
-                    shape = RoundedCornerShape(8.dp),
-                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.72f),
-                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                    modifier = Modifier.testTag("history_open_deck_browser_button"),
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.LibraryBooks,
-                            contentDescription = null,
-                            modifier = Modifier.size(13.dp),
-                        )
-                        Text(
-                            text = "搜全库",
-                            style = MaterialTheme.typography.labelSmall,
-                            maxLines = 1,
-                            softWrap = false,
-                        )
-                    }
-                }
-            }
-
-            AnimatedContent(
-                targetState = filteredCards.isEmpty(),
-                transitionSpec = { AppMotion.stateRevealTransform() },
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth(),
-                label = "history_list_state_transition",
-            ) { isEmpty ->
-                if (isEmpty) {
-                    Box(
-                        modifier = Modifier.fillMaxSize(),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
-                            modifier = Modifier.padding(24.dp),
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.History,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.outline,
-                                modifier = Modifier.size(44.dp),
-                            )
-                            Text(
-                                text = if (uiState.allCards.isEmpty()) "还没有任何历史卡片" else "已学历史中未找到匹配卡片",
-                                style = MaterialTheme.typography.titleMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                            Text(
-                                text = if (uiState.allCards.isEmpty()) {
-                                    "在「今日卡片」抽卡或生成词条后，所有记录都会自动归档在这里方便随时复习。"
-                                } else {
-                                    "该词可能尚未抽学，仍位于内置 ${uiState.totalBuiltInDeckCount} 词库或自建导入词库中。"
-                                },
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-
-                            val queryTrimmed = uiState.historySearchQuery.trim()
-                            if (queryTrimmed.isNotEmpty() || uiState.totalBuiltInDeckCount > 0) {
-                                Spacer(modifier = Modifier.height(4.dp))
-                                FilledTonalButton(
-                                    onClick = { onOpenDeckBrowserWithQuery(queryTrimmed) },
-                                    shape = RoundedCornerShape(12.dp),
-                                    modifier = Modifier
-                                        .minimumInteractiveComponentSize()
-                                        .testTag("history_empty_search_all_decks_button"),
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.LibraryBooks,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(17.dp),
-                                    )
-                                    Spacer(modifier = Modifier.width(6.dp))
-                                    Text(
-                                        text = if (queryTrimmed.isNotEmpty()) {
-                                            "去全量词库（${uiState.totalBuiltInDeckCount}+）检索「${queryTrimmed.take(12)}」"
-                                        } else {
-                                            "浏览全部词库（${uiState.totalBuiltInDeckCount}+）"
-                                        },
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                }
-                            }
-                        }
-                    }
+                if (inDueReview) {
+                    FavoritesDeckReviewView(
+                        reviewCards = dueReviewDeck,
+                        initialIndex = uiState.historyDueReviewInitialIndex.coerceIn(
+                            0,
+                            (dueReviewDeck.size - 1).coerceAtLeast(0),
+                        ),
+                        showKana = uiState.showKana,
+                        speakingText = speakingText,
+                        fontScale = uiState.fontScale,
+                        quizSelections = uiState.quizSelections,
+                        isQuickSwipeMarkEnabled = uiState.isQuickSwipeMarkEnabled,
+                        onToggleGlobalKana = onToggleGlobalKana,
+                        onToggleQuickSwipeMark = onToggleQuickSwipeMark,
+                        onExitReview = onExitDueReview,
+                        onSpeakJapanese = onSpeakJapanese,
+                        onSelectQuizOption = onSelectQuizOption,
+                        onResetQuiz = onResetQuiz,
+                        onToggleMastered = onToggleMastered,
+                        onSetCardMastered = onSetCardMastered,
+                        onToggleFavorite = onToggleFavorite,
+                        isRecallMaskEnabled = uiState.isRecallMaskEnabled,
+                        onToggleRecallMask = onToggleRecallMask,
+                        onSavePersonalNote = onSavePersonalNote,
+                        bannerTitle = "到期复习 · 返回历史",
+                        bannerTestTag = "history_due_review_mode_banner",
+                    )
                 } else {
-                    LazyColumn(
+                    HistoryListContent(
+                        uiState = uiState,
+                        speakingText = speakingText,
+                        onToggleGlobalKana = onToggleGlobalKana,
+                        onSearchQueryChange = onSearchQueryChange,
+                        onSelectFilter = onSelectFilter,
+                        onSelectScenarioFilter = onSelectScenarioFilter,
+                        onResetFilters = onResetFilters,
+                        onStartDueReview = onStartDueReview,
+                        onCardClick = onCardClick,
+                        onSpeakJapanese = onSpeakJapanese,
+                        onToggleFavorite = onToggleFavorite,
+                        onDeleteCard = onDeleteCard,
+                        onOpenDeckBrowserWithQuery = onOpenDeckBrowserWithQuery,
+                    )
+                }
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun HistoryListContent(
+    uiState: StudyUiState,
+    speakingText: String?,
+    onToggleGlobalKana: () -> Unit,
+    onSearchQueryChange: (String) -> Unit,
+    onSelectFilter: (HistoryFilter) -> Unit,
+    onSelectScenarioFilter: (StudyScenario) -> Unit,
+    onResetFilters: () -> Unit,
+    onStartDueReview: (startCardId: String?) -> Unit,
+    onCardClick: (cardId: String) -> Unit,
+    onSpeakJapanese: (String) -> Unit,
+    onToggleFavorite: (cardId: String) -> Unit,
+    onDeleteCard: (cardId: String) -> Unit,
+    onOpenDeckBrowserWithQuery: (String) -> Unit,
+) {
+    val filteredCards = uiState.filteredHistoryCards
+    val groupedSections = remember(filteredCards, uiState.todayDate) {
+        StudyCardOperations.groupHistoryCardsByDate(filteredCards, uiState.todayDate)
+    }
+    var pendingDeleteCard by remember { mutableStateOf<StudyCard?>(null) }
+    var isScenarioDrawerExpanded by rememberSaveable { mutableStateOf(false) }
+
+    val hasActiveFilter = uiState.historySearchQuery.isNotBlank() ||
+        uiState.historyFilter != HistoryFilter.ALL ||
+        uiState.historyScenarioFilter != StudyScenario.MIXED
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(horizontal = 16.dp),
+    ) {
+        Spacer(modifier = Modifier.height(10.dp))
+
+        // 固定顶部极简工具栏（42dp 紧凑搜索胶囊 + 假名开关 + 全库入口）
+        HistoryCompactToolbar(
+            searchQuery = uiState.historySearchQuery,
+            showKana = uiState.showKana,
+            onSearchQueryChange = onSearchQueryChange,
+            onToggleGlobalKana = onToggleGlobalKana,
+            onOpenDeckBrowser = { onOpenDeckBrowserWithQuery(uiState.historySearchQuery.trim()) },
+        )
+
+        Spacer(modifier = Modifier.height(8.dp))
+
+        // 固定单排轻量状态胶囊 + 右侧可折叠场景筛选抽屉
+        HistoryFilterBar(
+            selectedFilter = uiState.historyFilter,
+            selectedScenario = uiState.historyScenarioFilter,
+            dueCount = uiState.dueReviewCount,
+            mistakeCount = uiState.mistakeCount,
+            isScenarioDrawerExpanded = isScenarioDrawerExpanded,
+            onSelectFilter = onSelectFilter,
+            onToggleScenarioDrawer = { isScenarioDrawerExpanded = !isScenarioDrawerExpanded },
+            onSelectScenarioFilter = { scenario ->
+                onSelectScenarioFilter(scenario)
+            },
+        )
+
+        Spacer(modifier = Modifier.height(6.dp))
+
+        val reducedMotion = LocalReducedMotion.current
+        AnimatedContent(
+            targetState = filteredCards.isEmpty(),
+            transitionSpec = { AppMotion.stateRevealTransform(reducedMotion = reducedMotion) },
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth(),
+            label = "history_list_state_transition",
+        ) { isEmpty ->
+            if (isEmpty) {
+                Column(
+                    modifier = Modifier.fillMaxSize(),
+                ) {
+                    if (uiState.allCards.isNotEmpty()) {
+                        HistoryArchiveOverviewCard(
+                            totalCount = uiState.allCards.size,
+                            masteredCount = uiState.totalMasteredCount,
+                            pendingCount = uiState.totalPendingCount,
+                            dueCount = uiState.dueReviewCount,
+                            mistakeCount = uiState.mistakeCount,
+                            filteredCount = 0,
+                            hasActiveFilter = hasActiveFilter,
+                            onStartDueReview = { onStartDueReview(null) },
+                            onResetFilters = {
+                                isScenarioDrawerExpanded = false
+                                onResetFilters()
+                            },
+                            modifier = Modifier.padding(top = 2.dp),
+                        )
+                    }
+
+                    HistoryEmptyState(
+                        uiState = uiState,
+                        hasActiveFilter = hasActiveFilter,
+                        onResetFilters = {
+                            isScenarioDrawerExpanded = false
+                            onResetFilters()
+                        },
+                        onOpenDeckBrowserWithQuery = onOpenDeckBrowserWithQuery,
                         modifier = Modifier
-                            .fillMaxSize()
-                            .testTag("history_list"),
-                        contentPadding = PaddingValues(top = 4.dp, bottom = 20.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        items(items = filteredCards, key = { it.id }) { card ->
+                            .weight(1f)
+                            .fillMaxWidth(),
+                    )
+                }
+            } else {
+                LazyColumn(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .testTag("history_list"),
+                    contentPadding = PaddingValues(top = 2.dp, bottom = 22.dp),
+                    verticalArrangement = Arrangement.spacedBy(9.dp),
+                ) {
+                    // 可随列表平滑滚走的微光档案概览卡（含 SRS 到期复习入口 + 统计）
+                    item(key = "history_archive_overview") {
+                        HistoryArchiveOverviewCard(
+                            totalCount = uiState.allCards.size,
+                            masteredCount = uiState.totalMasteredCount,
+                            pendingCount = uiState.totalPendingCount,
+                            dueCount = uiState.dueReviewCount,
+                            mistakeCount = uiState.mistakeCount,
+                            filteredCount = filteredCards.size,
+                            hasActiveFilter = hasActiveFilter,
+                            onStartDueReview = { onStartDueReview(null) },
+                            onResetFilters = {
+                                isScenarioDrawerExpanded = false
+                                onResetFilters()
+                            },
+                            modifier = Modifier.padding(bottom = 2.dp),
+                        )
+                    }
+
+                    // 按学习日期吸顶分组展示词卡
+                    groupedSections.forEach { section ->
+                        stickyHeader(key = "date_header_${section.dateKey}") {
+                            HistoryDateSectionHeader(
+                                dateKey = section.dateKey,
+                                displayLabel = section.displayLabel,
+                                count = section.cards.size,
+                            )
+                        }
+
+                        items(items = section.cards, key = { it.id }) { card ->
+                            val isDue = StudyCardOperations.isDueForReview(card, uiState.todayDate)
+                            val srsInfo = remember(
+                                card.id,
+                                card.isMastered,
+                                card.reviewCount,
+                                card.nextReviewDate,
+                                card.createdDate,
+                                uiState.todayDate,
+                            ) {
+                                StudyCardOperations.buildSrsStatusInfo(card, uiState.todayDate)
+                            }
                             HistoryCardItem(
                                 card = card,
                                 showKana = uiState.showKana,
+                                isDueForReview = isDue,
+                                srsInfo = srsInfo,
                                 isSpeaking = speakingText != null && speakingText == card.targetTerm.trim(),
                                 onClick = { onCardClick(card.id) },
                                 onSpeak = { onSpeakJapanese(card.targetTerm) },
@@ -352,192 +372,97 @@ fun HistoryScreen(
 }
 
 @Composable
-private fun HistoryCardItem(
-    card: StudyCard,
-    showKana: Boolean,
-    isSpeaking: Boolean,
-    onClick: () -> Unit,
-    onSpeak: () -> Unit,
-    onToggleFavorite: () -> Unit,
-    onDelete: () -> Unit,
+private fun HistoryEmptyState(
+    uiState: StudyUiState,
+    hasActiveFilter: Boolean,
+    onResetFilters: () -> Unit,
+    onOpenDeckBrowserWithQuery: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val scenarioColors = scenarioColorTokensFor(card.category)
-    val favoriteColors = favoriteColorTokens()
-    val haptic = LocalHapticFeedback.current
-
-    ElevatedCard(
-        onClick = onClick,
-        shape = MaterialTheme.shapes.medium,
-        colors = CardDefaults.elevatedCardColors(
-            containerColor = MaterialTheme.colorScheme.surface,
-        ),
-        elevation = CardDefaults.elevatedCardElevation(defaultElevation = 1.dp),
-        modifier = modifier
-            .fillMaxWidth()
-            .testTag("history_item_${card.id}"),
+    Box(
+        modifier = modifier,
+        contentAlignment = Alignment.Center,
     ) {
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(start = 16.dp, top = 12.dp, end = 8.dp, bottom = 14.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.padding(24.dp),
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier.weight(1f),
+            Icon(
+                imageVector = Icons.Rounded.History,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.outline,
+                modifier = Modifier.size(44.dp),
+            )
+            Text(
+                text = when {
+                    uiState.allCards.isEmpty() -> "还没有任何历史卡片"
+                    uiState.historyFilter == HistoryFilter.DUE -> "当前没有到期复习词条"
+                    uiState.historyFilter == HistoryFilter.MISTAKES -> "当前暂无错题记录"
+                    else -> "已学历史中未找到匹配卡片"
+                },
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+            )
+            Text(
+                text = when {
+                    uiState.allCards.isEmpty() ->
+                        "在「今日卡片」抽卡或生成词条后，所有记录都会自动归档在这里方便随时复习。"
+                    uiState.historyFilter == HistoryFilter.DUE ->
+                        "已掌握的卡片将按 1 → 3 → 7 → 14 → 30 天间隔自动回归提醒。"
+                    uiState.historyFilter == HistoryFilter.MISTAKES ->
+                        "在卡片自测中答错的词条会自动收入错题本，便于集中攻克。"
+                    else ->
+                        "尝试调整筛选条件，或前往内置 ${uiState.totalBuiltInDeckCount} 词库与自建词库检索。"
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+            )
+
+            if (hasActiveFilter) {
+                TextButton(
+                    onClick = onResetFilters,
+                    modifier = Modifier.testTag("history_reset_filters_button"),
                 ) {
-                    Surface(
-                        shape = RoundedCornerShape(6.dp),
-                        color = scenarioColors.container,
-                        contentColor = scenarioColors.content,
-                    ) {
-                        Text(
-                            text = card.category,
-                            style = MaterialTheme.typography.labelSmall,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
-                        )
-                    }
-
-                    Text(
-                        text = card.createdDate,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-
-                    if (card.isMastered) {
-                        Surface(
-                            shape = RoundedCornerShape(6.dp),
-                            color = MaterialTheme.colorScheme.secondaryContainer,
-                            contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                            border = BorderStroke(
-                                width = 0.5.dp,
-                                color = MaterialTheme.colorScheme.secondary.copy(alpha = 0.35f),
-                            ),
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(3.dp),
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.CheckCircle,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(12.dp),
-                                )
-                                Text(
-                                    text = "已掌握",
-                                    style = MaterialTheme.typography.labelSmall,
-                                )
-                            }
-                        }
-                    }
-                }
-
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(
-                        onClick = {
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            onSpeak()
-                        },
-                        modifier = Modifier
-                            .minimumInteractiveComponentSize()
-                            .testTag("speak_history_item_${card.id}"),
-                    ) {
-                        Icon(
-                            imageVector = if (isSpeaking) Icons.Rounded.GraphicEq else Icons.AutoMirrored.Rounded.VolumeUp,
-                            contentDescription = stringResource(
-                                if (isSpeaking) R.string.cd_stop_speaking else R.string.cd_speak_term,
-                            ),
-                            tint = if (isSpeaking) {
-                                MaterialTheme.colorScheme.primary
-                            } else {
-                                scenarioColors.accent
-                            },
-                            modifier = Modifier.size(20.dp),
-                        )
-                    }
-
-                    IconButton(
-                        onClick = {
-                            haptic.performHapticFeedback(
-                                if (card.isFavorite) HapticFeedbackType.TextHandleMove else HapticFeedbackType.LongPress,
-                            )
-                            onToggleFavorite()
-                        },
-                        modifier = Modifier
-                            .minimumInteractiveComponentSize()
-                            .testTag("favorite_history_item_${card.id}"),
-                    ) {
-                        Icon(
-                            imageVector = if (card.isFavorite) Icons.Rounded.Star else Icons.Rounded.StarOutline,
-                            contentDescription = stringResource(
-                                if (card.isFavorite) R.string.cd_remove_favorite else R.string.cd_add_favorite,
-                            ),
-                            tint = if (card.isFavorite) {
-                                favoriteColors.accent
-                            } else {
-                                MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f)
-                            },
-                            modifier = Modifier.size(20.dp),
-                        )
-                    }
-
-                    IconButton(
-                        onClick = onDelete,
-                        modifier = Modifier
-                            .minimumInteractiveComponentSize()
-                            .testTag("delete_history_item_${card.id}"),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.DeleteOutline,
-                            contentDescription = stringResource(R.string.cd_delete_card),
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(20.dp),
-                        )
-                    }
+                    Text("重置筛选条件")
                 }
             }
 
-            Column(
-                modifier = Modifier.padding(end = 10.dp),
-                verticalArrangement = Arrangement.spacedBy(3.dp),
-            ) {
-                Text(
-                    text = card.targetTerm,
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
-
-                AnimatedVisibility(
-                    visible = showKana && card.kanaReading.isNotBlank(),
-                    enter = fadeIn(tween(AppMotion.DURATION_FAST, easing = AppMotion.EmphasizedDecelerate)) +
-                        expandVertically(tween(220, easing = AppMotion.EmphasizedDecelerate)),
-                    exit = fadeOut(tween(140, easing = AppMotion.EmphasizedAccelerate)) +
-                        shrinkVertically(tween(180, easing = AppMotion.EmphasizedAccelerate)),
+            val queryTrimmed = uiState.historySearchQuery.trim()
+            if (queryTrimmed.isNotEmpty() || uiState.totalBuiltInDeckCount > 0) {
+                val view = LocalView.current
+                val btnInteraction = remember { MutableInteractionSource() }
+                Spacer(modifier = Modifier.height(2.dp))
+                FilledTonalButton(
+                    onClick = {
+                        StationeryHaptics.lightTap(view)
+                        onOpenDeckBrowserWithQuery(queryTrimmed)
+                    },
+                    interactionSource = btnInteraction,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .pressScale(btnInteraction, pressedScale = 0.96f)
+                        .testTag("history_empty_search_all_decks_button"),
                 ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Rounded.LibraryBooks,
+                        contentDescription = null,
+                        modifier = Modifier.size(17.dp),
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
                     Text(
-                        text = card.kanaReading,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.primary,
+                        text = if (queryTrimmed.isNotEmpty()) {
+                            "去全量词库（${uiState.totalBuiltInDeckCount}+）检索「${queryTrimmed.take(12)}」"
+                        } else {
+                            "浏览全部词库（${uiState.totalBuiltInDeckCount}+）"
+                        },
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
-
-                Text(
-                    text = card.meaningCn,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
             }
         }
     }

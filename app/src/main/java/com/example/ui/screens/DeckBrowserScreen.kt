@@ -2,7 +2,6 @@ package com.example.ui.screens
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -11,6 +10,7 @@ import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -39,7 +39,6 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -53,14 +52,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -74,8 +73,12 @@ import com.example.model.StudyScenario
 import com.example.ui.components.DangerLevel
 import com.example.ui.components.DangerousActionConfirmDialog
 import com.example.ui.components.KanaTogglePill
+import com.example.ui.components.MasteryProgressHairline
+import com.example.ui.components.StationeryHaptics
+import com.example.ui.components.pressScale
 import com.example.ui.theme.AppMotion
 import com.example.ui.theme.JetBrainsMonoFontFamily
+import com.example.ui.theme.LocalReducedMotion
 import com.example.viewmodel.StudyUiState
 
 @Composable
@@ -84,6 +87,7 @@ fun DeckBrowserScreen(
     speakingText: String?,
     onBack: () -> Unit,
     onToggleGlobalKana: () -> Unit,
+    onToggleRecallMask: () -> Unit,
     onSearchQueryChange: (String) -> Unit,
     onSelectSourceFilter: (DeckSourceFilter) -> Unit,
     onSelectStatusFilter: (DeckStudyStatusFilter) -> Unit,
@@ -98,10 +102,12 @@ fun DeckBrowserScreen(
     onResetQuiz: (cardId: String) -> Unit,
     onToggleMastered: (cardId: String) -> Unit,
     onToggleFavorite: (cardId: String) -> Unit,
+    onSavePersonalNote: (cardId: String, note: String) -> Unit,
     onJumpToAiPasteWithTerm: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val previewEntry = uiState.previewingDeckEntry
+    val reducedMotion = LocalReducedMotion.current
     var pendingRemoveEntry by remember { mutableStateOf<DeckCatalogEntry?>(null) }
 
     Box(
@@ -112,10 +118,22 @@ fun DeckBrowserScreen(
     ) {
         AnimatedContent(
             targetState = previewEntry != null,
-            transitionSpec = { AppMotion.stateRevealTransform() },
-            modifier = Modifier.fillMaxSize(),
+            transitionSpec = {
+                AppMotion.hierarchicalTransform(
+                    isForward = targetState,
+                    reducedMotion = reducedMotion,
+                )
+            },
+            modifier = Modifier
+                .fillMaxSize()
+                .clipToBounds(),
             label = "deck_browser_mode_transition",
         ) { isPreviewing ->
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(MaterialTheme.colorScheme.background),
+            ) {
             if (isPreviewing && previewEntry != null) {
                 DeckEntryPreviewView(
                     entry = previewEntry,
@@ -123,6 +141,7 @@ fun DeckBrowserScreen(
                     speakingText = speakingText,
                     onBack = onCloseEntryPreview,
                     onToggleGlobalKana = onToggleGlobalKana,
+                    onToggleRecallMask = onToggleRecallMask,
                     onSpeakJapanese = onSpeakJapanese,
                     onAddEntryToToday = onAddEntryToToday,
                     onRequestRemoveUnlearned = { pendingRemoveEntry = it },
@@ -130,6 +149,7 @@ fun DeckBrowserScreen(
                     onResetQuiz = onResetQuiz,
                     onToggleMastered = onToggleMastered,
                     onToggleFavorite = onToggleFavorite,
+                    onSavePersonalNote = onSavePersonalNote,
                     modifier = Modifier.fillMaxSize(),
                 )
             } else {
@@ -151,6 +171,7 @@ fun DeckBrowserScreen(
                     onJumpToAiPasteWithTerm = onJumpToAiPasteWithTerm,
                     modifier = Modifier.fillMaxSize(),
                 )
+            }
             }
         }
     }
@@ -196,17 +217,14 @@ private fun DeckBrowserListView(
     modifier: Modifier = Modifier,
 ) {
     val filteredEntries = uiState.filteredDeckEntries
+    val view = LocalView.current
+    val reducedMotion = LocalReducedMotion.current
     val isDarkSurface = MaterialTheme.colorScheme.surface.luminance() < 0.5f
     val learnedRatio = if (uiState.deckTotalCount == 0) {
         0f
     } else {
         (uiState.deckLearnedCount.toFloat() / uiState.deckTotalCount.toFloat()).coerceIn(0f, 1f)
     }
-    val animatedCoverage by animateFloatAsState(
-        targetValue = learnedRatio,
-        animationSpec = tween(AppMotion.DURATION_EMPHASIZED, easing = AppMotion.EmphasizedDecelerate),
-        label = "deck_coverage_progress",
-    )
 
     Box(
         modifier = modifier.fillMaxSize(),
@@ -225,10 +243,16 @@ private fun DeckBrowserListView(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
+                val backInteraction = remember { MutableInteractionSource() }
                 IconButton(
-                    onClick = onBack,
+                    onClick = {
+                        StationeryHaptics.lightTap(view)
+                        onBack()
+                    },
+                    interactionSource = backInteraction,
                     modifier = Modifier
                         .minimumInteractiveComponentSize()
+                        .pressScale(backInteraction, pressedScale = 0.90f)
                         .testTag("deck_browser_back_button"),
                 ) {
                     Icon(
@@ -329,15 +353,10 @@ private fun DeckBrowserListView(
                         )
                     }
 
-                    LinearProgressIndicator(
-                        progress = { animatedCoverage },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(5.dp)
-                            .clip(RoundedCornerShape(3.dp)),
-                        color = MaterialTheme.colorScheme.secondary,
+                    MasteryProgressHairline(
+                        progress = learnedRatio,
                         trackColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                        strokeCap = StrokeCap.Round,
+                        fillColor = MaterialTheme.colorScheme.secondary,
                     )
                 }
             }
@@ -398,7 +417,10 @@ private fun DeckBrowserListView(
                     val count = sourceCountMap[source] ?: 0
                     FilterChip(
                         selected = uiState.deckSourceFilter == source,
-                        onClick = { onSelectSourceFilter(source) },
+                        onClick = {
+                            StationeryHaptics.lightTap(view)
+                            onSelectSourceFilter(source)
+                        },
                         label = { Text("${source.label} ($count)") },
                         modifier = Modifier.testTag("deck_source_filter_${source.name.lowercase()}"),
                     )
@@ -415,7 +437,10 @@ private fun DeckBrowserListView(
                 DeckStudyStatusFilter.entries.forEach { status ->
                     FilterChip(
                         selected = uiState.deckStatusFilter == status,
-                        onClick = { onSelectStatusFilter(status) },
+                        onClick = {
+                            StationeryHaptics.lightTap(view)
+                            onSelectStatusFilter(status)
+                        },
                         label = {
                             Text(
                                 text = status.label,
@@ -432,7 +457,10 @@ private fun DeckBrowserListView(
                     val chipLabel = if (scenario == StudyScenario.MIXED) "全部场景" else scenario.shortLabel
                     FilterChip(
                         selected = uiState.deckScenarioFilter == scenario,
-                        onClick = { onSelectScenarioFilter(scenario) },
+                        onClick = {
+                            StationeryHaptics.lightTap(view)
+                            onSelectScenarioFilter(scenario)
+                        },
                         label = {
                             Text(
                                 text = chipLabel,
@@ -480,12 +508,23 @@ private fun DeckBrowserListView(
                         .testTag("deck_browser_match_text"),
                 )
 
-                if (hasActiveFilter) {
+                AnimatedVisibility(
+                    visible = hasActiveFilter,
+                    enter = fadeIn(tween(AppMotion.DURATION_FAST)) + scaleIn(initialScale = 0.88f),
+                    exit = fadeOut(tween(120)) + scaleOut(targetScale = 0.88f),
+                ) {
+                    val resetInteraction = remember { MutableInteractionSource() }
                     Surface(
-                        onClick = onResetFilters,
+                        onClick = {
+                            StationeryHaptics.lightTap(view)
+                            onResetFilters()
+                        },
+                        interactionSource = resetInteraction,
                         shape = RoundedCornerShape(8.dp),
                         color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                        modifier = Modifier.testTag("deck_reset_filters_inline_button"),
+                        modifier = Modifier
+                            .pressScale(resetInteraction, pressedScale = 0.94f)
+                            .testTag("deck_reset_filters_inline_button"),
                     ) {
                         Text(
                             text = "重置",
@@ -505,7 +544,7 @@ private fun DeckBrowserListView(
 
             AnimatedContent(
                 targetState = bodyState,
-                transitionSpec = { AppMotion.stateRevealTransform() },
+                transitionSpec = { AppMotion.stateRevealTransform(reducedMotion = reducedMotion) },
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth(),
@@ -561,11 +600,17 @@ private fun DeckBrowserListView(
                                 Spacer(modifier = Modifier.height(4.dp))
 
                                 if (queryTrimmed.isNotEmpty()) {
+                                    val aiInteraction = remember { MutableInteractionSource() }
                                     Button(
-                                        onClick = { onJumpToAiPasteWithTerm(queryTrimmed) },
+                                        onClick = {
+                                            StationeryHaptics.lightTap(view)
+                                            onJumpToAiPasteWithTerm(queryTrimmed)
+                                        },
+                                        interactionSource = aiInteraction,
                                         shape = RoundedCornerShape(12.dp),
                                         modifier = Modifier
                                             .minimumInteractiveComponentSize()
+                                            .pressScale(aiInteraction, pressedScale = 0.96f)
                                             .testTag("deck_jump_to_ai_paste_button"),
                                     ) {
                                         Icon(
@@ -583,11 +628,17 @@ private fun DeckBrowserListView(
                                 }
 
                                 if (hasActiveFilter) {
+                                    val clearInteraction = remember { MutableInteractionSource() }
                                     OutlinedButton(
-                                        onClick = onResetFilters,
+                                        onClick = {
+                                            StationeryHaptics.lightTap(view)
+                                            onResetFilters()
+                                        },
+                                        interactionSource = clearInteraction,
                                         shape = RoundedCornerShape(12.dp),
                                         modifier = Modifier
                                             .minimumInteractiveComponentSize()
+                                            .pressScale(clearInteraction, pressedScale = 0.96f)
                                             .testTag("deck_reset_filters_button"),
                                     ) {
                                         Text("清空全部筛选")

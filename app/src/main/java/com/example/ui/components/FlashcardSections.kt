@@ -3,6 +3,9 @@ package com.example.ui.components
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -14,10 +17,12 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -36,32 +41,43 @@ import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.rounded.Cancel
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.EditNote
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Lightbulb
 import androidx.compose.material.icons.rounded.Quiz
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.StarOutline
+import androidx.compose.material.icons.rounded.Visibility
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.scale
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
@@ -72,6 +88,7 @@ import androidx.compose.ui.unit.isSpecified
 import com.example.R
 import com.example.model.StudyCard
 import com.example.ui.theme.AppMotion
+import com.example.ui.theme.LocalReducedMotion
 import com.example.ui.theme.ScenarioColorTokens
 import com.example.ui.theme.favoriteColorTokens
 
@@ -86,47 +103,34 @@ internal fun FlashcardExampleSection(
     surfaceColor: Color,
     outlineVariant: Color,
     onSpeakExample: () -> Unit,
+    isContentMasked: Boolean = false,
 ) {
     Surface(
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(14.dp),
         color = MaterialTheme.colorScheme.surfaceContainerLow,
-        border = BorderStroke(
-            width = 1.dp,
-            color = outlineVariant.copy(alpha = 0.42f),
-        ),
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 13.dp, vertical = 11.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(7.dp),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                Surface(
+                    shape = RoundedCornerShape(6.dp),
+                    color = scenarioColors.container.copy(alpha = 0.78f),
                 ) {
-                    Surface(
-                        shape = RoundedCornerShape(5.dp),
-                        color = scenarioColors.container.copy(alpha = 0.72f),
-                    ) {
-                        Text(
-                            text = "例文",
-                            style = MaterialTheme.typography.labelSmall.copy(
-                                fontWeight = FontWeight.SemiBold,
-                            ),
-                            color = scenarioColors.content,
-                            modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp),
-                        )
-                    }
                     Text(
-                        text = "现场例句",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        text = "例文",
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontWeight = FontWeight.SemiBold,
+                        ),
+                        color = scenarioColors.content,
+                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.5.dp),
                     )
                 }
                 TtsSpeakerButton(
@@ -165,7 +169,13 @@ internal fun FlashcardExampleSection(
                 )
             }
 
-            if (card.exampleTranslation.isNotBlank()) {
+            AnimatedVisibility(
+                visible = !isContentMasked && card.exampleTranslation.isNotBlank(),
+                enter = fadeIn(tween(AppMotion.DURATION_MEDIUM, easing = AppMotion.EmphasizedDecelerate)) +
+                    expandVertically(tween(AppMotion.DURATION_MEDIUM, easing = AppMotion.EmphasizedDecelerate)),
+                exit = fadeOut(tween(AppMotion.DURATION_FAST, easing = AppMotion.EmphasizedAccelerate)) +
+                    shrinkVertically(tween(AppMotion.DURATION_FAST, easing = AppMotion.EmphasizedAccelerate)),
+            ) {
                 Text(
                     text = card.exampleTranslation,
                     style = MaterialTheme.typography.bodyMedium.scaledBy(scaleFactor),
@@ -182,52 +192,326 @@ internal fun FlashcardLogicBreakdownSection(
     logicBreakdown: String,
     scaleFactor: Float,
     isDarkSurface: Boolean,
+    isContentMasked: Boolean = false,
+    onReveal: () -> Unit = {},
 ) {
+    val view = LocalView.current
+    val reducedMotion = LocalReducedMotion.current
     Surface(
-        shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.72f),
-        border = BorderStroke(
-            width = 1.dp,
-            color = MaterialTheme.colorScheme.tertiary.copy(alpha = if (isDarkSurface) 0.26f else 0.18f),
+        shape = RoundedCornerShape(14.dp),
+        color = MaterialTheme.colorScheme.tertiaryContainer.copy(
+            alpha = if (isDarkSurface) 0.22f else 0.34f,
         ),
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 13.dp, vertical = 11.dp),
+                .animateContentSize(
+                    animationSpec = if (reducedMotion) tween(AppMotion.DURATION_INSTANT) else AppMotion.gentleSpring(),
+                )
+                .padding(horizontal = 14.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(7.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(22.dp)
-                        .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.85f)),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Lightbulb,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.tertiary,
-                        modifier = Modifier.size(13.dp),
-                    )
-                }
+                Icon(
+                    imageVector = Icons.Rounded.Lightbulb,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.tertiary,
+                    modifier = Modifier.size(15.dp),
+                )
                 Text(
-                    text = "逻辑边界与易错剖析",
+                    text = "逻辑剖析",
                     style = MaterialTheme.typography.labelMedium.copy(
                         fontWeight = FontWeight.SemiBold,
                     ),
                     color = MaterialTheme.colorScheme.tertiary,
                 )
             }
-            Text(
-                text = logicBreakdown,
-                style = MaterialTheme.typography.bodyMedium.scaledBy(scaleFactor),
-                color = MaterialTheme.colorScheme.onSurface,
-            )
+            AnimatedContent(
+                targetState = isContentMasked,
+                transitionSpec = {
+                    if (reducedMotion) {
+                        fadeIn(tween(110)) togetherWith fadeOut(tween(80))
+                    } else if (!targetState) {
+                        (fadeIn(tween(200, easing = AppMotion.EmphasizedDecelerate)) +
+                            slideInVertically(
+                                animationSpec = tween(210, easing = AppMotion.EmphasizedDecelerate),
+                                initialOffsetY = { it / 5 },
+                            )) togetherWith fadeOut(tween(110, easing = AppMotion.EmphasizedAccelerate))
+                    } else {
+                        fadeIn(tween(160)) togetherWith fadeOut(tween(100))
+                    }
+                },
+                label = "logic_mask_transition",
+            ) { masked ->
+                if (masked) {
+                    val revealInteraction = remember { MutableInteractionSource() }
+                    Surface(
+                        onClick = {
+                            StationeryHaptics.lightTap(view)
+                            onReveal()
+                        },
+                        interactionSource = revealInteraction,
+                        shape = RoundedCornerShape(10.dp),
+                        color = MaterialTheme.colorScheme.surface.copy(alpha = if (isDarkSurface) 0.45f else 0.78f),
+                        contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .minimumInteractiveComponentSize()
+                            .pressScale(revealInteraction, pressedScale = 0.975f),
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Visibility,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.tertiary,
+                                modifier = Modifier.size(15.dp),
+                            )
+                            Text(
+                                text = "点击揭晓解析",
+                                style = MaterialTheme.typography.labelMedium,
+                            )
+                        }
+                    }
+                } else {
+                    Text(
+                        text = logicBreakdown,
+                        style = MaterialTheme.typography.bodyMedium.scaledBy(scaleFactor),
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun FlashcardPersonalNoteSection(
+    cardId: String,
+    personalNote: String,
+    scaleFactor: Float,
+    onSaveNote: (String) -> Unit,
+) {
+    val view = LocalView.current
+    val reducedMotion = LocalReducedMotion.current
+    var isEditing by remember(cardId) { mutableStateOf(false) }
+    var draft by remember(cardId, personalNote) { mutableStateOf(personalNote) }
+
+    val modeKey = when {
+        isEditing -> 0
+        personalNote.isNotBlank() -> 1
+        else -> 2
+    }
+
+    AnimatedContent(
+        targetState = modeKey,
+        transitionSpec = {
+            if (reducedMotion) {
+                fadeIn(tween(110)) togetherWith fadeOut(tween(80))
+            } else {
+                (fadeIn(tween(190, easing = AppMotion.EmphasizedDecelerate)) +
+                    scaleIn(
+                        initialScale = 0.98f,
+                        animationSpec = tween(200, easing = AppMotion.EmphasizedDecelerate),
+                    )) togetherWith fadeOut(tween(100, easing = AppMotion.EmphasizedAccelerate))
+            }
+        },
+        modifier = Modifier
+            .fillMaxWidth()
+            .animateContentSize(
+                animationSpec = if (reducedMotion) tween(AppMotion.DURATION_INSTANT) else AppMotion.gentleSpring(),
+            ),
+        label = "personal_note_mode_transition",
+    ) { mode ->
+        when (mode) {
+            0 -> {
+                val saveInteraction = remember { MutableInteractionSource() }
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    border = BorderStroke(
+                        width = 1.dp,
+                        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.35f),
+                    ),
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 13.dp, vertical = 11.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.EditNote,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(17.dp),
+                            )
+                            Text(
+                                text = "个人项目备注",
+                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                                color = MaterialTheme.colorScheme.primary,
+                            )
+                        }
+                        OutlinedTextField(
+                            value = draft,
+                            onValueChange = { draft = it },
+                            placeholder = {
+                                Text(
+                                    text = "记录所在项目组习惯、PR/Teams 语境或关联术语…",
+                                    style = MaterialTheme.typography.bodySmall,
+                                )
+                            },
+                            minLines = 2,
+                            maxLines = 4,
+                            textStyle = MaterialTheme.typography.bodyMedium.scaledBy(scaleFactor),
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("personal_note_input"),
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.End,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            TextButton(
+                                onClick = {
+                                    StationeryHaptics.lightTap(view)
+                                    draft = personalNote
+                                    isEditing = false
+                                },
+                            ) {
+                                Text("取消")
+                            }
+                            Spacer(modifier = Modifier.width(6.dp))
+                            FilledTonalButton(
+                                onClick = {
+                                    StationeryHaptics.confirm(view)
+                                    onSaveNote(draft)
+                                    isEditing = false
+                                },
+                                interactionSource = saveInteraction,
+                                shape = RoundedCornerShape(10.dp),
+                                modifier = Modifier
+                                    .pressScale(saveInteraction, pressedScale = 0.96f)
+                                    .testTag("save_personal_note_button"),
+                            ) {
+                                Text("保存备注")
+                            }
+                        }
+                    }
+                }
+            }
+
+            1 -> {
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("personal_note_display"),
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.EditNote,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(16.dp),
+                                )
+                                Text(
+                                    text = "项目备注",
+                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                                    color = MaterialTheme.colorScheme.primary,
+                                )
+                            }
+                            TextButton(
+                                onClick = {
+                                    StationeryHaptics.lightTap(view)
+                                    draft = personalNote
+                                    isEditing = true
+                                },
+                                modifier = Modifier.testTag("edit_personal_note_button"),
+                            ) {
+                                Text(
+                                    text = "编辑",
+                                    style = MaterialTheme.typography.labelMedium,
+                                )
+                            }
+                        }
+                        Text(
+                            text = personalNote,
+                            style = MaterialTheme.typography.bodyMedium.scaledBy(scaleFactor),
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                    }
+                }
+            }
+
+            else -> {
+                val addInteraction = remember { MutableInteractionSource() }
+                Surface(
+                    onClick = {
+                        StationeryHaptics.lightTap(view)
+                        draft = ""
+                        isEditing = true
+                    },
+                    interactionSource = addInteraction,
+                    shape = RoundedCornerShape(12.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.65f),
+                    contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .minimumInteractiveComponentSize()
+                        .pressScale(addInteraction, pressedScale = 0.975f)
+                        .testTag("add_personal_note_button"),
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 13.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(7.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.EditNote,
+                            contentDescription = stringResource(R.string.cd_edit_personal_note),
+                            tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.80f),
+                            modifier = Modifier.size(17.dp),
+                        )
+                        Text(
+                            text = "添加项目备注",
+                            style = MaterialTheme.typography.labelMedium,
+                        )
+                    }
+                }
+            }
         }
     }
 }
@@ -240,7 +524,8 @@ internal fun FlashcardQuizSection(
     onSelectQuizOption: (Int) -> Unit,
     onResetQuiz: () -> Unit,
 ) {
-    val haptic = LocalHapticFeedback.current
+    val view = LocalView.current
+    val reducedMotion = LocalReducedMotion.current
 
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(
@@ -265,9 +550,17 @@ internal fun FlashcardQuizSection(
                 )
             }
 
-            if (selectedQuizOption != null) {
+            AnimatedVisibility(
+                visible = selectedQuizOption != null,
+                enter = fadeIn(tween(150, easing = AppMotion.EmphasizedDecelerate)) +
+                    scaleIn(initialScale = 0.88f, animationSpec = tween(160)),
+                exit = fadeOut(tween(100)),
+            ) {
                 TextButton(
-                    onClick = onResetQuiz,
+                    onClick = {
+                        StationeryHaptics.lightTap(view)
+                        onResetQuiz()
+                    },
                     modifier = Modifier.testTag("reset_quiz_button"),
                 ) {
                     Icon(
@@ -297,6 +590,27 @@ internal fun FlashcardQuizSection(
             val isAnswered = selectedQuizOption != null
             val isSelected = selectedQuizOption == index
             val isCorrectOption = index == card.quiz.correctIndex
+            val optionInteraction = remember(card.id, index) { MutableInteractionSource() }
+
+            // Restrained horizontal micro-shake on wrong selection, subtle pop on correct selection
+            val shakeOffsetDp = remember(card.id, index) { Animatable(0f) }
+            val resultPopScale = remember(card.id, index) { Animatable(1f) }
+            var previousSelected by remember(card.id, index) { mutableStateOf(isSelected) }
+            LaunchedEffect(card.id, index, isSelected, reducedMotion) {
+                if (isSelected && !previousSelected && !reducedMotion) {
+                    if (isCorrectOption) {
+                        resultPopScale.snapTo(0.985f)
+                        resultPopScale.animateTo(1.015f, tween(110, easing = AppMotion.EmphasizedDecelerate))
+                        resultPopScale.animateTo(1f, AppMotion.gentleSpring())
+                    } else {
+                        val targets = listOf(4.5f, -4.5f, 3.0f, -2.0f, 0f)
+                        for (t in targets) {
+                            shakeOffsetDp.animateTo(t, tween(durationMillis = 48, easing = AppMotion.StandardEasing))
+                        }
+                    }
+                }
+                previousSelected = isSelected
+            }
 
             val colorSpec = tween<Color>(
                 durationMillis = AppMotion.DURATION_FAST,
@@ -304,20 +618,20 @@ internal fun FlashcardQuizSection(
             )
             val containerColor by animateColorAsState(
                 targetValue = when {
-                    !isAnswered -> MaterialTheme.colorScheme.surfaceContainerLowest
+                    !isAnswered -> MaterialTheme.colorScheme.surfaceContainerLow
                     isCorrectOption -> MaterialTheme.colorScheme.secondaryContainer
                     isSelected && !isCorrectOption -> MaterialTheme.colorScheme.errorContainer
-                    else -> MaterialTheme.colorScheme.surfaceContainerLowest
+                    else -> MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.55f)
                 },
                 animationSpec = colorSpec,
                 label = "quiz_option_container_$index",
             )
             val borderColor by animateColorAsState(
                 targetValue = when {
-                    !isAnswered -> MaterialTheme.colorScheme.outlineVariant
+                    !isAnswered -> Color.Transparent
                     isCorrectOption -> MaterialTheme.colorScheme.secondary
                     isSelected && !isCorrectOption -> MaterialTheme.colorScheme.error
-                    else -> MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+                    else -> Color.Transparent
                 },
                 animationSpec = colorSpec,
                 label = "quiz_option_border_$index",
@@ -354,26 +668,32 @@ internal fun FlashcardQuizSection(
             Surface(
                 onClick = {
                     if (!isAnswered) {
-                        haptic.performHapticFeedback(
-                            if (index == card.quiz.correctIndex) {
-                                HapticFeedbackType.LongPress
-                            } else {
-                                HapticFeedbackType.TextHandleMove
-                            },
-                        )
+                        if (index == card.quiz.correctIndex) {
+                            StationeryHaptics.confirm(view)
+                        } else {
+                            StationeryHaptics.reject(view)
+                        }
                         onSelectQuizOption(index)
                     }
                 },
+                interactionSource = optionInteraction,
                 shape = RoundedCornerShape(12.dp),
                 color = containerColor,
                 contentColor = contentColor,
-                border = BorderStroke(
-                    width = if (isSelected || (isAnswered && isCorrectOption)) 1.5.dp else 1.dp,
-                    color = borderColor,
-                ),
+                border = if (borderColor == Color.Transparent) {
+                    null
+                } else {
+                    BorderStroke(width = 1.25.dp, color = borderColor)
+                },
                 modifier = Modifier
                     .fillMaxWidth()
                     .minimumInteractiveComponentSize()
+                    .pressScale(optionInteraction, pressedScale = 0.98f, enabled = !isAnswered)
+                    .graphicsLayer {
+                        translationX = shakeOffsetDp.value.dp.toPx()
+                        scaleX = resultPopScale.value
+                        scaleY = resultPopScale.value
+                    }
                     .testTag("quiz_option_$index"),
             ) {
                 Row(
@@ -407,7 +727,7 @@ internal fun FlashcardQuizSection(
                         visible = isAnswered && (isCorrectOption || isSelected),
                         enter = fadeIn(tween(150)) + scaleIn(
                             initialScale = 0.65f,
-                            animationSpec = AppMotion.snappySpring(),
+                            animationSpec = if (reducedMotion) tween(100) else AppMotion.snappySpring(),
                         ),
                         exit = fadeOut(tween(120)) + scaleOut(targetScale = 0.75f),
                     ) {
@@ -478,8 +798,10 @@ internal fun FlashcardQuizSection(
 internal fun FlashcardMasteredToggleButton(
     isMastered: Boolean,
     onToggleMastered: () -> Unit,
+    compactForSwipeMode: Boolean = false,
 ) {
-    val haptic = LocalHapticFeedback.current
+    val view = LocalView.current
+    val interactionSource = remember { MutableInteractionSource() }
     val masterBtnContainer by animateColorAsState(
         targetValue = if (isMastered) {
             MaterialTheme.colorScheme.surface
@@ -500,7 +822,7 @@ internal fun FlashcardMasteredToggleButton(
     )
     val masterBtnBorder by animateColorAsState(
         targetValue = if (isMastered) {
-            MaterialTheme.colorScheme.outline
+            MaterialTheme.colorScheme.outlineVariant
         } else {
             Color.Transparent
         },
@@ -508,25 +830,66 @@ internal fun FlashcardMasteredToggleButton(
         label = "master_btn_border",
     )
 
+    if (compactForSwipeMode) {
+        Surface(
+            onClick = {
+                if (isMastered) {
+                    StationeryHaptics.lightTap(view)
+                } else {
+                    StationeryHaptics.confirm(view)
+                }
+                onToggleMastered()
+            },
+            interactionSource = interactionSource,
+            shape = RoundedCornerShape(12.dp),
+            color = masterBtnContainer,
+            contentColor = masterBtnContent,
+            border = if (masterBtnBorder == Color.Transparent) null else BorderStroke(0.85.dp, masterBtnBorder),
+            modifier = Modifier
+                .minimumInteractiveComponentSize()
+                .pressScale(interactionSource, pressedScale = 0.96f)
+                .testTag("toggle_mastered_button"),
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+            ) {
+                Icon(
+                    imageVector = if (isMastered) Icons.Outlined.CheckCircle else Icons.Rounded.CheckCircle,
+                    contentDescription = null,
+                    modifier = Modifier.size(16.dp),
+                )
+                Text(
+                    text = if (isMastered) "取消掌握" else "标记已掌握",
+                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                    maxLines = 1,
+                    softWrap = false,
+                )
+            }
+        }
+        return
+    }
+
     Surface(
         onClick = {
-            haptic.performHapticFeedback(
-                if (isMastered) {
-                    HapticFeedbackType.TextHandleMove
-                } else {
-                    HapticFeedbackType.LongPress
-                },
-            )
+            if (isMastered) {
+                StationeryHaptics.lightTap(view)
+            } else {
+                StationeryHaptics.confirm(view)
+            }
             onToggleMastered()
         },
-        shape = RoundedCornerShape(12.dp),
+        interactionSource = interactionSource,
+        shape = RoundedCornerShape(14.dp),
         color = masterBtnContainer,
         contentColor = masterBtnContent,
-        border = BorderStroke(1.dp, masterBtnBorder),
+        border = if (masterBtnBorder == Color.Transparent) null else BorderStroke(1.dp, masterBtnBorder),
         modifier = Modifier
             .fillMaxWidth()
             .height(48.dp)
             .minimumInteractiveComponentSize()
+            .pressScale(interactionSource, pressedScale = 0.975f)
             .testTag("toggle_mastered_button"),
     ) {
         AnimatedContent(
@@ -578,29 +941,51 @@ internal fun TtsSpeakerButton(
     modifier: Modifier = Modifier,
     compact: Boolean = false,
 ) {
-    val pulseScale = if (isSpeaking) {
-        val transition = rememberInfiniteTransition(label = "tts_pulse")
+    val view = LocalView.current
+    val reducedMotion = LocalReducedMotion.current
+    val interactionSource = remember { MutableInteractionSource() }
+
+    val rippleProgress = if (isSpeaking && !reducedMotion) {
+        val transition = rememberInfiniteTransition(label = "tts_ripple_ring")
         val value by transition.animateFloat(
-            initialValue = 0.94f,
-            targetValue = 1.07f,
+            initialValue = 0f,
+            targetValue = 1f,
             animationSpec = infiniteRepeatable(
-                animation = tween(durationMillis = 520),
-                repeatMode = RepeatMode.Reverse,
+                animation = tween(durationMillis = 1250, easing = FastOutSlowInEasing),
+                repeatMode = RepeatMode.Restart,
             ),
-            label = "tts_pulse_scale",
+            label = "tts_ripple_progress",
         )
         value
     } else {
-        1f
+        0f
     }
 
-    val activeContainer = if (isSpeaking) activeAccentColor else containerColor
-    val activeContent = if (isSpeaking) MaterialTheme.colorScheme.onPrimary else contentColor
-    val ringColor = if (isSpeaking) activeAccentColor else borderColor
+    val colorSpec = tween<Color>(durationMillis = AppMotion.DURATION_FAST, easing = AppMotion.StandardEasing)
+    val activeContainer by animateColorAsState(
+        targetValue = if (isSpeaking) activeAccentColor else containerColor,
+        animationSpec = colorSpec,
+        label = "tts_btn_container",
+    )
+    val activeContent by animateColorAsState(
+        targetValue = if (isSpeaking) MaterialTheme.colorScheme.onPrimary else contentColor,
+        animationSpec = colorSpec,
+        label = "tts_btn_content",
+    )
+    val ringColor by animateColorAsState(
+        targetValue = if (isSpeaking) activeAccentColor else borderColor,
+        animationSpec = colorSpec,
+        label = "tts_btn_ring",
+    )
     val visualSize = if (compact) 36.dp else 42.dp
+    val iconSize = if (compact) 18.dp else 20.dp
 
     IconButton(
-        onClick = onClick,
+        onClick = {
+            StationeryHaptics.lightTap(view)
+            onClick()
+        },
+        interactionSource = interactionSource,
         colors = IconButtonDefaults.filledTonalIconButtonColors(
             containerColor = activeContainer,
             contentColor = activeContent,
@@ -608,14 +993,48 @@ internal fun TtsSpeakerButton(
         modifier = modifier
             .minimumInteractiveComponentSize()
             .size(visualSize)
-            .scale(pulseScale)
+            .pressScale(interactionSource, pressedScale = 0.91f)
+            .drawBehind {
+                if (isSpeaking && !reducedMotion && rippleProgress > 0.01f) {
+                    val baseR = size.minDimension * 0.5f
+                    val radius = baseR + 6.dp.toPx() * rippleProgress
+                    val alpha = (1f - rippleProgress) * 0.34f
+                    drawCircle(
+                        color = activeAccentColor.copy(alpha = alpha),
+                        radius = radius,
+                        style = Stroke(width = 1.2.dp.toPx()),
+                    )
+                }
+            }
             .border(width = 1.dp, color = ringColor, shape = CircleShape),
     ) {
-        Icon(
-            imageVector = if (isSpeaking) Icons.Rounded.GraphicEq else Icons.AutoMirrored.Rounded.VolumeUp,
-            contentDescription = if (isSpeaking) "停止朗读" else contentDescription,
-            modifier = Modifier.size(if (compact) 18.dp else 20.dp),
-        )
+        AnimatedContent(
+            targetState = isSpeaking,
+            transitionSpec = {
+                if (reducedMotion) {
+                    fadeIn(tween(90)) togetherWith fadeOut(tween(70))
+                } else {
+                    (fadeIn(tween(140)) + scaleIn(initialScale = 0.75f, animationSpec = AppMotion.snappySpring())) togetherWith
+                        (fadeOut(tween(90)) + scaleOut(targetScale = 0.8f))
+                }
+            },
+            label = "tts_speaker_icon_morph",
+        ) { speaking ->
+            if (speaking) {
+                StationeryAudioWave(
+                    isPlaying = true,
+                    color = activeContent,
+                    size = iconSize,
+                    modifier = Modifier.semantics { this.contentDescription = "停止朗读" },
+                )
+            } else {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Rounded.VolumeUp,
+                    contentDescription = contentDescription,
+                    modifier = Modifier.size(iconSize),
+                )
+            }
+        }
     }
 }
 
@@ -625,11 +1044,13 @@ internal fun FavoriteStarButton(
     compact: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    itemKey: Any = Unit,
 ) {
     val favoriteColors = favoriteColorTokens()
     val surfaceColor = MaterialTheme.colorScheme.surface
     val isDarkSurface = surfaceColor.luminance() < 0.5f
     val outlineVariant = MaterialTheme.colorScheme.outlineVariant
+    val interactionSource = remember { MutableInteractionSource() }
 
     val colorSpec = tween<Color>(
         durationMillis = AppMotion.DURATION_FAST,
@@ -643,15 +1064,6 @@ internal fun FavoriteStarButton(
         },
         animationSpec = colorSpec,
         label = "favorite_star_bg",
-    )
-    val contentColor by animateColorAsState(
-        targetValue = if (isFavorite) {
-            favoriteColors.accent
-        } else {
-            MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.78f)
-        },
-        animationSpec = colorSpec,
-        label = "favorite_star_tint",
     )
     val borderColor by animateColorAsState(
         targetValue = if (isFavorite) {
@@ -667,33 +1079,27 @@ internal fun FavoriteStarButton(
 
     IconButton(
         onClick = onClick,
+        interactionSource = interactionSource,
         colors = IconButtonDefaults.filledTonalIconButtonColors(
             containerColor = containerColor,
-            contentColor = contentColor,
+            contentColor = favoriteColors.accent,
         ),
         modifier = modifier
             .minimumInteractiveComponentSize()
             .size(visualSize)
+            .pressScale(interactionSource, pressedScale = 0.90f)
             .border(width = 1.dp, color = borderColor, shape = CircleShape),
     ) {
-        AnimatedContent(
-            targetState = isFavorite,
-            transitionSpec = {
-                (fadeIn(tween(140)) + scaleIn(
-                    initialScale = 0.62f,
-                    animationSpec = AppMotion.snappySpring(),
-                )) togetherWith (fadeOut(tween(110)) + scaleOut(targetScale = 0.78f))
-            },
-            label = "favorite_star_icon_morph",
-        ) { starred ->
-            Icon(
-                imageVector = if (starred) Icons.Rounded.Star else Icons.Rounded.StarOutline,
-                contentDescription = stringResource(
-                    if (starred) R.string.cd_remove_favorite else R.string.cd_add_favorite,
-                ),
-                modifier = Modifier.size(if (compact) 17.dp else 19.dp),
-            )
-        }
+        AnimatedFavoriteStarIcon(
+            itemKey = itemKey,
+            isFavorite = isFavorite,
+            activeTint = favoriteColors.accent,
+            inactiveTint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.78f),
+            contentDescription = stringResource(
+                if (isFavorite) R.string.cd_remove_favorite else R.string.cd_add_favorite,
+            ),
+            iconSize = if (compact) 17.dp else 19.dp,
+        )
     }
 }
 

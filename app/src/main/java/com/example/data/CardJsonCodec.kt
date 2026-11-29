@@ -186,6 +186,11 @@ object CardJsonCodec {
             .takeIf { it > 0L } ?: defaultCreatedAt
         val isMastered = obj.optBoolean("is_mastered", obj.optBoolean("isMastered", false))
         val isFavorite = obj.optBoolean("is_favorite", obj.optBoolean("isFavorite", false))
+        val reviewCount = obj.optInt("review_count", obj.optInt("reviewCount", 0)).coerceAtLeast(0)
+        val wrongCount = obj.optInt("wrong_count", obj.optInt("wrongCount", 0)).coerceAtLeast(0)
+        val nextReviewDate = obj.firstNonBlank("next_review_date", "nextReviewDate")
+        val lastReviewedDate = obj.firstNonBlank("last_reviewed_date", "lastReviewedDate")
+        val personalNote = obj.firstNonBlank("personal_note", "personalNote")
 
         return StudyCard(
             id = id,
@@ -202,6 +207,11 @@ object CardJsonCodec {
             quiz = quiz,
             isMastered = isMastered,
             isFavorite = isFavorite,
+            reviewCount = reviewCount,
+            wrongCount = wrongCount,
+            nextReviewDate = nextReviewDate,
+            lastReviewedDate = lastReviewedDate,
+            personalNote = personalNote,
         )
     }
 
@@ -313,6 +323,11 @@ object CardJsonCodec {
             put("quiz", quizObj)
             put("is_mastered", card.isMastered)
             put("is_favorite", card.isFavorite)
+            put("review_count", card.reviewCount)
+            put("wrong_count", card.wrongCount)
+            if (card.nextReviewDate.isNotBlank()) put("next_review_date", card.nextReviewDate)
+            if (card.lastReviewedDate.isNotBlank()) put("last_reviewed_date", card.lastReviewedDate)
+            if (card.personalNote.isNotBlank()) put("personal_note", card.personalNote)
         }
     }
 

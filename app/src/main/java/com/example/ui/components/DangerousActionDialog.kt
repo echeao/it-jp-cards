@@ -1,10 +1,17 @@
 package com.example.ui.components
 
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -33,16 +40,18 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -51,6 +60,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.example.ui.theme.AppMotion
+import com.example.ui.theme.LocalReducedMotion
 
 enum class DangerLevel {
     /** Medium-risk destructive or quota-affecting actions (e.g., clearing caches, buffer, API key, single card). */
@@ -80,9 +90,38 @@ fun DangerousActionConfirmDialog(
     dialogTestTag: String = "dangerous_action_dialog",
     confirmButtonTestTag: String = "confirm_dangerous_action_button",
 ) {
-    val haptic = LocalHapticFeedback.current
+    val view = LocalView.current
+    val reducedMotion = LocalReducedMotion.current
     val isDark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
     var acknowledged by rememberSaveable(title, acknowledgeText) { mutableStateOf(acknowledgeText == null) }
+
+    val enterProgress = remember { Animatable(if (reducedMotion) 1f else 0f) }
+    LaunchedEffect(reducedMotion) {
+        if (reducedMotion) {
+            enterProgress.snapTo(1f)
+        } else {
+            enterProgress.animateTo(
+                targetValue = 1f,
+                animationSpec = tween(durationMillis = 210, easing = AppMotion.EmphasizedDecelerate),
+            )
+        }
+    }
+
+    val criticalBorderAlpha = if (dangerLevel == DangerLevel.CRITICAL && !reducedMotion) {
+        val infinite = rememberInfiniteTransition(label = "danger_badge_pulse")
+        val a by infinite.animateFloat(
+            initialValue = 0.24f,
+            targetValue = 0.58f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 1200, easing = FastOutSlowInEasing),
+                repeatMode = RepeatMode.Reverse,
+            ),
+            label = "danger_badge_alpha",
+        )
+        a
+    } else {
+        0.28f
+    }
 
     val accentColor = when (dangerLevel) {
         DangerLevel.CRITICAL -> MaterialTheme.colorScheme.error
@@ -116,6 +155,13 @@ fun DangerousActionConfirmDialog(
                 .padding(horizontal = 24.dp)
                 .widthIn(max = 420.dp)
                 .fillMaxWidth()
+                .graphicsLayer {
+                    val p = enterProgress.value
+                    alpha = p
+                    val s = 0.94f + 0.06f * p
+                    scaleX = s
+                    scaleY = s
+                }
                 .testTag(dialogTestTag),
             shape = RoundedCornerShape(24.dp),
             color = MaterialTheme.colorScheme.surface,
@@ -142,7 +188,7 @@ fun DangerousActionConfirmDialog(
                         modifier = Modifier.size(44.dp),
                         shape = RoundedCornerShape(14.dp),
                         color = accentContainer,
-                        border = BorderStroke(0.8.dp, accentColor.copy(alpha = 0.28f)),
+                        border = BorderStroke(0.9.dp, accentColor.copy(alpha = criticalBorderAlpha)),
                     ) {
                         Box(contentAlignment = Alignment.Center) {
                             Icon(
@@ -248,19 +294,24 @@ fun DangerousActionConfirmDialog(
                         animationSpec = tween(AppMotion.DURATION_FAST, easing = AppMotion.StandardEasing),
                         label = "danger_ack_border",
                     )
-                    Surface(
-                        shape = RoundedCornerShape(12.dp),
-                        color = if (acknowledged) {
+                    val ackBg by animateColorAsState(
+                        targetValue = if (acknowledged) {
                             accentContainer.copy(alpha = 0.45f)
                         } else {
                             MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.6f)
                         },
+                        animationSpec = tween(AppMotion.DURATION_FAST, easing = AppMotion.StandardEasing),
+                        label = "danger_ack_bg",
+                    )
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = ackBg,
                         border = BorderStroke(0.8.dp, ackBorder),
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(12.dp))
                             .clickable(role = Role.Checkbox) {
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                StationeryHaptics.lightTap(view)
                                 acknowledged = !acknowledged
                             }
                             .testTag("danger_dialog_acknowledge_checkbox"),
@@ -276,7 +327,7 @@ fun DangerousActionConfirmDialog(
                             Checkbox(
                                 checked = acknowledged,
                                 onCheckedChange = {
-                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    StationeryHaptics.lightTap(view)
                                     acknowledged = it
                                 },
                                 colors = CheckboxDefaults.colors(
@@ -298,12 +349,18 @@ fun DangerousActionConfirmDialog(
                 Spacer(modifier = Modifier.height(2.dp))
 
                 // Action Row: Balanced Cancel + Danger Confirm
+                val cancelInteraction = remember { MutableInteractionSource() }
+                val confirmInteraction = remember { MutableInteractionSource() }
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     OutlinedButton(
-                        onClick = onDismiss,
+                        onClick = {
+                            StationeryHaptics.lightTap(view)
+                            onDismiss()
+                        },
+                        interactionSource = cancelInteraction,
                         shape = RoundedCornerShape(12.dp),
                         contentPadding = PaddingValues(vertical = 12.dp),
                         border = BorderStroke(
@@ -314,6 +371,7 @@ fun DangerousActionConfirmDialog(
                             .weight(1f)
                             .minimumInteractiveComponentSize()
                             .heightIn(min = 48.dp)
+                            .pressScale(cancelInteraction, pressedScale = 0.965f)
                             .testTag("danger_dialog_cancel_button"),
                     ) {
                         Text(
@@ -325,10 +383,11 @@ fun DangerousActionConfirmDialog(
 
                     Button(
                         onClick = {
-                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            StationeryHaptics.confirm(view)
                             onConfirm()
                         },
                         enabled = canConfirm,
+                        interactionSource = confirmInteraction,
                         shape = RoundedCornerShape(12.dp),
                         contentPadding = PaddingValues(vertical = 12.dp),
                         colors = ButtonDefaults.buttonColors(
@@ -341,6 +400,7 @@ fun DangerousActionConfirmDialog(
                             .weight(1f)
                             .minimumInteractiveComponentSize()
                             .heightIn(min = 48.dp)
+                            .pressScale(confirmInteraction, pressedScale = 0.965f, enabled = canConfirm)
                             .testTag(confirmButtonTestTag),
                     ) {
                         Text(

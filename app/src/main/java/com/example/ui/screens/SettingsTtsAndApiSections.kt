@@ -1,12 +1,18 @@
 package com.example.ui.screens
 
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -21,16 +27,12 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.DeleteSweep
-import androidx.compose.material.icons.rounded.ExpandMore
-import androidx.compose.material.icons.rounded.FormatSize
-import androidx.compose.material.icons.rounded.GraphicEq
+import androidx.compose.material.icons.rounded.FileDownload
+import androidx.compose.material.icons.rounded.FileUpload
 import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.Lock
-import androidx.compose.material.icons.rounded.Palette
-import androidx.compose.material.icons.rounded.RecordVoiceOver
 import androidx.compose.material.icons.rounded.Save
 import androidx.compose.material.icons.rounded.SettingsVoice
-import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.Button
@@ -55,13 +57,19 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.model.AppThemeMode
 import com.example.model.GeminiModelOptions
@@ -71,249 +79,104 @@ import com.example.model.TtsPlaybackMode
 import com.example.model.TtsSpeechSpeed
 import com.example.tts.JapaneseTtsManager
 import com.example.tts.TtsEngineStatus
-import com.example.ui.components.SettingsActionRow
 import com.example.ui.components.SettingsGroupCard
-import com.example.ui.components.SettingsIconBadge
 import com.example.ui.components.SettingsInsetDivider
-import com.example.ui.components.SettingsSectionHeader
+import com.example.ui.components.SettingsSheetContainer
+import com.example.ui.components.SettingsValueRow
+import com.example.ui.components.StationeryAudioWave
+import com.example.ui.components.StationeryHaptics
 import com.example.ui.components.StationerySegmentedControl
+import com.example.ui.components.pressScale
 import com.example.ui.theme.AppMotion
 import com.example.ui.theme.JetBrainsMonoFontFamily
+import com.example.ui.theme.LocalReducedMotion
 import com.example.viewmodel.StudyUiState
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun SettingsAiEngineSection(
-    savedApiKey: String,
-    savedModelName: String,
-    apiKeyDraft: String,
-    modelDraft: String,
-    isApiEditorExpanded: Boolean,
-    onToggleExpanded: () -> Unit,
-    onApiKeyDraftChange: (String) -> Unit,
-    onModelDraftChange: (String) -> Unit,
-    onSaveClick: () -> Unit,
-) {
-    var showApiKey by rememberSaveable { mutableStateOf(false) }
-    var modelDropdownExpanded by remember { mutableStateOf(false) }
-    val hasUnsavedApiChanges = apiKeyDraft.trim() != savedApiKey.trim() || modelDraft != savedModelName
-    val apiChevronRotation by animateFloatAsState(
-        targetValue = if (isApiEditorExpanded) 180f else 0f,
-        animationSpec = tween(AppMotion.DURATION_MEDIUM, easing = AppMotion.EmphasizedDecelerate),
-        label = "api_editor_chevron_rotation",
-    )
-
-    SettingsSectionHeader(
-        title = "AI 生成引擎",
-        trailing = "GEMINI REST",
-    )
-    SettingsGroupCard {
-        SettingsActionRow(
-            icon = Icons.Rounded.Key,
-            iconTint = MaterialTheme.colorScheme.primary,
-            iconContainerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f),
-            title = "Gemini API 与模型",
-            subtitle = if (savedApiKey.isNotBlank()) {
-                "$savedModelName · 已配置密钥"
-            } else {
-                "未配置 API Key，点击展开填写"
-            },
-            showChevron = false,
-            trailing = {
-                Icon(
-                    imageVector = Icons.Rounded.ExpandMore,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier
-                        .size(20.dp)
-                        .rotate(apiChevronRotation),
-                )
-            },
-            onClick = onToggleExpanded,
-            modifier = Modifier.testTag("api_config_expand_row"),
-        )
-
-        AnimatedVisibility(
-            visible = isApiEditorExpanded,
-            enter = fadeIn(tween(AppMotion.DURATION_MEDIUM, easing = AppMotion.EmphasizedDecelerate)) +
-                expandVertically(tween(AppMotion.DURATION_MEDIUM, easing = AppMotion.EmphasizedDecelerate)),
-            exit = fadeOut(tween(AppMotion.DURATION_FAST, easing = AppMotion.EmphasizedAccelerate)) +
-                shrinkVertically(tween(AppMotion.DURATION_FAST, easing = AppMotion.EmphasizedAccelerate)),
-        ) {
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                SettingsInsetDivider(insetStart = false)
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 14.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    OutlinedTextField(
-                        value = apiKeyDraft,
-                        onValueChange = onApiKeyDraftChange,
-                        label = { Text("Gemini API Key") },
-                        placeholder = { Text("输入 Google AI Studio API Key") },
-                        singleLine = true,
-                        shape = RoundedCornerShape(14.dp),
-                        visualTransformation = if (showApiKey) {
-                            VisualTransformation.None
-                        } else {
-                            PasswordVisualTransformation()
-                        },
-                        trailingIcon = {
-                            IconButton(
-                                onClick = { showApiKey = !showApiKey },
-                                modifier = Modifier.testTag("toggle_api_key_visibility_button"),
-                            ) {
-                                Icon(
-                                    imageVector = if (showApiKey) {
-                                        Icons.Rounded.VisibilityOff
-                                    } else {
-                                        Icons.Rounded.Visibility
-                                    },
-                                    contentDescription = stringResource(R.string.cd_toggle_api_key_visibility),
-                                )
-                            }
-                        },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("api_key_input"),
-                    )
-
-                    ExposedDropdownMenuBox(
-                        expanded = modelDropdownExpanded,
-                        onExpandedChange = { modelDropdownExpanded = !modelDropdownExpanded },
-                    ) {
-                        OutlinedTextField(
-                            value = modelDraft,
-                            onValueChange = {},
-                            readOnly = true,
-                            label = { Text("生成模型") },
-                            shape = RoundedCornerShape(14.dp),
-                            trailingIcon = {
-                                ExposedDropdownMenuDefaults.TrailingIcon(
-                                    expanded = modelDropdownExpanded,
-                                )
-                            },
-                            singleLine = true,
-                            modifier = Modifier
-                                .menuAnchor(MenuAnchorType.PrimaryNotEditable)
-                                .fillMaxWidth()
-                                .testTag("model_dropdown"),
-                        )
-                        ExposedDropdownMenu(
-                            expanded = modelDropdownExpanded,
-                            onDismissRequest = { modelDropdownExpanded = false },
-                        ) {
-                            GeminiModelOptions.supportedModels.forEach { model ->
-                                DropdownMenuItem(
-                                    text = {
-                                        val suffix = if (model == GeminiModelOptions.DEFAULT_MODEL) {
-                                            "（推荐）"
-                                        } else {
-                                            ""
-                                        }
-                                        Text(
-                                            text = "$model$suffix",
-                                            style = MaterialTheme.typography.bodyMedium.copy(
-                                                fontFamily = JetBrainsMonoFontFamily,
-                                            ),
-                                        )
-                                    },
-                                    onClick = {
-                                        onModelDraftChange(model)
-                                        modelDropdownExpanded = false
-                                    },
-                                )
-                            }
-                        }
-                    }
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Lock,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.outline,
-                            modifier = Modifier.size(13.dp),
-                        )
-                        Text(
-                            text = "仅存本机私有存储，直连 Gemini API，不经第三方中转。",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-
-                    Button(
-                        onClick = onSaveClick,
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(46.dp)
-                            .testTag("save_settings_button"),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Save,
-                            contentDescription = null,
-                            modifier = Modifier.size(17.dp),
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(if (hasUnsavedApiChanges) "保存配置" else "确认配置")
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-internal fun SettingsAppearanceSection(
+internal fun SettingsAppearanceSheetContent(
     themeMode: AppThemeMode,
     fontScale: ReadingFontScale,
     onSelectThemeMode: (AppThemeMode) -> Unit,
     onSelectFontScale: (ReadingFontScale) -> Unit,
 ) {
-    SettingsSectionHeader(
-        title = "外观与阅读",
-        trailing = "DISPLAY",
+    val reducedMotion = LocalReducedMotion.current
+    val scale by animateFloatAsState(
+        targetValue = fontScale.multiplier,
+        animationSpec = if (reducedMotion) {
+            tween(AppMotion.DURATION_INSTANT)
+        } else {
+            AppMotion.gentleSpring()
+        },
+        label = "appearance_preview_font_scale",
     )
-    SettingsGroupCard(
-        modifier = Modifier.testTag("appearance_settings_card"),
+    SettingsSheetContainer(
+        title = "外观与字号",
+        modifier = Modifier.testTag("appearance_sheet_content"),
     ) {
-        Column(
+        // Live mini reading scale preview
+        Surface(
+            shape = RoundedCornerShape(16.dp),
+            color = MaterialTheme.colorScheme.surfaceContainerLow,
+            border = BorderStroke(
+                width = 0.6.dp,
+                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+            ),
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 14.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+                .animateContentSize(
+                    animationSpec = if (reducedMotion) {
+                        tween(AppMotion.DURATION_INSTANT)
+                    } else {
+                        AppMotion.gentleSpring()
+                    },
+                ),
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                SettingsIconBadge(
-                    icon = Icons.Rounded.Palette,
-                    tint = MaterialTheme.colorScheme.primary,
-                    containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f),
-                )
-                Column {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
                     Text(
-                        text = "主题外观",
-                        style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium),
+                        text = "切り分け",
+                        style = MaterialTheme.typography.titleMedium.copy(
+                            fontSize = (16f * scale).sp,
+                            lineHeight = (22f * scale).sp,
+                        ),
                         color = MaterialTheme.colorScheme.onSurface,
                     )
                     Text(
-                        text = "浅色和纸 / 午夜深蓝",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        text = if (fontScale == ReadingFontScale.LARGE) "Aa · 1.16×" else "Aa · 1.0×",
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontFamily = JetBrainsMonoFontFamily,
+                        ),
+                        color = MaterialTheme.colorScheme.primary,
                     )
                 }
+                Text(
+                    text = "故障定位 · 原因の切り分けを進めています。",
+                    style = MaterialTheme.typography.bodySmall.copy(
+                        fontSize = (12.5f * scale).sp,
+                        lineHeight = (18f * scale).sp,
+                    ),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
+        }
 
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(
+                text = "主题外观",
+                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
             StationerySegmentedControl(
                 options = AppThemeMode.entries,
                 selectedOption = themeMode,
@@ -324,55 +187,12 @@ internal fun SettingsAppearanceSection(
             )
         }
 
-        SettingsInsetDivider(insetStart = false)
-
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 14.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    SettingsIconBadge(
-                        icon = Icons.Rounded.FormatSize,
-                        tint = MaterialTheme.colorScheme.secondary,
-                        containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.7f),
-                    )
-                    Column {
-                        Text(
-                            text = "卡片阅读字号",
-                            style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium),
-                            color = MaterialTheme.colorScheme.onSurface,
-                        )
-                        Text(
-                            text = "等比缩放假名、例句与解析",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                }
-
-                Surface(
-                    shape = RoundedCornerShape(8.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainerLow,
-                ) {
-                    Text(
-                        text = if (fontScale == ReadingFontScale.LARGE) "Aa · 1.16×" else "Aa · 1.0×",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                    )
-                }
-            }
-
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(
+                text = "卡片字号",
+                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
             StationerySegmentedControl(
                 options = ReadingFontScale.entries,
                 selectedOption = fontScale,
@@ -387,7 +207,7 @@ internal fun SettingsAppearanceSection(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun SettingsTtsSection(
+internal fun SettingsVoiceSheetContent(
     uiState: StudyUiState,
     ttsStatus: TtsEngineStatus,
     speakingText: String?,
@@ -396,6 +216,7 @@ internal fun SettingsTtsSection(
     onSelectTtsPlaybackMode: (TtsPlaybackMode) -> Unit,
     onSelectGeminiTtsVoice: (GeminiTtsVoice) -> Unit,
     onTestTtsVoice: () -> Unit,
+    onOpenAiConfig: () -> Unit,
     onRequestClearTtsCache: () -> Unit,
     onOpenSystemTtsSettings: () -> Unit,
 ) {
@@ -415,7 +236,6 @@ internal fun SettingsTtsSection(
     } else {
         TtsPlaybackMode.AUTO
     }
-    val isGeminiCurrentlyActive = effectiveMode == TtsPlaybackMode.AUTO && uiState.apiKey.isNotBlank()
 
     val selectedSystemVoiceDisplay = if (uiState.ttsPreferredVoiceId.isBlank()) {
         "智能优选（${ttsStatus.fallbackEngineBadge}）"
@@ -426,157 +246,145 @@ internal fun SettingsTtsSection(
             ?: ttsStatus.fallbackEngineBadge
     }
 
-    SettingsSectionHeader(
-        title = "日语语音与语感",
-        trailing = "VOICE",
-    )
-    SettingsGroupCard(
-        modifier = Modifier.testTag("tts_settings_card"),
-    ) {
-        // 1. Unified Active Engine Status Board + Live Sample Audition
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 14.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
+    val view = LocalView.current
+    val testTtsCd = stringResource(R.string.cd_test_tts_voice)
+    SettingsSheetContainer(
+        title = "日语语音",
+        trailingAction = {
+            val testBtnInteraction = remember { MutableInteractionSource() }
+            FilledTonalButton(
+                onClick = {
+                    StationeryHaptics.lightTap(view)
+                    onTestTtsVoice()
+                },
+                interactionSource = testBtnInteraction,
+                shape = RoundedCornerShape(10.dp),
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+                modifier = Modifier
+                    .minimumInteractiveComponentSize()
+                    .height(36.dp)
+                    .pressScale(testBtnInteraction, pressedScale = 0.94f)
+                    .testTag("sheet_test_tts_voice_button"),
             ) {
-                SettingsIconBadge(
-                    icon = Icons.Rounded.RecordVoiceOver,
-                    tint = MaterialTheme.colorScheme.primary,
-                    containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f),
-                )
-
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(2.dp),
-                ) {
-                    Text(
-                        text = "当前生效方案",
-                        style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium),
-                        color = MaterialTheme.colorScheme.onSurface,
-                    )
-                    Text(
-                        text = if (isTestingSample && !ttsStatus.lastPlayedSourceLabel.isNullOrBlank()) {
-                            "正在试听 · ${ttsStatus.lastPlayedSourceLabel}"
-                        } else if (ttsStatus.bundledAudioCount > 0) {
-                            "优先播放内置离线包，无需系统日语语音"
-                        } else {
-                            "云端日语引擎，无需系统日语语音"
-                        },
-                        style = MaterialTheme.typography.bodySmall,
-                        color = if (isTestingSample) {
-                            MaterialTheme.colorScheme.primary
-                        } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant
-                        },
-                    )
-                }
-
-                FilledTonalButton(
-                    onClick = onTestTtsVoice,
-                    shape = RoundedCornerShape(10.dp),
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
-                    modifier = Modifier
-                        .minimumInteractiveComponentSize()
-                        .height(36.dp)
-                        .testTag("test_tts_voice_button"),
-                ) {
-                    Icon(
-                        imageVector = if (isTestingSample) Icons.Rounded.GraphicEq else Icons.AutoMirrored.Rounded.VolumeUp,
-                        contentDescription = stringResource(R.string.cd_test_tts_voice),
-                        modifier = Modifier.size(16.dp),
-                    )
-                    Spacer(modifier = Modifier.width(5.dp))
-                    Text(
-                        text = if (isTestingSample) "停止" else "试听",
-                        style = MaterialTheme.typography.labelMedium,
-                        maxLines = 1,
-                        softWrap = false,
-                    )
-                }
-            }
-
-            // Clear 2-Tier Active Pipeline Card
-            Surface(
-                shape = RoundedCornerShape(14.dp),
-                color = MaterialTheme.colorScheme.surfaceContainerLow,
-                border = androidx.compose.foundation.BorderStroke(
-                    width = 0.6.dp,
-                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f),
-                ),
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 12.dp, vertical = 10.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    if (ttsStatus.bundledAudioCount > 0) {
-                        TtsPipelineStatusRow(
-                            stepNumber = "1",
-                            title = "内置离线真人包",
-                            detail = "已内置 ${ttsStatus.bundledAudioCount} 条离线真人发音，命中时断网零延迟秒播",
-                            badgeText = "${ttsStatus.bundledAudioCount} 条 · 优先",
-                            badgeContainerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.8f),
-                            badgeContentColor = MaterialTheme.colorScheme.secondary,
-                            modifier = Modifier.testTag("bundled_audio_pack_status"),
+                AnimatedContent(
+                    targetState = isTestingSample,
+                    transitionSpec = {
+                        fadeIn(tween(140)) togetherWith fadeOut(tween(110))
+                    },
+                    label = "sheet_test_tts_icon",
+                ) { speaking ->
+                    if (speaking) {
+                        StationeryAudioWave(
+                            isPlaying = true,
+                            color = MaterialTheme.colorScheme.primary,
+                            size = 15.dp,
+                            modifier = Modifier.semantics {
+                                contentDescription = testTtsCd
+                            },
                         )
-
-                        androidx.compose.material3.HorizontalDivider(
-                            thickness = 0.5.dp,
-                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
+                    } else {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Rounded.VolumeUp,
+                            contentDescription = testTtsCd,
+                            modifier = Modifier.size(16.dp),
                         )
                     }
-
-                    TtsPipelineStatusRow(
-                        stepNumber = if (ttsStatus.bundledAudioCount > 0) "2" else "1",
-                        title = if (ttsStatus.bundledAudioCount > 0) "未命中内置包 / 新词补充" else "在线日语发音引擎",
-                        detail = ttsStatus.fallbackEngineDetail,
-                        badgeText = ttsStatus.fallbackEngineBadge,
-                        badgeContainerColor = if (isGeminiCurrentlyActive) {
-                            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.85f)
-                        } else {
-                            MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.85f)
-                        },
-                        badgeContentColor = if (isGeminiCurrentlyActive) {
-                            MaterialTheme.colorScheme.primary
-                        } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant
-                        },
-                        modifier = Modifier.testTag("active_fallback_tts_status"),
+                }
+                Spacer(modifier = Modifier.width(5.dp))
+                Text(
+                    text = if (isTestingSample) "停止" else "试听",
+                    style = MaterialTheme.typography.labelMedium,
+                    maxLines = 1,
+                    softWrap = false,
+                )
+            }
+        },
+        modifier = Modifier.testTag("voice_sheet_content"),
+    ) {
+        // Concise active source summary strip (zero explanatory walls)
+        Surface(
+            shape = RoundedCornerShape(14.dp),
+            color = MaterialTheme.colorScheme.surfaceContainerLow,
+            border = BorderStroke(
+                width = 0.6.dp,
+                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+            ),
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (ttsStatus.bundledAudioCount > 0) {
+                    Text(
+                        text = "内置离线 · ${ttsStatus.bundledAudioCount} 条",
+                        style = MaterialTheme.typography.labelMedium.copy(
+                            fontFamily = JetBrainsMonoFontFamily,
+                        ),
+                        color = MaterialTheme.colorScheme.secondary,
+                        maxLines = 1,
+                        modifier = Modifier.testTag("bundled_audio_pack_status"),
                     )
                 }
+                Text(
+                    text = if (isTestingSample && !ttsStatus.lastPlayedSourceLabel.isNullOrBlank()) {
+                        "播放中 · ${ttsStatus.lastPlayedSourceLabel}"
+                    } else {
+                        "新词补充 · ${ttsStatus.fallbackEngineBadge}"
+                    },
+                    style = MaterialTheme.typography.labelMedium,
+                    color = if (isTestingSample) {
+                        MaterialTheme.colorScheme.primary
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    },
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.testTag("active_fallback_tts_status"),
+                )
             }
         }
 
-        SettingsInsetDivider(insetStart = false)
-
-        // 2. Supplement Engine Selector (only lists engines actually usable on this device)
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 14.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        // Speech Speed
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
                 Text(
-                    text = "补充发音引擎",
-                    style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium),
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
-                Text(
-                    text = "未命中内置离线包或新增 / 粘贴词卡时生效",
-                    style = MaterialTheme.typography.bodySmall,
+                    text = "朗读语速",
+                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+                Text(
+                    text = uiState.ttsSpeechSpeed.rateBadge,
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontFamily = JetBrainsMonoFontFamily,
+                    ),
+                    color = MaterialTheme.colorScheme.primary,
+                )
             }
+            StationerySegmentedControl(
+                options = TtsSpeechSpeed.entries,
+                selectedOption = uiState.ttsSpeechSpeed,
+                labelFor = { it.label },
+                tagFor = { "tts_speed_${it.name.lowercase()}" },
+                onSelect = onSelectTtsSpeechSpeed,
+                modifier = Modifier.testTag("tts_speed_segmented"),
+            )
+        }
 
+        // Supplement Engine
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text(
+                text = "新词补充引擎",
+                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
             StationerySegmentedControl(
                 options = availableModes,
                 selectedOption = effectiveMode,
@@ -592,8 +400,13 @@ internal fun SettingsTtsSection(
                 modifier = Modifier.testTag("tts_mode_segmented"),
             )
 
-            // Progressive disclosure: only show Gemini voice dropdown when API Key is actually configured
-            if (effectiveMode == TtsPlaybackMode.AUTO) {
+            AnimatedVisibility(
+                visible = effectiveMode == TtsPlaybackMode.AUTO,
+                enter = fadeIn(tween(AppMotion.DURATION_FAST, easing = AppMotion.EmphasizedDecelerate)) +
+                    expandVertically(tween(220, easing = AppMotion.EmphasizedDecelerate)),
+                exit = fadeOut(tween(130, easing = AppMotion.EmphasizedAccelerate)) +
+                    shrinkVertically(tween(180, easing = AppMotion.EmphasizedAccelerate)),
+            ) {
                 if (uiState.apiKey.isNotBlank()) {
                     ExposedDropdownMenuBox(
                         expanded = geminiVoiceDropdownExpanded,
@@ -603,7 +416,7 @@ internal fun SettingsTtsSection(
                             value = uiState.geminiTtsVoice.displayName,
                             onValueChange = {},
                             readOnly = true,
-                            label = { Text("Gemini 真人音色") },
+                            label = { Text("Gemini 音色") },
                             shape = RoundedCornerShape(14.dp),
                             trailingIcon = {
                                 ExposedDropdownMenuDefaults.TrailingIcon(
@@ -637,15 +450,46 @@ internal fun SettingsTtsSection(
                         }
                     }
                 } else {
-                    Text(
-                        text = "未配置 Gemini API Key，当前自动使用免 Key 云端；上方配置 Key 后解锁大模型真人音色与永久缓存。",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.outline,
-                    )
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .clickable(role = Role.Button, onClick = onOpenAiConfig),
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Key,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(15.dp),
+                            )
+                            Text(
+                                text = "未配 Key（当前走免 Key 云端）· 去配置 →",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.primary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
                 }
             }
 
-            if (effectiveMode == TtsPlaybackMode.SYSTEM_ONLY && ttsStatus.availableVoices.isNotEmpty()) {
+            AnimatedVisibility(
+                visible = effectiveMode == TtsPlaybackMode.SYSTEM_ONLY && ttsStatus.availableVoices.isNotEmpty(),
+                enter = fadeIn(tween(AppMotion.DURATION_FAST, easing = AppMotion.EmphasizedDecelerate)) +
+                    expandVertically(tween(220, easing = AppMotion.EmphasizedDecelerate)),
+                exit = fadeOut(tween(130, easing = AppMotion.EmphasizedAccelerate)) +
+                    shrinkVertically(tween(180, easing = AppMotion.EmphasizedAccelerate)),
+            ) {
                 ExposedDropdownMenuBox(
                     expanded = voiceDropdownExpanded,
                     onExpandedChange = { voiceDropdownExpanded = !voiceDropdownExpanded },
@@ -654,7 +498,7 @@ internal fun SettingsTtsSection(
                         value = selectedSystemVoiceDisplay,
                         onValueChange = {},
                         readOnly = true,
-                        label = { Text("本机系统日语音色") },
+                        label = { Text("本机日语音色") },
                         shape = RoundedCornerShape(14.dp),
                         trailingIcon = {
                             ExposedDropdownMenuDefaults.TrailingIcon(
@@ -672,12 +516,7 @@ internal fun SettingsTtsSection(
                         onDismissRequest = { voiceDropdownExpanded = false },
                     ) {
                         DropdownMenuItem(
-                            text = {
-                                Text(
-                                    text = "智能优选（自动选用最自然高清音色）",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                )
-                            },
+                            text = { Text("智能优选", style = MaterialTheme.typography.bodyMedium) },
                             onClick = {
                                 onSelectTtsPreferredVoice("")
                                 voiceDropdownExpanded = false
@@ -702,168 +541,265 @@ internal fun SettingsTtsSection(
             }
         }
 
-        SettingsInsetDivider(insetStart = false)
-
-        // 3. Natural Speech Speed Preset Selector
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 14.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+        // Conditional Cache & System TTS Actions
+        val hasFooterActions = ttsStatus.cachedAudioCount > 0 ||
+            (ttsStatus.isSystemJapaneseAvailable && effectiveMode == TtsPlaybackMode.SYSTEM_ONLY)
+        AnimatedVisibility(
+            visible = hasFooterActions,
+            enter = fadeIn(tween(AppMotion.DURATION_FAST, easing = AppMotion.EmphasizedDecelerate)) +
+                expandVertically(tween(220, easing = AppMotion.EmphasizedDecelerate)),
+            exit = fadeOut(tween(130, easing = AppMotion.EmphasizedAccelerate)) +
+                shrinkVertically(tween(180, easing = AppMotion.EmphasizedAccelerate)),
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    SettingsIconBadge(
-                        icon = Icons.Rounded.Speed,
-                        tint = MaterialTheme.colorScheme.secondary,
-                        containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.7f),
+            SettingsGroupCard {
+                if (ttsStatus.cachedAudioCount > 0) {
+                    SettingsValueRow(
+                        icon = Icons.Rounded.DeleteSweep,
+                        iconTint = MaterialTheme.colorScheme.tertiary,
+                        iconContainerColor = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.55f),
+                        title = "清空大模型语音缓存",
+                        valueText = "${ttsStatus.cachedAudioCount} 条",
+                        isMonoValue = true,
+                        onClick = onRequestClearTtsCache,
+                        modifier = Modifier.testTag("sheet_clear_tts_cache_button"),
                     )
-                    Column {
-                        Text(
-                            text = "朗读语速",
-                            style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium),
-                            color = MaterialTheme.colorScheme.onSurface,
-                        )
-                        Text(
-                            text = "同时作用于内置离线包与云端发音",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
                 }
-
-                Surface(
-                    shape = RoundedCornerShape(8.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                if (ttsStatus.cachedAudioCount > 0 &&
+                    ttsStatus.isSystemJapaneseAvailable &&
+                    effectiveMode == TtsPlaybackMode.SYSTEM_ONLY
                 ) {
-                    Text(
-                        text = uiState.ttsSpeechSpeed.rateBadge,
-                        style = MaterialTheme.typography.labelSmall.copy(
-                            fontFamily = JetBrainsMonoFontFamily,
-                        ),
-                        color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                    SettingsInsetDivider()
+                }
+                if (ttsStatus.isSystemJapaneseAvailable && effectiveMode == TtsPlaybackMode.SYSTEM_ONLY) {
+                    SettingsValueRow(
+                        icon = Icons.Rounded.SettingsVoice,
+                        title = "本机系统语音设置",
+                        onClick = onOpenSystemTtsSettings,
+                        modifier = Modifier.testTag("open_tts_system_settings_button"),
                     )
                 }
             }
+        }
+    }
+}
 
-            StationerySegmentedControl(
-                options = TtsSpeechSpeed.entries,
-                selectedOption = uiState.ttsSpeechSpeed,
-                labelFor = { it.label },
-                tagFor = { "tts_speed_${it.name.lowercase()}" },
-                onSelect = onSelectTtsSpeechSpeed,
-                modifier = Modifier.testTag("tts_speed_segmented"),
-            )
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun SettingsAiConfigSheetContent(
+    savedApiKey: String,
+    savedModelName: String,
+    apiKeyDraft: String,
+    modelDraft: String,
+    onApiKeyDraftChange: (String) -> Unit,
+    onModelDraftChange: (String) -> Unit,
+    onSaveClick: () -> Unit,
+) {
+    var showApiKey by rememberSaveable { mutableStateOf(false) }
+    var modelDropdownExpanded by remember { mutableStateOf(false) }
+    var isCustomModelMode by remember(savedModelName) {
+        mutableStateOf(!GeminiModelOptions.isPresetModel(savedModelName))
+    }
+    val hasUnsavedApiChanges = apiKeyDraft.trim() != savedApiKey.trim() ||
+        GeminiModelOptions.sanitizeModelName(modelDraft) != savedModelName
+
+    SettingsSheetContainer(
+        title = "Gemini AI 引擎",
+        modifier = Modifier.testTag("ai_config_sheet_content"),
+    ) {
+        OutlinedTextField(
+            value = apiKeyDraft,
+            onValueChange = onApiKeyDraftChange,
+            label = { Text("Gemini API Key") },
+            placeholder = { Text("输入 Google AI Studio API Key") },
+            singleLine = true,
+            shape = RoundedCornerShape(14.dp),
+            visualTransformation = if (showApiKey) {
+                VisualTransformation.None
+            } else {
+                PasswordVisualTransformation()
+            },
+            trailingIcon = {
+                IconButton(
+                    onClick = { showApiKey = !showApiKey },
+                    modifier = Modifier.testTag("toggle_api_key_visibility_button"),
+                ) {
+                    Icon(
+                        imageVector = if (showApiKey) {
+                            Icons.Rounded.VisibilityOff
+                        } else {
+                            Icons.Rounded.Visibility
+                        },
+                        contentDescription = stringResource(R.string.cd_toggle_api_key_visibility),
+                    )
+                }
+            },
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("api_key_input"),
+        )
+
+        val dropdownLabel = if (isCustomModelMode) {
+            "自定义模型 ID"
+        } else {
+            val badge = GeminiModelOptions.modelBadge(modelDraft)
+            if (badge.isNotBlank()) "$modelDraft（$badge）" else modelDraft
         }
 
-        // 4. Conditional LLM Cache Management (only when cached clips exist)
-        AnimatedVisibility(
-            visible = ttsStatus.cachedAudioCount > 0,
-            enter = fadeIn(tween(AppMotion.DURATION_FAST)) +
-                expandVertically(tween(AppMotion.DURATION_MEDIUM, easing = AppMotion.EmphasizedDecelerate)),
-            exit = fadeOut(tween(140)) +
-                shrinkVertically(tween(AppMotion.DURATION_FAST, easing = AppMotion.EmphasizedAccelerate)),
+        ExposedDropdownMenuBox(
+            expanded = modelDropdownExpanded,
+            onExpandedChange = { modelDropdownExpanded = !modelDropdownExpanded },
         ) {
-            Column {
-                SettingsInsetDivider()
-                SettingsActionRow(
-                    icon = Icons.Rounded.DeleteSweep,
-                    iconTint = MaterialTheme.colorScheme.tertiary,
-                    iconContainerColor = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.65f),
-                    title = "清空大模型离线语音缓存",
-                    subtitle = "已永久缓存 ${ttsStatus.cachedAudioCount} 条 Gemini 真人发音",
-                    onClick = onRequestClearTtsCache,
-                    modifier = Modifier.testTag("clear_tts_cache_button"),
+            OutlinedTextField(
+                value = dropdownLabel,
+                onValueChange = {},
+                readOnly = true,
+                label = { Text("生成模型") },
+                shape = RoundedCornerShape(14.dp),
+                trailingIcon = {
+                    ExposedDropdownMenuDefaults.TrailingIcon(
+                        expanded = modelDropdownExpanded,
+                    )
+                },
+                singleLine = true,
+                modifier = Modifier
+                    .menuAnchor(MenuAnchorType.PrimaryNotEditable)
+                    .fillMaxWidth()
+                    .testTag("model_dropdown"),
+            )
+            ExposedDropdownMenu(
+                expanded = modelDropdownExpanded,
+                onDismissRequest = { modelDropdownExpanded = false },
+            ) {
+                GeminiModelOptions.supportedModels.forEach { model ->
+                    val badge = GeminiModelOptions.modelBadge(model)
+                    DropdownMenuItem(
+                        text = {
+                            Text(
+                                text = if (badge.isNotBlank()) "$model（$badge）" else model,
+                                style = MaterialTheme.typography.bodyMedium.copy(
+                                    fontFamily = JetBrainsMonoFontFamily,
+                                ),
+                            )
+                        },
+                        onClick = {
+                            isCustomModelMode = false
+                            onModelDraftChange(model)
+                            modelDropdownExpanded = false
+                        },
+                    )
+                }
+                DropdownMenuItem(
+                    text = {
+                        Text(
+                            text = "自定义模型 ID…",
+                            style = MaterialTheme.typography.bodyMedium.copy(
+                                fontWeight = FontWeight.Medium,
+                            ),
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                    },
+                    onClick = {
+                        isCustomModelMode = true
+                        modelDropdownExpanded = false
+                    },
+                    modifier = Modifier.testTag("model_option_custom"),
                 )
             }
         }
 
-        // 5. System TTS settings entry — ONLY shown when device actually has Japanese system TTS & uses it
-        if (ttsStatus.isSystemJapaneseAvailable && effectiveMode == TtsPlaybackMode.SYSTEM_ONLY) {
-            SettingsInsetDivider()
-            SettingsActionRow(
-                icon = Icons.Rounded.SettingsVoice,
-                iconTint = MaterialTheme.colorScheme.tertiary,
-                iconContainerColor = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.65f),
-                title = "本机系统语音设置",
-                subtitle = "管理手机已安装的日语系统语音引擎",
-                onClick = onOpenSystemTtsSettings,
-                modifier = Modifier.testTag("open_tts_system_settings_button"),
+        AnimatedVisibility(
+            visible = isCustomModelMode,
+            enter = fadeIn(tween(AppMotion.DURATION_FAST)) +
+                expandVertically(tween(AppMotion.DURATION_MEDIUM, easing = AppMotion.EmphasizedDecelerate)),
+            exit = fadeOut(tween(120)) +
+                shrinkVertically(tween(AppMotion.DURATION_FAST, easing = AppMotion.EmphasizedAccelerate)),
+        ) {
+            OutlinedTextField(
+                value = modelDraft,
+                onValueChange = onModelDraftChange,
+                label = { Text("自定义模型 ID") },
+                placeholder = { Text("例如：gemini-2.5-flash-preview-05-20") },
+                textStyle = MaterialTheme.typography.bodyMedium.copy(
+                    fontFamily = JetBrainsMonoFontFamily,
+                ),
+                singleLine = true,
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("custom_model_input"),
             )
+        }
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.Lock,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.outline,
+                modifier = Modifier.size(13.dp),
+            )
+            Text(
+                text = "仅存本机 · 直连 Google API",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+
+        val saveView = LocalView.current
+        val saveInteraction = remember { MutableInteractionSource() }
+        Button(
+            onClick = {
+                StationeryHaptics.confirm(saveView)
+                onSaveClick()
+            },
+            interactionSource = saveInteraction,
+            shape = RoundedCornerShape(12.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(48.dp)
+                .pressScale(saveInteraction, pressedScale = 0.97f)
+                .testTag("save_settings_button"),
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.Save,
+                contentDescription = null,
+                modifier = Modifier.size(17.dp),
+            )
+            Spacer(modifier = Modifier.width(8.dp))
+            Text(if (hasUnsavedApiChanges) "保存配置" else "确认配置")
         }
     }
 }
 
 @Composable
-private fun TtsPipelineStatusRow(
-    stepNumber: String,
-    title: String,
-    detail: String,
-    badgeText: String,
-    badgeContainerColor: androidx.compose.ui.graphics.Color,
-    badgeContentColor: androidx.compose.ui.graphics.Color,
-    modifier: Modifier = Modifier,
+internal fun SettingsBackupSheetContent(
+    totalCards: Int,
+    onRequestExportBackup: () -> Unit,
+    onRequestImportBackup: () -> Unit,
 ) {
-    Row(
-        modifier = modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    SettingsSheetContainer(
+        title = "备份与恢复",
+        modifier = Modifier.testTag("backup_sheet_content"),
     ) {
-        Surface(
-            shape = RoundedCornerShape(7.dp),
-            color = badgeContainerColor,
-        ) {
-            Text(
-                text = stepNumber,
-                style = MaterialTheme.typography.labelSmall.copy(
-                    fontFamily = JetBrainsMonoFontFamily,
-                    fontWeight = FontWeight.SemiBold,
-                ),
-                color = badgeContentColor,
-                modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
+        SettingsGroupCard {
+            SettingsValueRow(
+                icon = Icons.Rounded.FileUpload,
+                title = "导出 JSON 备份",
+                valueText = "$totalCards 张",
+                isMonoValue = true,
+                onClick = onRequestExportBackup,
+                modifier = Modifier.testTag("export_json_button"),
             )
-        }
-
-        Column(
-            modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(2.dp),
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
-                Surface(
-                    shape = RoundedCornerShape(8.dp),
-                    color = badgeContainerColor,
-                ) {
-                    Text(
-                        text = badgeText,
-                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium),
-                        color = badgeContentColor,
-                        maxLines = 1,
-                        softWrap = false,
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
-                    )
-                }
-            }
-            Text(
-                text = detail,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            SettingsInsetDivider()
+            SettingsValueRow(
+                icon = Icons.Rounded.FileDownload,
+                title = "导入 JSON 并合并",
+                valueText = "自动去重",
+                onClick = onRequestImportBackup,
+                modifier = Modifier.testTag("import_json_button"),
             )
         }
     }

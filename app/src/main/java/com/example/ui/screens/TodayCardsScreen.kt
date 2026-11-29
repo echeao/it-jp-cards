@@ -3,13 +3,16 @@ package com.example.ui.screens
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -19,6 +22,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -34,31 +38,33 @@ import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.CloudOff
-import androidx.compose.material.icons.rounded.ExpandLess
+import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Summarize
-import androidx.compose.material.icons.rounded.SwapHoriz
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.text
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -67,11 +73,18 @@ import com.example.model.StudyScenario
 import com.example.ui.components.DailySummaryDialog
 import com.example.ui.components.FlashcardView
 import com.example.ui.components.KanaTogglePill
+import com.example.ui.components.MasteryProgressHairline
+import com.example.ui.components.QuickSwipeTogglePill
+import com.example.ui.components.RecallMaskTogglePill
+import com.example.ui.components.RollingCounterText
 import com.example.ui.components.ShimmerFlashcardSkeleton
+import com.example.ui.components.StationeryHaptics
 import com.example.ui.components.SwipeableMarkCard
+import com.example.ui.components.WeeklyTrendBottomSheet
 import com.example.ui.components.WeeklyTrendChip
-import com.example.ui.components.WeeklyTrendExpandedPanel
+import com.example.ui.components.pressScale
 import com.example.ui.theme.AppMotion
+import com.example.ui.theme.LocalReducedMotion
 import com.example.ui.theme.MonoCounterStyle
 import com.example.viewmodel.StudyUiState
 import kotlinx.coroutines.launch
@@ -83,12 +96,12 @@ private enum class TodayBodyMode {
     CARDS,
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun TodayCardsScreen(
     uiState: StudyUiState,
     speakingText: String?,
     onToggleGlobalKana: () -> Unit,
+    onToggleRecallMask: () -> Unit,
     onToggleGeneratorPanel: () -> Unit,
     onToggleTrendExpanded: () -> Unit,
     onToggleQuickSwipeMark: () -> Unit,
@@ -105,6 +118,8 @@ fun TodayCardsScreen(
     onToggleMastered: (cardId: String) -> Unit,
     onSetCardMastered: (cardId: String, mastered: Boolean) -> Unit,
     onToggleFavorite: (cardId: String) -> Unit,
+    onSavePersonalNote: (cardId: String, note: String) -> Unit,
+    onStartDueReview: () -> Unit,
     onExitHistoryReview: () -> Unit,
     onGoToSettings: () -> Unit,
     onOpenDeckBrowser: () -> Unit,
@@ -114,7 +129,10 @@ fun TodayCardsScreen(
     modifier: Modifier = Modifier,
 ) {
     val scope = rememberCoroutineScope()
+    val view = LocalView.current
+    val reducedMotion = LocalReducedMotion.current
     val reviewingCard = uiState.reviewingHistoryCard
+    val isDarkSurface = MaterialTheme.colorScheme.surface.luminance() < 0.5f
 
     Box(
         modifier = modifier.fillMaxSize(),
@@ -125,44 +143,7 @@ fun TodayCardsScreen(
                 .fillMaxSize()
                 .widthIn(max = 640.dp),
         ) {
-            // Real-Time Offline Status Banner
-            AnimatedVisibility(
-                visible = !uiState.isOnline,
-                enter = fadeIn(tween(AppMotion.DURATION_MEDIUM, easing = AppMotion.EmphasizedDecelerate)) +
-                    expandVertically(tween(AppMotion.DURATION_MEDIUM, easing = AppMotion.EmphasizedDecelerate)),
-                exit = fadeOut(tween(AppMotion.DURATION_FAST, easing = AppMotion.EmphasizedAccelerate)) +
-                    shrinkVertically(tween(AppMotion.DURATION_FAST, easing = AppMotion.EmphasizedAccelerate)),
-            ) {
-                Surface(
-                    shape = RoundedCornerShape(14.dp),
-                    color = MaterialTheme.colorScheme.tertiaryContainer,
-                    contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(start = 12.dp, end = 12.dp, top = 6.dp)
-                        .testTag("offline_status_banner"),
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 14.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.CloudOff,
-                            contentDescription = null,
-                            modifier = Modifier.size(16.dp),
-                        )
-                        Text(
-                            text = "当前离线 · 本地离线词库余 ${uiState.totalOfflineAvailableCount} 张（支持零流量抽卡）",
-                            style = MaterialTheme.typography.labelMedium,
-                        )
-                    }
-                }
-            }
-
-            // History Review Mode Dark Banner (with inline Kana toggle + Back)
+            // History Review Mode Dark Banner (with inline Kana & Recall toggles + Back)
             AnimatedVisibility(
                 visible = reviewingCard != null,
                 enter = fadeIn(tween(AppMotion.DURATION_MEDIUM, easing = AppMotion.EmphasizedDecelerate)) +
@@ -170,14 +151,20 @@ fun TodayCardsScreen(
                 exit = fadeOut(tween(AppMotion.DURATION_FAST, easing = AppMotion.EmphasizedAccelerate)) +
                     shrinkVertically(tween(AppMotion.DURATION_FAST, easing = AppMotion.EmphasizedAccelerate)),
             ) {
+                val bannerInteractionSource = remember { MutableInteractionSource() }
                 Surface(
-                    onClick = onExitHistoryReview,
+                    onClick = {
+                        StationeryHaptics.lightTap(view)
+                        onExitHistoryReview()
+                    },
+                    interactionSource = bannerInteractionSource,
                     shape = RoundedCornerShape(16.dp),
                     color = MaterialTheme.colorScheme.inverseSurface,
                     contentColor = MaterialTheme.colorScheme.inverseOnSurface,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(start = 12.dp, end = 12.dp, top = 6.dp)
+                        .padding(start = 14.dp, end = 14.dp, top = 8.dp)
+                        .pressScale(bannerInteractionSource, pressedScale = 0.985f)
                         .testTag("history_review_banner"),
                 ) {
                     Row(
@@ -211,6 +198,12 @@ fun TodayCardsScreen(
                             onToggle = onToggleGlobalKana,
                             onInverseSurface = true,
                         )
+
+                        RecallMaskTogglePill(
+                            isRecallMaskEnabled = uiState.isRecallMaskEnabled,
+                            onToggle = onToggleRecallMask,
+                            onInverseSurface = true,
+                        )
                     }
                 }
             }
@@ -218,17 +211,28 @@ fun TodayCardsScreen(
             AnimatedContent(
                 targetState = reviewingCard,
                 contentKey = { it?.id ?: "today_mode" },
-                transitionSpec = { AppMotion.stateRevealTransform() },
+                transitionSpec = {
+                    AppMotion.hierarchicalTransform(
+                        isForward = targetState != null,
+                        reducedMotion = reducedMotion,
+                    )
+                },
                 modifier = Modifier
                     .weight(1f)
-                    .fillMaxWidth(),
+                    .fillMaxWidth()
+                    .clipToBounds(),
                 label = "review_mode_transition",
             ) { activeReviewCard ->
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(MaterialTheme.colorScheme.background),
+                ) {
                 if (activeReviewCard != null) {
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
-                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                            .padding(horizontal = 14.dp, vertical = 10.dp),
                     ) {
                         FlashcardView(
                             card = activeReviewCard,
@@ -241,213 +245,252 @@ fun TodayCardsScreen(
                             onResetQuiz = { onResetQuiz(activeReviewCard.id) },
                             onToggleMastered = { onToggleMastered(activeReviewCard.id) },
                             onToggleFavorite = { onToggleFavorite(activeReviewCard.id) },
+                            isRecallMaskEnabled = uiState.isRecallMaskEnabled,
+                            onSavePersonalNote = { note -> onSavePersonalNote(activeReviewCard.id, note) },
                         )
                     }
                 } else {
+                    val todayCards = uiState.todayCards
+                    val totalToday = todayCards.size
+                    val masteredToday = uiState.todayMasteredCount
+                    val targetProgress = if (totalToday == 0) 0f else masteredToday.toFloat() / totalToday.toFloat()
+                    val isAllMastered = totalToday > 0 && masteredToday == totalToday
+
+                    var prevMasteredToday by remember(uiState.todayDate) { mutableIntStateOf(masteredToday) }
+                    var celebrationCount by remember(uiState.todayDate) { mutableIntStateOf(0) }
+                    val progressPopScale = remember(uiState.todayDate) { Animatable(1f) }
+                    LaunchedEffect(masteredToday, totalToday, reducedMotion) {
+                        if (totalToday > 0 && masteredToday == totalToday && prevMasteredToday < totalToday) {
+                            celebrationCount += 1
+                            StationeryHaptics.celebrate(view)
+                            if (!reducedMotion) {
+                                progressPopScale.snapTo(0.94f)
+                                progressPopScale.animateTo(
+                                    targetValue = 1.09f,
+                                    animationSpec = tween(115, easing = AppMotion.EmphasizedDecelerate),
+                                )
+                                progressPopScale.animateTo(1f, AppMotion.celebrationSpring())
+                            }
+                        }
+                        prevMasteredToday = masteredToday
+                    }
+
+                    val progressLabelColor by animateColorAsState(
+                        targetValue = if (isAllMastered) {
+                            MaterialTheme.colorScheme.secondary
+                        } else {
+                            MaterialTheme.colorScheme.onSurface
+                        },
+                        animationSpec = tween(AppMotion.DURATION_FAST, easing = AppMotion.StandardEasing),
+                        label = "today_progress_label_color",
+                    )
+
                     Column(modifier = Modifier.fillMaxSize()) {
-                        val todayCards = uiState.todayCards
-                        val totalToday = todayCards.size
-                        val masteredToday = uiState.todayMasteredCount
-                        val targetProgress = if (totalToday == 0) 0f else masteredToday.toFloat() / totalToday.toFloat()
-                        val animatedProgress by animateFloatAsState(
-                            targetValue = targetProgress,
-                            animationSpec = tween(
-                                durationMillis = AppMotion.DURATION_EMPHASIZED,
-                                easing = AppMotion.EmphasizedDecelerate,
-                            ),
-                            label = "today_progress",
-                        )
-
-                        val isDarkSurface = MaterialTheme.colorScheme.surface.luminance() < 0.5f
-
-                        Surface(
-                            shape = RoundedCornerShape(18.dp),
-                            color = MaterialTheme.colorScheme.surface,
-                            tonalElevation = 1.dp,
-                            shadowElevation = if (isDarkSurface) 0.dp else 1.dp,
-                            border = BorderStroke(
-                                width = 1.dp,
-                                color = MaterialTheme.colorScheme.outlineVariant.copy(
-                                    alpha = if (isDarkSurface) 0.36f else 0.52f,
-                                ),
-                            ),
+                        // ==================== 极简无框顶行 + 3dp 进度发丝线 ====================
+                        Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 2.dp),
+                                .padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 2.dp),
                         ) {
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween,
                             ) {
                                 Row(
-                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        modifier = Modifier
+                                            .graphicsLayer {
+                                                scaleX = progressPopScale.value
+                                                scaleY = progressPopScale.value
+                                            }
+                                            .clearAndSetSemantics {
+                                                text = AnnotatedString("今日 $masteredToday/$totalToday")
+                                            }
+                                            .testTag("today_progress_text"),
+                                    ) {
+                                        Text(
+                                            text = "今日 ",
+                                            style = MaterialTheme.typography.titleMedium.copy(
+                                                fontWeight = FontWeight.SemiBold,
+                                            ),
+                                            color = progressLabelColor,
+                                            maxLines = 1,
+                                            softWrap = false,
+                                        )
+                                        RollingCounterText(
+                                            value = masteredToday,
+                                            style = MaterialTheme.typography.titleMedium.copy(
+                                                fontWeight = FontWeight.SemiBold,
+                                            ),
+                                            color = progressLabelColor,
+                                        )
+                                        Text(
+                                            text = "/$totalToday",
+                                            style = MaterialTheme.typography.titleMedium.copy(
+                                                fontWeight = FontWeight.SemiBold,
+                                            ),
+                                            color = progressLabelColor,
+                                            maxLines = 1,
+                                            softWrap = false,
+                                        )
+                                    }
+
+                                    WeeklyTrendChip(
+                                        weeklyMasteredCount = uiState.weeklyMasteredCount,
+                                        weeklyStreakDays = uiState.weeklyStreakDays,
+                                        isExpanded = uiState.isTrendExpanded,
+                                        onToggleExpanded = onToggleTrendExpanded,
+                                    )
+                                }
+
+                                Row(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                                 ) {
-                                    Column(
-                                        modifier = Modifier.weight(1f),
-                                        verticalArrangement = Arrangement.spacedBy(5.dp),
+                                    if (todayCards.isNotEmpty()) {
+                                        TodayTopActionPill(
+                                            label = "小结",
+                                            icon = Icons.Rounded.Summarize,
+                                            isPrimary = false,
+                                            onClick = onOpenDailySummary,
+                                            modifier = Modifier.testTag("daily_summary_button"),
+                                        )
+                                    }
+
+                                    TodayTopActionPill(
+                                        label = "抽卡",
+                                        icon = Icons.Rounded.Add,
+                                        isPrimary = true,
+                                        onClick = onToggleGeneratorPanel,
+                                        modifier = Modifier.testTag("toggle_generator_button"),
+                                    )
+                                }
+                            }
+
+                            MasteryProgressHairline(
+                                progress = targetProgress,
+                                celebrationKey = celebrationCount,
+                                trackColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                fillColor = MaterialTheme.colorScheme.secondary,
+                            )
+                        }
+
+                        // ==================== 单槽位智能状态微条（最多显示 1 条，杜绝多层叠压） ====================
+                        val showDueBanner = uiState.dueReviewCount > 0
+                        val showOfflineOnlyBanner = !showDueBanner && !uiState.isOnline
+
+                        AnimatedVisibility(
+                            visible = showDueBanner || showOfflineOnlyBanner,
+                            enter = fadeIn(tween(AppMotion.DURATION_MEDIUM, easing = AppMotion.EmphasizedDecelerate)) +
+                                expandVertically(tween(AppMotion.DURATION_MEDIUM, easing = AppMotion.EmphasizedDecelerate)),
+                            exit = fadeOut(tween(AppMotion.DURATION_FAST, easing = AppMotion.EmphasizedAccelerate)) +
+                                shrinkVertically(tween(AppMotion.DURATION_FAST, easing = AppMotion.EmphasizedAccelerate)),
+                        ) {
+                            if (showDueBanner) {
+                                val dueInteractionSource = remember { MutableInteractionSource() }
+                                Surface(
+                                    onClick = {
+                                        StationeryHaptics.lightTap(view)
+                                        onStartDueReview()
+                                    },
+                                    interactionSource = dueInteractionSource,
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = MaterialTheme.colorScheme.tertiaryContainer.copy(
+                                        alpha = if (isDarkSurface) 0.48f else 0.62f,
+                                    ),
+                                    contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(start = 14.dp, end = 14.dp, top = 6.dp)
+                                        .pressScale(dueInteractionSource, pressedScale = 0.985f)
+                                        .testTag("today_due_review_banner"),
+                                ) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 12.dp, vertical = 7.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween,
                                     ) {
                                         Row(
                                             verticalAlignment = Alignment.CenterVertically,
                                             horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                            modifier = Modifier.weight(1f),
                                         ) {
-                                            Text(
-                                                text = "今日 $masteredToday/$totalToday",
-                                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                                                color = MaterialTheme.colorScheme.onSurface,
-                                                maxLines = 1,
-                                                softWrap = false,
-                                                modifier = Modifier.testTag("today_progress_text"),
+                                            Icon(
+                                                imageVector = Icons.Rounded.Schedule,
+                                                contentDescription = null,
+                                                tint = MaterialTheme.colorScheme.tertiary,
+                                                modifier = Modifier.size(14.dp),
                                             )
-
-                                            WeeklyTrendChip(
-                                                weeklyMasteredCount = uiState.weeklyMasteredCount,
-                                                weeklyStreakDays = uiState.weeklyStreakDays,
-                                                isExpanded = uiState.isTrendExpanded,
-                                                onToggleExpanded = onToggleTrendExpanded,
-                                            )
-                                        }
-
-                                        LinearProgressIndicator(
-                                            progress = { animatedProgress },
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .height(4.5.dp)
-                                                .clip(RoundedCornerShape(3.dp)),
-                                            color = MaterialTheme.colorScheme.secondary,
-                                            trackColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                                            strokeCap = StrokeCap.Round,
-                                        )
-                                    }
-
-                                    KanaTogglePill(
-                                        showKana = uiState.showKana,
-                                        onToggle = onToggleGlobalKana,
-                                    )
-
-                                    if (todayCards.isNotEmpty() && !uiState.isGenerating) {
-                                        val swipePillContainer by animateColorAsState(
-                                            targetValue = if (uiState.isQuickSwipeMarkEnabled) {
-                                                MaterialTheme.colorScheme.secondaryContainer
-                                            } else {
-                                                MaterialTheme.colorScheme.surfaceContainerHigh
-                                            },
-                                            animationSpec = tween(AppMotion.DURATION_FAST, easing = AppMotion.StandardEasing),
-                                            label = "swipe_pill_container",
-                                        )
-                                        val swipePillContent by animateColorAsState(
-                                            targetValue = if (uiState.isQuickSwipeMarkEnabled) {
-                                                MaterialTheme.colorScheme.onSecondaryContainer
-                                            } else {
-                                                MaterialTheme.colorScheme.onSurfaceVariant
-                                            },
-                                            animationSpec = tween(AppMotion.DURATION_FAST, easing = AppMotion.StandardEasing),
-                                            label = "swipe_pill_content",
-                                        )
-                                        Surface(
-                                            onClick = onToggleQuickSwipeMark,
-                                            shape = RoundedCornerShape(10.dp),
-                                            color = swipePillContainer,
-                                            contentColor = swipePillContent,
-                                            modifier = Modifier
-                                                .height(34.dp)
-                                                .testTag("quick_swipe_mode_toggle"),
-                                        ) {
-                                            Row(
-                                                modifier = Modifier.padding(horizontal = 8.dp),
-                                                verticalAlignment = Alignment.CenterVertically,
-                                                horizontalArrangement = Arrangement.spacedBy(3.dp),
-                                            ) {
-                                                Icon(
-                                                    imageVector = Icons.Rounded.SwapHoriz,
-                                                    contentDescription = if (uiState.isQuickSwipeMarkEnabled) {
-                                                        "切换为自由滑页"
-                                                    } else {
-                                                        "开启左右划卡标记"
-                                                    },
-                                                    modifier = Modifier.size(15.dp),
-                                                )
-                                                Text(
-                                                    text = if (uiState.isQuickSwipeMarkEnabled) "划卡" else "滑页",
-                                                    style = MaterialTheme.typography.labelMedium,
-                                                    maxLines = 1,
-                                                    softWrap = false,
-                                                )
+                                            val dueLabel = buildString {
+                                                append("待复习 ${uiState.dueReviewCount} 张")
+                                                if (uiState.mistakeCount > 0) {
+                                                    append(" · 错题 ${uiState.mistakeCount}")
+                                                }
+                                                if (!uiState.isOnline) {
+                                                    append(" · 离线")
+                                                }
                                             }
+                                            Text(
+                                                text = dueLabel,
+                                                style = MaterialTheme.typography.labelMedium.copy(
+                                                    fontWeight = FontWeight.Medium,
+                                                ),
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
                                         }
-                                    }
-
-                                    FilledTonalButton(
-                                        onClick = onToggleGeneratorPanel,
-                                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
-                                        shape = RoundedCornerShape(10.dp),
-                                        modifier = Modifier
-                                            .height(34.dp)
-                                            .testTag("toggle_generator_button"),
-                                    ) {
-                                        Icon(
-                                            imageVector = if (uiState.isGeneratorExpanded) {
-                                                Icons.Rounded.ExpandLess
-                                            } else {
-                                                Icons.Rounded.Add
-                                            },
-                                            contentDescription = null,
-                                            modifier = Modifier.size(16.dp),
-                                        )
-                                        Spacer(modifier = Modifier.width(3.dp))
                                         Text(
-                                            text = if (uiState.isGeneratorExpanded) "收起" else "抽卡",
-                                            style = MaterialTheme.typography.labelMedium,
+                                            text = "去复习 →",
+                                            style = MaterialTheme.typography.labelMedium.copy(
+                                                fontWeight = FontWeight.SemiBold,
+                                            ),
+                                            color = MaterialTheme.colorScheme.tertiary,
                                             maxLines = 1,
                                             softWrap = false,
+                                        )
+                                    }
+                                }
+                            } else {
+                                Surface(
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.72f),
+                                    contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(start = 14.dp, end = 14.dp, top = 6.dp)
+                                        .testTag("offline_status_banner"),
+                                ) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 12.dp, vertical = 6.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.CloudOff,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(14.dp),
+                                        )
+                                        Text(
+                                            text = "离线模式 · 本地词库余 ${uiState.totalOfflineAvailableCount} 张",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            maxLines = 1,
                                             overflow = TextOverflow.Ellipsis,
                                         )
                                     }
                                 }
-
-                                WeeklyTrendExpandedPanel(
-                                    stats = uiState.lastSevenDaysStats,
-                                    weeklyMasteredCount = uiState.weeklyMasteredCount,
-                                    weeklyStreakDays = uiState.weeklyStreakDays,
-                                    isExpanded = uiState.isTrendExpanded,
-                                )
-
-                                AnimatedVisibility(
-                                    visible = uiState.isGeneratorExpanded,
-                                    enter = fadeIn(tween(AppMotion.DURATION_MEDIUM, easing = AppMotion.EmphasizedDecelerate)) +
-                                        expandVertically(tween(AppMotion.DURATION_MEDIUM, easing = AppMotion.EmphasizedDecelerate)),
-                                    exit = fadeOut(tween(AppMotion.DURATION_FAST, easing = AppMotion.EmphasizedAccelerate)) +
-                                        shrinkVertically(tween(AppMotion.DURATION_FAST, easing = AppMotion.EmphasizedAccelerate)),
-                                ) {
-                                    GeneratorPanel(
-                                        selectedScenario = uiState.selectedScenario,
-                                        batchCount = uiState.dailyBatchCount,
-                                        isGenerating = uiState.isGenerating,
-                                        isOnline = uiState.isOnline,
-                                        hasApiKey = uiState.apiKey.isNotBlank(),
-                                        modelName = uiState.modelName,
-                                        prefetchQueueCount = uiState.prefetchQueueCount,
-                                        availableCustomDeckCount = uiState.availableCustomDeckCount,
-                                        availableBuiltInCount = uiState.availableBuiltInCount,
-                                        pasteSourceText = uiState.pasteSourceText,
-                                        autoFavoritePastedCards = uiState.autoFavoritePastedCards,
-                                        pasteModeRequestVersion = uiState.pasteModeRequestVersion,
-                                        onSelectScenario = onSelectScenario,
-                                        onSelectBatchCount = onSelectBatchCount,
-                                        onUpdatePasteSourceText = onUpdatePasteSourceText,
-                                        onSetAutoFavoritePastedCards = onSetAutoFavoritePastedCards,
-                                        onGenerate = onGenerateCards,
-                                        onExtractFromPastedText = onExtractCardsFromPastedText,
-                                        onDrawOffline = onDrawOfflineCards,
-                                        onOpenDeckBrowser = onOpenDeckBrowser,
-                                        onGoToSettings = onGoToSettings,
-                                    )
-                                }
                             }
                         }
 
+                        // ==================== 主内容区（超大主卡视口） ====================
                         val bodyMode = when {
                             uiState.isGenerating -> TodayBodyMode.GENERATING
                             todayCards.isEmpty() -> TodayBodyMode.EMPTY
@@ -456,7 +499,7 @@ fun TodayCardsScreen(
 
                         AnimatedContent(
                             targetState = bodyMode,
-                            transitionSpec = { AppMotion.stateRevealTransform() },
+                            transitionSpec = { AppMotion.stateRevealTransform(reducedMotion = reducedMotion) },
                             modifier = Modifier
                                 .weight(1f)
                                 .fillMaxWidth(),
@@ -477,51 +520,17 @@ fun TodayCardsScreen(
                                 }
 
                                 TodayBodyMode.EMPTY -> {
-                                    Column(modifier = Modifier.fillMaxSize()) {
-                                        EmptyTodayState(
-                                            hasApiKey = uiState.apiKey.isNotBlank(),
-                                            isOnline = uiState.isOnline,
-                                            offlineTotalAvailable = uiState.totalOfflineAvailableCount,
-                                            batchCount = uiState.dailyBatchCount,
-                                            onDrawOffline = onDrawOfflineCards,
-                                            onGoToSettings = onGoToSettings,
-                                            modifier = Modifier
-                                                .weight(1f)
-                                                .fillMaxWidth(),
-                                        )
-                                        Surface(
-                                            color = MaterialTheme.colorScheme.surface,
-                                            tonalElevation = 1.dp,
-                                            modifier = Modifier.fillMaxWidth(),
-                                        ) {
-                                            Box(
-                                                modifier = Modifier
-                                                    .fillMaxWidth()
-                                                    .padding(horizontal = 16.dp, vertical = 10.dp),
-                                            ) {
-                                                FilledTonalButton(
-                                                    onClick = onOpenDailySummary,
-                                                    shape = RoundedCornerShape(12.dp),
-                                                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
-                                                    modifier = Modifier
-                                                        .fillMaxWidth()
-                                                        .minimumInteractiveComponentSize()
-                                                        .testTag("daily_summary_button"),
-                                                ) {
-                                                    Icon(
-                                                        imageVector = Icons.Rounded.Summarize,
-                                                        contentDescription = null,
-                                                        modifier = Modifier.size(18.dp),
-                                                    )
-                                                    Spacer(modifier = Modifier.width(8.dp))
-                                                    Text(
-                                                        text = "今日小结",
-                                                        style = MaterialTheme.typography.labelLarge,
-                                                    )
-                                                }
-                                            }
-                                        }
-                                    }
+                                    EmptyTodayState(
+                                        hasApiKey = uiState.apiKey.isNotBlank(),
+                                        isOnline = uiState.isOnline,
+                                        offlineTotalAvailable = uiState.totalOfflineAvailableCount,
+                                        batchCount = uiState.dailyBatchCount,
+                                        onDrawOffline = onDrawOfflineCards,
+                                        onOpenGeneratorSheet = onToggleGeneratorPanel,
+                                        onOpenDailySummary = onOpenDailySummary,
+                                        onGoToSettings = onGoToSettings,
+                                        modifier = Modifier.fillMaxSize(),
+                                    )
                                 }
 
                                 TodayBodyMode.CARDS -> {
@@ -537,9 +546,12 @@ fun TodayCardsScreen(
                                                 snapPositionalThreshold = 0.32f,
                                             )
 
-                                            LaunchedEffect(uiState.pagerJumpVersion) {
+                                            LaunchedEffect(uiState.pagerJumpVersion, uiState.pagerTargetCardId) {
                                                 if (uiState.pagerJumpVersion > 0 && todayCards.isNotEmpty()) {
-                                                    pagerState.animateScrollToPage(0)
+                                                    val targetIndex = uiState.pagerTargetCardId
+                                                        ?.let { id -> todayCards.indexOfFirst { it.id == id }.takeIf { it >= 0 } }
+                                                        ?: 0
+                                                    pagerState.animateScrollToPage(targetIndex)
                                                 }
                                             }
 
@@ -548,7 +560,7 @@ fun TodayCardsScreen(
                                                 flingBehavior = flingBehavior,
                                                 beyondViewportPageCount = 1,
                                                 userScrollEnabled = !uiState.isQuickSwipeMarkEnabled,
-                                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                                                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
                                                 pageSpacing = 10.dp,
                                                 modifier = Modifier
                                                     .weight(1f)
@@ -580,11 +592,13 @@ fun TodayCardsScreen(
                                                         }
                                                     },
                                                     modifier = Modifier.graphicsLayer {
-                                                        val scale = lerp(0.95f, 1f, 1f - pageOffset)
-                                                        scaleX = scale
-                                                        scaleY = scale
-                                                        alpha = lerp(0.75f, 1f, 1f - pageOffset)
-                                                        translationY = lerp(8f, 0f, 1f - pageOffset)
+                                                        if (!reducedMotion) {
+                                                            val scale = lerp(0.95f, 1f, 1f - pageOffset)
+                                                            scaleX = scale
+                                                            scaleY = scale
+                                                            alpha = lerp(0.76f, 1f, 1f - pageOffset)
+                                                            translationY = lerp(8f, 0f, 1f - pageOffset)
+                                                        }
                                                     },
                                                 ) {
                                                     FlashcardView(
@@ -599,130 +613,32 @@ fun TodayCardsScreen(
                                                         onToggleMastered = { onToggleMastered(card.id) },
                                                         onToggleFavorite = { onToggleFavorite(card.id) },
                                                         showSwipeHint = uiState.isQuickSwipeMarkEnabled,
+                                                        isRecallMaskEnabled = uiState.isRecallMaskEnabled,
+                                                        onSavePersonalNote = { note -> onSavePersonalNote(card.id, note) },
                                                     )
                                                 }
                                             }
 
-                                            // Single Sleek Bottom Dock: Prev / Rolling Counter / Next + 今日小结
-                                            Surface(
-                                                color = MaterialTheme.colorScheme.surface,
-                                                tonalElevation = 1.dp,
-                                                modifier = Modifier.fillMaxWidth(),
-                                            ) {
-                                                Row(
-                                                    modifier = Modifier
-                                                        .fillMaxWidth()
-                                                        .padding(horizontal = 12.dp, vertical = 6.dp),
-                                                    verticalAlignment = Alignment.CenterVertically,
-                                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                                ) {
-                                                    Row(
-                                                        verticalAlignment = Alignment.CenterVertically,
-                                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                                    ) {
-                                                        FilledTonalIconButton(
-                                                            onClick = {
-                                                                val prev = (pagerState.currentPage - 1).coerceAtLeast(0)
-                                                                scope.launch { pagerState.animateScrollToPage(prev) }
-                                                            },
-                                                            enabled = pagerState.currentPage > 0,
-                                                            colors = IconButtonDefaults.filledTonalIconButtonColors(
-                                                                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                                                                contentColor = MaterialTheme.colorScheme.onSurface,
-                                                            ),
-                                                            modifier = Modifier
-                                                                .size(40.dp)
-                                                                .minimumInteractiveComponentSize()
-                                                                .testTag("prev_card_button"),
-                                                        ) {
-                                                            Icon(
-                                                                imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowLeft,
-                                                                contentDescription = "上一张",
-                                                                modifier = Modifier.size(22.dp),
-                                                            )
-                                                        }
-
-                                                        Surface(
-                                                            shape = RoundedCornerShape(16.dp),
-                                                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                                                        ) {
-                                                            Row(
-                                                                modifier = Modifier
-                                                                    .padding(horizontal = 12.dp, vertical = 6.dp)
-                                                                    .semantics(mergeDescendants = true) {}
-                                                                    .testTag("pager_counter_text"),
-                                                                verticalAlignment = Alignment.CenterVertically,
-                                                            ) {
-                                                                AnimatedContent(
-                                                                    targetState = pagerState.currentPage + 1,
-                                                                    transitionSpec = {
-                                                                        AppMotion.rollingNumberTransform(
-                                                                            isIncrementing = targetState >= initialState,
-                                                                        )
-                                                                    },
-                                                                    label = "pager_number_roll",
-                                                                ) { pageNumber ->
-                                                                    Text(
-                                                                        text = "$pageNumber",
-                                                                        style = MonoCounterStyle,
-                                                                        color = MaterialTheme.colorScheme.onSurface,
-                                                                    )
-                                                                }
-                                                                Text(
-                                                                    text = " / ${todayCards.size}",
-                                                                    style = MonoCounterStyle,
-                                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                                )
-                                                            }
-                                                        }
-
-                                                        FilledTonalIconButton(
-                                                            onClick = {
-                                                                val next = (pagerState.currentPage + 1).coerceAtMost(todayCards.lastIndex)
-                                                                scope.launch { pagerState.animateScrollToPage(next) }
-                                                            },
-                                                            enabled = pagerState.currentPage < todayCards.lastIndex,
-                                                            colors = IconButtonDefaults.filledTonalIconButtonColors(
-                                                                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                                                                contentColor = MaterialTheme.colorScheme.onSurface,
-                                                            ),
-                                                            modifier = Modifier
-                                                                .size(40.dp)
-                                                                .minimumInteractiveComponentSize()
-                                                                .testTag("next_card_button"),
-                                                        ) {
-                                                            Icon(
-                                                                imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
-                                                                contentDescription = "下一张",
-                                                                modifier = Modifier.size(22.dp),
-                                                            )
-                                                        }
-                                                    }
-
-                                                    FilledTonalButton(
-                                                        onClick = onOpenDailySummary,
-                                                        shape = RoundedCornerShape(12.dp),
-                                                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
-                                                        modifier = Modifier
-                                                            .height(40.dp)
-                                                            .minimumInteractiveComponentSize()
-                                                            .testTag("daily_summary_button"),
-                                                    ) {
-                                                        Icon(
-                                                            imageVector = Icons.Rounded.Summarize,
-                                                            contentDescription = null,
-                                                            modifier = Modifier.size(17.dp),
-                                                        )
-                                                        Spacer(modifier = Modifier.width(6.dp))
-                                                        Text(
-                                                            text = "今日小结",
-                                                            style = MaterialTheme.typography.labelLarge,
-                                                            maxLines = 1,
-                                                            softWrap = false,
-                                                        )
-                                                    }
-                                                }
-                                            }
+                                            // ==================== 悬浮底坞：翻页导航 + 单手阅读辅助开关 ====================
+                                            TodayFloatingStudyDock(
+                                                currentPage = pagerState.currentPage,
+                                                totalPages = todayCards.size,
+                                                showKana = uiState.showKana,
+                                                isRecallMaskEnabled = uiState.isRecallMaskEnabled,
+                                                isQuickSwipeMarkEnabled = uiState.isQuickSwipeMarkEnabled,
+                                                isDarkSurface = isDarkSurface,
+                                                onPrevCard = {
+                                                    val prev = (pagerState.currentPage - 1).coerceAtLeast(0)
+                                                    scope.launch { pagerState.animateScrollToPage(prev) }
+                                                },
+                                                onNextCard = {
+                                                    val next = (pagerState.currentPage + 1).coerceAtMost(todayCards.lastIndex)
+                                                    scope.launch { pagerState.animateScrollToPage(next) }
+                                                },
+                                                onToggleKana = onToggleGlobalKana,
+                                                onToggleRecallMask = onToggleRecallMask,
+                                                onToggleQuickSwipeMark = onToggleQuickSwipeMark,
+                                            )
                                         }
                                     }
                                 }
@@ -730,7 +646,45 @@ fun TodayCardsScreen(
                         }
                     }
                 }
+                }
             }
+        }
+
+        // ==================== 底部弹窗层：抽卡/粘贴原文 · 七日趋势 · 今日小结 ====================
+        if (uiState.isGeneratorExpanded && !uiState.isLoadingInitial && !uiState.isGenerating && reviewingCard == null) {
+            GeneratorBottomSheet(
+                selectedScenario = uiState.selectedScenario,
+                batchCount = uiState.dailyBatchCount,
+                isGenerating = uiState.isGenerating,
+                isOnline = uiState.isOnline,
+                hasApiKey = uiState.apiKey.isNotBlank(),
+                modelName = uiState.modelName,
+                prefetchQueueCount = uiState.prefetchQueueCount,
+                availableCustomDeckCount = uiState.availableCustomDeckCount,
+                availableBuiltInCount = uiState.availableBuiltInCount,
+                pasteSourceText = uiState.pasteSourceText,
+                autoFavoritePastedCards = uiState.autoFavoritePastedCards,
+                pasteModeRequestVersion = uiState.pasteModeRequestVersion,
+                onSelectScenario = onSelectScenario,
+                onSelectBatchCount = onSelectBatchCount,
+                onUpdatePasteSourceText = onUpdatePasteSourceText,
+                onSetAutoFavoritePastedCards = onSetAutoFavoritePastedCards,
+                onGenerate = onGenerateCards,
+                onExtractFromPastedText = onExtractCardsFromPastedText,
+                onDrawOffline = onDrawOfflineCards,
+                onOpenDeckBrowser = onOpenDeckBrowser,
+                onGoToSettings = onGoToSettings,
+                onDismiss = onToggleGeneratorPanel,
+            )
+        }
+
+        if (uiState.isTrendExpanded && reviewingCard == null) {
+            WeeklyTrendBottomSheet(
+                stats = uiState.lastSevenDaysStats,
+                weeklyMasteredCount = uiState.weeklyMasteredCount,
+                weeklyStreakDays = uiState.weeklyStreakDays,
+                onDismiss = onToggleTrendExpanded,
+            )
         }
 
         if (uiState.isSummaryDialogVisible) {
@@ -746,7 +700,238 @@ fun TodayCardsScreen(
                 onRefreshSummary = onRefreshDailySummary,
                 onGoToSettings = onGoToSettings,
                 onDismiss = onDismissDailySummary,
+                speakingText = speakingText,
             )
+        }
+    }
+}
+
+@Composable
+private fun TodayTopActionPill(
+    label: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    isPrimary: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val view = LocalView.current
+    val interactionSource = remember { MutableInteractionSource() }
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = modifier
+            .heightIn(min = 48.dp)
+            .pressScale(interactionSource, pressedScale = 0.94f)
+            .clip(RoundedCornerShape(12.dp))
+            .clickable(
+                interactionSource = interactionSource,
+                indication = null,
+                onClick = {
+                    StationeryHaptics.lightTap(view)
+                    onClick()
+                },
+            ),
+    ) {
+        Surface(
+            shape = RoundedCornerShape(10.dp),
+            color = if (isPrimary) {
+                MaterialTheme.colorScheme.primaryContainer
+            } else {
+                MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.85f)
+            },
+            contentColor = if (isPrimary) {
+                MaterialTheme.colorScheme.onPrimaryContainer
+            } else {
+                MaterialTheme.colorScheme.onSurfaceVariant
+            },
+            border = if (isPrimary) {
+                BorderStroke(0.6.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.22f))
+            } else {
+                null
+            },
+            modifier = Modifier.height(34.dp),
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    modifier = Modifier.size(15.dp),
+                )
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelMedium.copy(
+                        fontWeight = if (isPrimary) FontWeight.SemiBold else FontWeight.Medium,
+                    ),
+                    maxLines = 1,
+                    softWrap = false,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun TodayFloatingStudyDock(
+    currentPage: Int,
+    totalPages: Int,
+    showKana: Boolean,
+    isRecallMaskEnabled: Boolean,
+    isQuickSwipeMarkEnabled: Boolean,
+    isDarkSurface: Boolean,
+    onPrevCard: () -> Unit,
+    onNextCard: () -> Unit,
+    onToggleKana: () -> Unit,
+    onToggleRecallMask: () -> Unit,
+    onToggleQuickSwipeMark: () -> Unit,
+) {
+    val view = LocalView.current
+    val reducedMotion = LocalReducedMotion.current
+    val prevInteractionSource = remember { MutableInteractionSource() }
+    val nextInteractionSource = remember { MutableInteractionSource() }
+
+    Surface(
+        shape = RoundedCornerShape(22.dp),
+        color = MaterialTheme.colorScheme.surface,
+        tonalElevation = 1.dp,
+        shadowElevation = if (isDarkSurface) 0.dp else 2.dp,
+        border = BorderStroke(
+            width = 0.85.dp,
+            color = MaterialTheme.colorScheme.outlineVariant.copy(
+                alpha = if (isDarkSurface) 0.38f else 0.52f,
+            ),
+        ),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = 14.dp, end = 14.dp, top = 2.dp, bottom = 10.dp)
+            .testTag("today_floating_dock"),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 50.dp)
+                .padding(horizontal = 6.dp, vertical = 1.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            // 左侧：翻页导航（< 1/5 >）
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(0.dp),
+            ) {
+                IconButton(
+                    onClick = {
+                        StationeryHaptics.lightTap(view)
+                        onPrevCard()
+                    },
+                    enabled = currentPage > 0,
+                    interactionSource = prevInteractionSource,
+                    colors = IconButtonDefaults.iconButtonColors(
+                        contentColor = MaterialTheme.colorScheme.onSurface,
+                        disabledContentColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.28f),
+                    ),
+                    modifier = Modifier
+                        .size(40.dp)
+                        .heightIn(min = 48.dp)
+                        .pressScale(prevInteractionSource, pressedScale = 0.90f, enabled = currentPage > 0)
+                        .testTag("prev_card_button"),
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowLeft,
+                        contentDescription = "上一张",
+                        modifier = Modifier.size(22.dp),
+                    )
+                }
+
+                Row(
+                    modifier = Modifier
+                        .padding(horizontal = 2.dp)
+                        .semantics(mergeDescendants = true) {}
+                        .testTag("pager_counter_text"),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    AnimatedContent(
+                        targetState = currentPage + 1,
+                        transitionSpec = {
+                            AppMotion.rollingNumberTransform(
+                                isIncrementing = targetState >= initialState,
+                                reducedMotion = reducedMotion,
+                            )
+                        },
+                        label = "pager_number_roll",
+                    ) { pageNumber ->
+                        Text(
+                            text = "$pageNumber",
+                            style = MonoCounterStyle.copy(fontWeight = FontWeight.SemiBold),
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                    }
+                    Text(
+                        text = "/$totalPages",
+                        style = MonoCounterStyle,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+
+                IconButton(
+                    onClick = {
+                        StationeryHaptics.lightTap(view)
+                        onNextCard()
+                    },
+                    enabled = currentPage < totalPages - 1,
+                    interactionSource = nextInteractionSource,
+                    colors = IconButtonDefaults.iconButtonColors(
+                        contentColor = MaterialTheme.colorScheme.onSurface,
+                        disabledContentColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.28f),
+                    ),
+                    modifier = Modifier
+                        .size(40.dp)
+                        .heightIn(min = 48.dp)
+                        .pressScale(
+                            nextInteractionSource,
+                            pressedScale = 0.90f,
+                            enabled = currentPage < totalPages - 1,
+                        )
+                        .testTag("next_card_button"),
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                        contentDescription = "下一张",
+                        modifier = Modifier.size(22.dp),
+                    )
+                }
+            }
+
+            // 极细竖向发丝分割线
+            Box(
+                modifier = Modifier
+                    .width(0.75.dp)
+                    .height(20.dp)
+                    .background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
+            )
+
+            // 右侧：单手拇指阅读辅助开关组（假名 · 遮罩 · 划卡/滑页）
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(3.dp),
+            ) {
+                KanaTogglePill(
+                    showKana = showKana,
+                    onToggle = onToggleKana,
+                    compactDock = true,
+                )
+                RecallMaskTogglePill(
+                    isRecallMaskEnabled = isRecallMaskEnabled,
+                    onToggle = onToggleRecallMask,
+                    compactDock = true,
+                )
+                QuickSwipeTogglePill(
+                    isQuickSwipeMarkEnabled = isQuickSwipeMarkEnabled,
+                    onToggle = onToggleQuickSwipeMark,
+                )
+            }
         }
     }
 }

@@ -24,7 +24,7 @@
   ```bash
   gradle :app:assembleDebug
   ```
-- **运行本地 JVM 单元测试与 Robolectric 测试**（含 `ExampleUnitTest`、`ExampleRobolectricTest`、`OfflineCardRepositoryTest`、`CloudTtsAndCodecTest`、`StudyViewModelTest`）：
+- **运行本地 JVM 单元测试与 Robolectric 测试**（含 `ExampleUnitTest`、`ExampleRobolectricTest`、`OfflineCardRepositoryTest`、`CloudTtsAndCodecTest`、`StudyViewModelTest`、`SettingsAndMotionUiTest`）：
   ```bash
   gradle :app:testDebugUnitTest
   ```
@@ -34,10 +34,10 @@
 
 ## 2. 常见需求的标准扩展路径
 
-### 2.1 新增一个 Gemini 模型选项
+### 2.1 新增或自定义 Gemini 模型选项
 
-1. 在 `model/StudyModels.kt` 的 `GeminiModelOptions.supportedModels` 列表中添加模型 ID（如需设为默认，同步更新 `DEFAULT_MODEL`）。
-2. `SettingsStorage.kt` 与 `SettingsScreen.kt` 会自动读取 `supportedModels` 渲染下拉选择并做白名单校验，无需改动存储层。
+1. 在 `model/StudyModels.kt` 的 `GeminiModelOptions.presetModels` 列表中添加新预设项（含 `id`、`badge`、`description`，如需设为默认同步更新 `DEFAULT_MODEL`）。
+2. 用户亦可直接在「设置 / 备份 → Gemini API 与模型」下拉选择「自定义模型 ID…」手动输入任意 Gemini 模型名（自动去除 `models/` 前缀），`GeminiModelOptions.sanitizeModelName()` 会自动放行合法自定义模型并迁移历史占位符模型名。
 
 ### 2.2 新增一个职场训练场景
 
@@ -88,26 +88,31 @@ python3 scripts/generate_bundled_audio.py --engine edge --edge-voice ja-JP-Nanam
 
 重构或美化界面时，**请务必保留以下 `testTag`**，确保自动化 UI 校验与回归测试持续可用：
 
-### 全局导航与通用开关（`MainActivity.kt` & `KanaTogglePill.kt`）
+### 全局导航与通用开关（`MainActivity.kt` & `KanaTogglePill.kt` & `StationeryToastHost.kt`）
 
 - `nav_tab_today` / `nav_tab_favorites` / `nav_tab_history` / `nav_tab_settings` — 底部四大导航 Tab
-- `global_kana_toggle` — 全局假名开关圆点胶囊（就近挂载于今日悬浮控制条、历史/收藏复习顶条、收藏与历史筛选栏右侧）
+- `global_kana_toggle` — 全局假名开关圆点胶囊（今日页与收藏/到期专享复习挂载于底部悬浮学习底坞，其余就近挂载于历史单卡/词库预览顶条及收藏/历史搜索工具栏右侧）
+- `recall_mask_toggle` — 主动回忆（释义遮罩）开关胶囊（挂载于今日页及收藏/到期专享复习的底部悬浮学习底坞，以及历史单卡/词库预览顶条）
+- `app_toast_capsule` / `app_toast_message` / `app_toast_action_button` — 顶部悬浮微光磨砂提示胶囊、提示文案与条件撤销按钮
 
 ### 今日卡片页（`TodayCardsScreen.kt` & `TodayGeneratorPanel.kt` & `WeeklyTrendChart.kt` & `SwipeableMarkCard.kt`）
 
-- `offline_status_banner` — 顶部实时离线状态条
+- `offline_status_banner` — 顶部单槽位离线状态微条（无到期复习且离线时展示）
 - `history_review_banner` — 历史卡片复习模式返回顶条
-- `today_progress_text` — `今日 x/y` 进度文字
-- `weekly_trend_toggle_chip` — 7 日趋势折叠胶囊
-- `quick_swipe_mode_toggle` — `划卡 / 滑页` 模式切换胶囊
-- `toggle_generator_button` — `抽卡 / 收起` 面板按钮
+- `today_due_review_banner` — 顶部单槽位 SRS 到期复习快捷微条
+- `today_progress_text` — 极简顶行 `今日 x/y` 进度文字
+- `weekly_trend_toggle_header`、`weekly_mastered_badge` — 顶行七日趋势触发胶囊与周掌握计数（点击弹出底部弹窗）
+- `weekly_trend_chart`、`weekly_trend_inspected_label`、`weekly_day_ring_0..6` — 七日学习趋势底部弹窗主体、明细胶囊与 7 日进度环
+- `toggle_generator_button` — 顶行 `抽卡` 主胶囊（呼出抽卡底部弹窗）
 - `generator_panel`、`generator_mode_segmented`、`generator_mode_offline_draw`、`generator_mode_paste_analyze`
 - `scenario_dropdown`、`batch_count_segmented`、`batch_count_1/3/5`
 - `offline_draw_primary_button`、`generate_cards_button`、`today_open_deck_browser_button`、`goto_settings_inline_button`
-- `paste_source_input`、`clear_paste_source_button`、`paste_extract_count_segmented`、`auto_favorite_pasted_switch`、`extract_from_text_button`
+- `paste_source_input`、`clear_paste_source_button`、`paste_extract_count_segmented`、`paste_extract_count_1/3/5`、`auto_favorite_pasted_switch`、`extract_from_text_button`
+- `empty_draw_offline_button`、`empty_goto_settings_button` — 空状态主抽卡与配置入口按钮
 - `today_cards_pager` — `HorizontalPager` 容器
 - `swipeable_mark_container_<cardId>` — 单卡左右划卡容器
-- `prev_card_button`、`pager_counter_text`、`next_card_button`、`daily_summary_button`
+- `today_floating_dock` — 底部悬浮学习底坞（左侧 `prev_card_button` / `pager_counter_text` / `next_card_button`，右侧 `global_kana_toggle` / `recall_mask_toggle` / `quick_swipe_mode_toggle`）
+- `daily_summary_button` — 今日小结入口（有卡时位于顶行右侧，空态时作为次要文字链接）
 
 ### 闪卡核心组件（`FlashcardView.kt` & `FlashcardSections.kt`）
 
@@ -116,8 +121,9 @@ python3 scripts/generate_bundled_audio.py --engine edge --edge-voice ja-JP-Nanam
 - `flashcard_scrollable_body` — 底部 `weight(1f)` 独立滚动区
 - `card_mastered_badge` — 右上角「已掌握」徽章
 - `favorite_star_button` — 右上角星标收藏切换按钮
-- `card_target_term`、`card_kana_reading`、`speak_term_button`
+- `card_target_term`、`card_kana_reading`、`speak_term_button`、`recall_reveal_button`、`card_meaning_cn`
 - `card_example_sentence`、`speak_example_button`
+- `add_personal_note_button`、`personal_note_display`、`edit_personal_note_button`、`personal_note_input`、`save_personal_note_button`
 - `quiz_option_0` / `quiz_option_1` / `quiz_option_2`、`reset_quiz_button`、`quiz_explanation_box`
 - `toggle_mastered_button` — 底部「标记已掌握 / 取消掌握」按钮
 - `swipe_gesture_hint_text` — 划卡手势提示文字
@@ -126,19 +132,21 @@ python3 scripts/generate_bundled_audio.py --engine edge --edge-voice ja-JP-Nanam
 ### 收藏夹页（`FavoritesScreen.kt` & `FavoritesReviewView.kt`）
 
 - `favorites_overview_header`、`start_favorites_review_button`、`favorites_stats_text`
-- `favorites_search_input`、`clear_favorites_search_button`
+- `favorites_search_input`、`clear_favorites_search_button`、`favorites_inline_reset_button`
 - `favorites_filter_all` / `favorites_filter_pending` / `favorites_filter_mastered`
-- `favorites_list`、`favorite_item_<cardId>`、`speak_favorite_item_<cardId>`、`toggle_favorite_item_<cardId>`
+- `favorites_list`、`favorite_item_<cardId>`、`speak_favorite_item_<cardId>`、`toggle_favorite_item_<cardId>`、`favorite_note_preview_<cardId>`、`favorite_srs_footer_<cardId>`
 - `favorites_empty_state`、`goto_today_from_favorites_button`、`reset_favorites_filter_button`
-- `favorites_review_banner`、`favorites_quick_swipe_toggle`、`favorites_review_pager`
-- `prev_favorite_card_button`、`favorites_pager_counter_text`、`next_favorite_card_button`
+- `favorites_review_banner`、`favorites_review_pager`、`favorites_floating_dock`
+- `prev_favorite_card_button`、`favorites_pager_counter_text`、`next_favorite_card_button`、`favorites_quick_swipe_toggle`
 
-### 历史复习页（`HistoryScreen.kt`）
+### 历史复习页（`HistoryScreen.kt` & `HistoryComponents.kt`）
 
+- `history_due_review_banner`、`start_due_review_button`、`history_due_review_mode_banner`、`history_inline_reset_button`
 - `history_search_input`、`clear_search_button`
-- `history_filter_all` / `history_filter_pending` / `history_filter_mastered`
-- `history_stats_text`、`history_open_deck_browser_button`、`history_empty_search_all_decks_button`、`history_list`
-- `history_item_<cardId>`、`speak_history_item_<cardId>`、`favorite_history_item_<cardId>`、`delete_history_item_<cardId>`、`delete_card_confirm_dialog`、`confirm_delete_card_button`
+- `history_filter_all` / `history_filter_due` / `history_filter_mistakes` / `history_filter_pending` / `history_filter_mastered`
+- `history_scenario_drawer_toggle`、`history_scenario_filter_mixed` / `history_scenario_filter_spec_reading` / `history_scenario_filter_code_comment` / `history_scenario_filter_incident_report` / `history_scenario_filter_teams_confirm`
+- `history_stats_text`、`history_open_deck_browser_button`、`history_reset_filters_button`、`history_empty_search_all_decks_button`、`history_list`、`history_date_header_<dateKey>`
+- `history_item_<cardId>`、`speak_history_item_<cardId>`、`favorite_history_item_<cardId>`、`more_history_item_<cardId>`、`delete_history_item_<cardId>`、`history_note_preview_<cardId>`、`history_srs_footer_<cardId>`、`delete_card_confirm_dialog`、`confirm_delete_card_button`
 
 ### 词库总览与全库检索页（`DeckBrowserScreen.kt` & `DeckBrowserItems.kt`）
 
@@ -151,15 +159,17 @@ python3 scripts/generate_bundled_audio.py --engine edge --edge-voice ja-JP-Nanam
 
 ### 设置与备份页 & 统一危险操作弹窗（`SettingsScreen.kt` & `SettingsTtsAndApiSections.kt` & `SettingsDataAndReminderSections.kt` & `SettingsComponents.kt` & `DangerousActionDialog.kt`）
 
-- `settings_overview_header` — 顶部工作台概览卡（含应用图标、指标与 AI/网络状态胶囊）
-- `api_config_expand_row` — Gemini API 折叠摘要行
-- `api_key_input`、`toggle_api_key_visibility_button`、`model_dropdown`、`save_settings_button`、`clear_api_key_dialog`、`confirm_clear_api_key_button`
-- `appearance_settings_card`、`theme_mode_segmented`、`theme_mode_system/light/dark`、`font_scale_segmented`、`font_scale_standard/large`
-- `tts_settings_card`、`bundled_audio_pack_status`、`active_fallback_tts_status`、`test_tts_voice_button`、`tts_mode_segmented`、`tts_mode_auto/cloud_free/system_only`、`gemini_tts_voice_dropdown`、`tts_speed_segmented`、`tts_speed_slow/natural/native`、`tts_voice_dropdown`、`clear_tts_cache_button`、`clear_tts_cache_dialog`、`confirm_clear_tts_cache_button`、`open_tts_system_settings_button`
-- `daily_reminder_card`、`daily_reminder_switch`、`reminder_time_row`、`reminder_time_text`、`test_reminder_button`、`reminder_time_picker_dialog`、`confirm_reminder_time_button`
-- `offline_prefetch_card`、`builtin_inventory_tile`、`custom_inventory_tile`、`prefetch_inventory_tile`、`builtin_remaining_count_text`、`custom_deck_remaining_count_text`、`prefetch_queue_count_text`、`open_deck_browser_button`、`import_offline_deck_button`、`prefetch_offline_button`、`clear_custom_deck_button`、`clear_custom_deck_dialog`、`confirm_clear_custom_deck_button`、`clear_prefetch_queue_button`、`clear_prefetch_queue_dialog`、`confirm_clear_prefetch_queue_button`
-- `sample_data_card`、`export_json_button`、`import_json_button`、`load_sample_data_button`、`clear_all_cards_button`、`clear_all_cards_dialog`、`confirm_clear_all_cards_button`
-- 危险操作弹窗通用：`danger_dialog_cancel_button`、`danger_dialog_acknowledge_checkbox`
+- **设置首页**：`settings_overview_header`（单行品牌状态栏）、`appearance_settings_card`、`appearance_settings_row`、`tts_settings_card`、`test_tts_voice_button`、`daily_reminder_card`、`reminder_time_row`、`reminder_time_text`、`daily_reminder_switch`、`api_config_expand_row`、`open_deck_browser_button`、`backup_sheet_row`、`advanced_maintenance_row`
+- **底部弹窗（ModalBottomSheet）**：
+  - 外观与字号：`appearance_sheet_content`、`theme_mode_segmented`、`theme_mode_system/light/dark`、`font_scale_segmented`、`font_scale_standard/large`
+  - 日语语音：`voice_sheet_content`、`sheet_test_tts_voice_button`、`bundled_audio_pack_status`、`active_fallback_tts_status`、`tts_speed_segmented`、`tts_speed_slow/natural/native`、`tts_mode_segmented`、`tts_mode_auto/cloud_free/system_only`、`gemini_tts_voice_dropdown`、`tts_voice_dropdown`、`sheet_clear_tts_cache_button`、`open_tts_system_settings_button`
+  - Gemini AI：`ai_config_sheet_content`、`api_key_input`、`toggle_api_key_visibility_button`、`model_dropdown`、`model_option_custom`、`custom_model_input`、`save_settings_button`
+  - 备份与恢复：`backup_sheet_content`、`export_json_button`、`import_json_button`
+- **二级页「高级与数据维护」（`SettingsMaintenanceScreen`）**：
+  - `settings_maintenance_screen`、`maintenance_back_button`、`offline_prefetch_card`、`builtin_inventory_tile`、`custom_inventory_tile`、`prefetch_inventory_tile`、`builtin_remaining_count_text`、`custom_deck_remaining_count_text`、`prefetch_queue_count_text`、`prefetch_offline_button`、`import_offline_deck_button`
+  - `sample_data_card`、`load_sample_data_button`、`test_reminder_button`
+  - `maintenance_danger_zone_card`、`clear_prefetch_queue_button`、`clear_tts_cache_button`、`clear_custom_deck_button`、`clear_all_cards_button`
+- **选时弹窗与统一危险操作弹窗**：`reminder_time_picker_dialog`、`confirm_reminder_time_button`、`clear_api_key_dialog`、`confirm_clear_api_key_button`、`clear_tts_cache_dialog`、`confirm_clear_tts_cache_button`、`clear_custom_deck_dialog`、`confirm_clear_custom_deck_button`、`clear_prefetch_queue_dialog`、`confirm_clear_prefetch_queue_button`、`clear_all_cards_dialog`、`confirm_clear_all_cards_button`、`danger_dialog_cancel_button`、`danger_dialog_acknowledge_checkbox`
 
 ---
 
@@ -172,3 +182,6 @@ python3 scripts/generate_bundled_audio.py --engine edge --edge-voice ja-JP-Nanam
    - 对于用户新粘贴原文生成的词卡，默认采用「AI 真人优先」管线：已配置 Gemini API Key 时调用 Gemini 原生真人日语并**永久缓存到本机 `filesDir/tts_audio_cache/gm_*.wav`**；未配 Key 或选择「免 Key 云端」时走 Google 免 Key 云端实时流式播放（**仅在线播报、绝不占用本机离线缓存**，播放结束自动清理临时文件）。
 3. **为什么不直接把依赖全取消注释？**
    - `app/build.gradle.kts` 中注释掉的依赖（Room、Retrofit、Firebase 等）是为了控制 APK 体积和加速构建；仅当新需求确实引入对应能力时再按需取消注释。
+4. **动效与无障碍 / UI 断言注意事项**：
+   - 应用通过 `LocalReducedMotion` 自动读取系统 `Settings.Global.ANIMATOR_DURATION_SCALE == 0f` 降级动画，无需在设置页新增开关；
+   - 凡使用 `RollingCounterText` 的进度徽章（如 `today_progress_text`）均通过外层 `clearAndSetSemantics { text = AnnotatedString(...) }` 保持完整文本语义，使用 `StationeryAudioWave` 的朗读按钮均显式透传 `contentDescription`，确保无障碍朗读与 UI 文本断言稳定兼容。

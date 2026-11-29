@@ -263,4 +263,148 @@ class StudyViewModelTest {
         assertNotSame("修改历史筛选后 filteredHistoryCards 应生成新列表", historyRef1, state3.filteredHistoryCards)
         assertTrue(state3.filteredHistoryCards.all { it.isMastered })
     }
+
+    @Test
+    fun `srs scheduling updates intervals tracks mistakes filters due and mistakes and enters due review`() {
+        val vm = createReadyViewModel()
+        val today = vm.uiState.value.todayDate
+        val target = vm.uiState.value.allCards.first { !it.isMastered }
+        val wrongIndex = (0 until target.quiz.options.size).first { it != target.quiz.correctIndex }
+
+        // 1. 测验答错：计入错题本并立即到期
+        vm.selectQuizOption(target.id, wrongIndex)
+        val afterWrong = vm.uiState.value.allCards.first { it.id == target.id }
+        assertEquals(1, afterWrong.wrongCount)
+        assertEquals(today, afterWrong.nextReviewDate)
+
+        vm.selectHistoryFilter(HistoryFilter.MISTAKES)
+        assertTrue(vm.uiState.value.filteredHistoryCards.any { it.id == target.id })
+
+        vm.selectHistoryFilter(HistoryFilter.DUE)
+        assertTrue(vm.uiState.value.filteredHistoryCards.any { it.id == target.id })
+
+        // 启动到期 SRS 专注复习并退出
+        vm.startHistoryDueReview(startCardId = target.id)
+        assertTrue(vm.uiState.value.isReviewingHistoryDue)
+        assertTrue(vm.uiState.value.activeHistoryDueReviewCards.any { it.id == target.id })
+        vm.exitHistoryDueReview()
+        assertFalse(vm.uiState.value.isReviewingHistoryDue)
+
+        // 2. 测验答对：标记掌握并推算下一次复习日期 (+1 天)
+        vm.selectQuizOption(target.id, target.quiz.correctIndex)
+        val afterMastered = vm.uiState.value.allCards.first { it.id == target.id }
+        assertTrue(afterMastered.isMastered)
+        assertEquals(1, afterMastered.reviewCount)
+        assertEquals(com.example.viewmodel.StudyCardOperations.addDaysToDate(today, 1), afterMastered.nextReviewDate)
+    }
+
+    @Test
+    fun `recall mask toggle personal notes history scenario filter and widget deep link work end to end`() {
+        val vm = createReadyViewModel()
+        val target = vm.uiState.value.todayCards.first()
+
+        // 1. 主动回忆遮罩开关可切换并持久化
+        assertFalse(vm.uiState.value.isRecallMaskEnabled)
+        vm.toggleRecallMask()
+        assertTrue(vm.uiState.value.isRecallMaskEnabled)
+
+        // 2. 个人备注保存并支持历史检索命中
+        vm.updateCardPersonalNote(target.id, "AWS Lambda 排障现场高频词")
+        assertEquals("AWS Lambda 排障现场高频词", vm.uiState.value.allCards.first { it.id == target.id }.personalNote)
+        vm.updateHistorySearchQuery("Lambda")
+        assertTrue(vm.uiState.value.filteredHistoryCards.any { it.id == target.id })
+        vm.resetHistoryFilters()
+        assertEquals("", vm.uiState.value.historySearchQuery)
+
+        // 3. 历史场景筛选仅返回对应场景卡片
+        vm.selectHistoryScenarioFilter(com.example.model.StudyScenario.INCIDENT_REPORT)
+        assertTrue(
+            vm.uiState.value.filteredHistoryCards.all {
+                com.example.data.OfflineCardRepository.matchesScenarioCategory(
+                    it.category,
+                    com.example.model.StudyScenario.INCIDENT_REPORT,
+                )
+            },
+        )
+        vm.resetHistoryFilters()
+
+        // 4. 桌面小组件候选池优先排序与点击深链定位
+        val pool = com.example.widget.DailyStudyWidgetProvider.buildCandidatePool(
+            allCards = vm.uiState.value.allCards,
+            todayCards = vm.uiState.value.todayCards,
+            dueCards = vm.uiState.value.dueReviewCards,
+        )
+        assertTrue("小组件候选池不应为空", pool.isNotEmpty())
+
+        val historyOnlyCard = vm.uiState.value.allCards.firstOrNull { it.createdDate != vm.uiState.value.todayDate }
+        if (historyOnlyCard != null) {
+            vm.openCardFromWidget(historyOnlyCard.id)
+            assertEquals(AppTab.TODAY, vm.uiState.value.currentTab)
+            assertEquals(historyOnlyCard.id, vm.uiState.value.reviewingHistoryCardId)
+        }
+        vm.openCardFromWidget(target.id)
+        assertEquals(AppTab.TODAY, vm.uiState.value.currentTab)
+        assertEquals(target.id, vm.uiState.value.pagerTargetCardId)
+    }
+
+    @Test
+    fun `history date grouping and SRS relative schedule labels format accurately`() {
+        val base = com.example.data.SampleTestDataProvider.buildSampleCards().first()
+        val today = "2026-11-28"
+        val cards = listOf(
+            base.copy(id = "c-today", createdDate = "2026-11-28", isMastered = false, nextReviewDate = ""),
+            base.copy(id = "c-yest", createdDate = "2026-11-27", isMastered = true, reviewCount = 2, nextReviewDate = "2026-12-01"),
+            base.copy(id = "c-old", createdDate = "2026-11-20", isMastered = true, reviewCount = 1, nextReviewDate = "2026-11-26"),
+        )
+
+        val sections = com.example.viewmodel.StudyCardOperations.groupHistoryCardsByDate(cards, today)
+        assertEquals(3, sections.size)
+        assertEquals("今天 · 11·28", sections[0].displayLabel)
+        assertEquals("昨天 · 11·27", sections[1].displayLabel)
+        assertEquals("2026·11·20", sections[2].displayLabel)
+
+        val pendingInfo = com.example.viewmodel.StudyCardOperations.buildSrsStatusInfo(cards[0], today)
+        assertEquals(com.example.viewmodel.HistorySrsStatusType.PENDING, pendingInfo.type)
+        assertEquals("待首次掌握", pendingInfo.label)
+
+        val scheduledInfo = com.example.viewmodel.StudyCardOperations.buildSrsStatusInfo(cards[1], today)
+        assertEquals(com.example.viewmodel.HistorySrsStatusType.SCHEDULED, scheduledInfo.type)
+        assertEquals("3 天后复习 · 12·01", scheduledInfo.label)
+
+        val overdueInfo = com.example.viewmodel.StudyCardOperations.buildSrsStatusInfo(cards[2], today)
+        assertEquals(com.example.viewmodel.HistorySrsStatusType.DUE, overdueInfo.type)
+        assertEquals("已逾期 2 天 · 已复习 1 次", overdueInfo.label)
+    }
+
+    @Test
+    fun `stationery toast tone resolver classifies favorites deletions warnings successes and info accurately`() {
+        assertEquals(
+            com.example.ui.components.StationeryToastTone.FAVORITE_ADDED,
+            com.example.ui.components.resolveToastTone("已收藏「〜に準拠する」"),
+        )
+        assertEquals(
+            com.example.ui.components.StationeryToastTone.FAVORITE_REMOVED,
+            com.example.ui.components.resolveToastTone("已取消收藏「〜に準拠する」"),
+        )
+        assertEquals(
+            com.example.ui.components.StationeryToastTone.FAVORITE_REMOVED,
+            com.example.ui.components.resolveToastTone("任意文案", isFavoriteUndo = true),
+        )
+        assertEquals(
+            com.example.ui.components.StationeryToastTone.DELETED,
+            com.example.ui.components.resolveToastTone("已删除「〜に準拠する」", isDeleteUndo = true),
+        )
+        assertEquals(
+            com.example.ui.components.StationeryToastTone.WARNING,
+            com.example.ui.components.resolveToastTone("尚未配置 Gemini API Key，请先前往「设置 / 备份」填写"),
+        )
+        assertEquals(
+            com.example.ui.components.StationeryToastTone.SUCCESS,
+            com.example.ui.components.resolveToastTone("已保存 API 与模型配置（gemini-2.5-flash）"),
+        )
+        assertEquals(
+            com.example.ui.components.StationeryToastTone.INFO,
+            com.example.ui.components.resolveToastTone("已关闭主动回忆遮罩"),
+        )
+    }
 }

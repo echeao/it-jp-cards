@@ -38,9 +38,16 @@ enum class StudyScenario(
 }
 
 object GeminiModelOptions {
-    const val DEFAULT_MODEL = "gemini-3.5-flash-lite"
+    const val DEFAULT_MODEL = "gemini-2.5-flash"
 
     val supportedModels: List<String> = listOf(
+        "gemini-2.5-flash",
+        "gemini-2.5-flash-lite",
+        "gemini-2.5-pro",
+        "gemini-2.0-flash",
+    )
+
+    private val legacyPlaceholderModels: Set<String> = setOf(
         "gemini-3.5-flash-lite",
         "gemini-3.8-flash",
         "gemini-3.6-flash",
@@ -48,6 +55,34 @@ object GeminiModelOptions {
     )
 
     val batchCounts: List<Int> = listOf(1, 3, 5)
+
+    fun isPresetModel(modelName: String): Boolean = modelName in supportedModels
+
+    fun modelBadge(modelName: String): String = when (modelName) {
+        "gemini-2.5-flash" -> "推荐 · 均衡"
+        "gemini-2.5-flash-lite" -> "极速低费"
+        "gemini-2.5-pro" -> "深度精解"
+        "gemini-2.0-flash" -> "经典稳定"
+        else -> "自定义"
+    }
+
+    /**
+     * 规范化模型名称：支持用户填写任意自定义 Gemini 模型 ID（自动去除首尾空白及 `models/` 前缀）；
+     * 若命中早期模板占位模型名或非法空值，自动迁移回官方默认稳定模型。
+     */
+    fun sanitizeModelName(raw: String?): String {
+        val cleaned = raw.orEmpty()
+            .trim()
+            .removePrefix("models/")
+            .trim()
+        if (cleaned.isEmpty() || cleaned in legacyPlaceholderModels) {
+            return DEFAULT_MODEL
+        }
+        val safe = cleaned.filter { ch ->
+            ch.isLetterOrDigit() || ch == '-' || ch == '.' || ch == '_'
+        }
+        return safe.ifEmpty { DEFAULT_MODEL }
+    }
 }
 
 data class CardQuiz(
@@ -72,10 +107,17 @@ data class StudyCard(
     val quiz: CardQuiz,
     val isMastered: Boolean = false,
     val isFavorite: Boolean = false,
+    val reviewCount: Int = 0,
+    val wrongCount: Int = 0,
+    val nextReviewDate: String = "",
+    val lastReviewedDate: String = "",
+    val personalNote: String = "",
 )
 
 enum class HistoryFilter(val label: String) {
     ALL("全部"),
+    DUE("到期复习"),
+    MISTAKES("错题本"),
     PENDING("待复习"),
     MASTERED("已掌握"),
 }
