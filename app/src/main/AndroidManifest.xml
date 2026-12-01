@@ -37,6 +37,9 @@
 
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <meta-data
+                android:name="android.app.shortcuts"
+                android:resource="@xml/shortcuts" />
         </activity>
 
         <receiver
@@ -60,6 +63,12 @@
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
                 <action android:name="com.example.widget.ACTION_NEXT_CARD" />
+                <action android:name="com.example.widget.ACTION_PREV_CARD" />
+                <action android:name="com.example.widget.ACTION_REVEAL_MEANING" />
+                <action android:name="com.example.widget.ACTION_TOGGLE_MASTERED" />
+                <action android:name="com.example.widget.ACTION_TOGGLE_FAVORITE" />
+                <action android:name="com.example.widget.ACTION_SPEAK_CARD" />
+                <action android:name="com.example.widget.ACTION_WIDGET_PINNED" />
             </intent-filter>
             <meta-data
                 android:name="android.appwidget.provider"

@@ -31,7 +31,7 @@
 ### 4. 轻量 SRS 遗忘曲线、桌面小组件与数据自主掌控
 - **艾宾浩斯 SRS 排期 & 错题本**：掌握后按 `1 → 3 → 7 → 14 → 30 → 60` 天动态推算下次复习日，答错随堂自测自动累计错题并立即到期；今日页与历史页均提供到期提醒横幅，一键启动 SRS 到期专享划卡/滑页复习。
 - **重点词汇收藏夹 & 历史三维筛选**：闪卡与历史列表均支持星标收藏与专享复习；历史复习页支持「状态（全部 / 到期复习 / 错题本 / 待复习 / 已掌握）× 四大 IT 职场场景 × 关键词（含个人备注）」实时多维检索。
-- **零依赖原生桌面小组件**：支持添加「今日 IT 日语随身卡」桌面小组件（浅/深色自适应），在桌面直接查看今日学习进度、到期复习数与精选词条，支持点击「换一词」原地轮播与点击深链直达应用内对应闪卡。
+- **零依赖原生自适应桌面小组件 & 长按图标快捷方式**：单组件支持拖拽自由切换 `2×2` / `4×2` / `4×3+` 三档版式，内置「和纸微光 / 轻透磨砂 / 纯净高对比」3 种外观质感与「智能 / 到期 / 收藏 / 错题」4 种词源队列，支持在桌面原地完成「主动回忆遮罩点按揭晓」「一键 `✓ 已掌握`（直写 SRS）」「`★` 星标收藏」「离线真人发音」与「上下换词」；设置页内置带实时预览的一键添加到桌面工坊及手动指引；长按桌面应用图标即可直出「快捷抽卡 / 原文解析 / 添加小部件」三项快捷入口。
 - **最新 Gemini Flash/4 模型、实时拉取与免费额度追踪**：预设当前有效的 `gemini-3.8-flash`（默认）、`gemini-3.5-flash-lite`、`gemini-3.6-flash`、`gemini-4-hydrogen`、`gemini-4-neon`（自动迁移已停服旧模型），支持手填自定义模型 ID 与一键联网拉取账号真实可用模型；内置按太平洋时间午夜重置的每日免费额度统计与提醒（支持手动调整上限与 `429` 自动校准）。
 - **简体中文 / 日本語 界面多语言即时切换**：在设置页「显示与语言」支持 `跟随系统 / 简体中文 / 日本語` 三态实时热切换，覆盖全应用界面、弹窗、通知与桌面小组件，同时保留闪卡释义、逻辑剖析与 AI 讲解为中文。
 - **本地可见文件夹自动备份与智能合并（零账号 · 不含 API Key）**：在「设置 → 备份与同步」通过系统 SAF 绑定任意本地可见文件夹（无需登录或申请全盘存储权限），支持启动/回前台自动合并、词库与设置变更后 4 秒防抖自动落盘及两代滚动快照（`latest` + `prev` 自动容灾），严格排除 API Key，可自由搭配 Syncthing / DriveSync / 坚果云或 USB 换机迁移；同时保留手动 JSON 一键导出与去重合并导入、折叠式 7 日趋势图、`AlarmManager` 每日学习提醒及全应用统一的两级危险操作确认弹窗。
@@ -105,7 +105,7 @@ cd it-jp-cards-android
         ├── data/                        # GeminiApiClient、CardStorage、LocalFolderSyncStorage/Codec、OfflineCardRepository、NetworkMonitor 等
         ├── tts/                         # CloudJapaneseTtsClient & JapaneseTtsManager 五级混合日语语音引擎
         ├── reminder/                    # 每日提醒调度、广播接收与通知渠道
-        ├── widget/                      # 零依赖原生桌面小组件（DailyStudyWidgetProvider）
+        ├── widget/                      # 零依赖原生三档自适应桌面小组件、离线发音器与长按快捷方式解析（DailyStudyWidgetProvider 等）
         └── ui/
             ├── theme/                   # Color、Theme、Type、ScenarioStyle、AppMotion
             ├── screens/                 # TodayCardsScreen、FavoritesScreen、HistoryScreen、DeckBrowserScreen、SettingsScreen

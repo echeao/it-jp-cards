@@ -97,22 +97,28 @@
   - **极简无框返回顶行 + 3dp 进度发丝线**：废除易拥挤截断的深色 `inverseSurface` 顶栏，改为无框圆角返回按钮 + 完整标题（`bannerTestTag` 保留）+ 右侧等宽已掌握进度徽章（`x/N`）与下方 `3dp` 圆角进度发丝线；
   - **同步今日页的悬浮学习底坞（`favorites_floating_dock`）**：底部以 `RoundedCornerShape(22.dp)` 留白细描边悬浮药丸坞承接 `< 1/N >` 滚动页码导航与单手 `假名 / 遮罩 / 划卡` 三枚等高开关，与全局 `NavigationBar` 呼吸分离，主体继续复用 `HorizontalPager` + `SwipeableMarkCard` + `FlashcardView`。
 
-### 桌面小组件视觉规范（`widget_daily_study.xml` & `DailyStudyWidgetProvider.kt`）
+### 桌面小组件与长按图标快捷菜单规范（`widget_daily_study*.xml`、`shortcuts.xml`、`DailyStudyWidgetProvider.kt`、`SettingsWidgetSheet.kt`）
 
-- 与应用内 **Tokyo Tech Stationery** 一脉相承：22dp 圆角卡片 + 1dp 极细描边，通过 `values/colors.xml` 与 `values-night/colors.xml` 自动跟随系统浅色和纸 / 深色午夜蓝灰主题；顶栏左侧展示今日进度胶囊与条件到期角标、右侧为「换一词」原地轮播按钮，中部展示场景/状态、日语词条、条件假名与中文释义，底部附 4dp 薄荷青极细今日进度条。
+- **单组件三档自适应布局（零依赖纯原生 `RemoteViews`）**：API 31+ 通过 `RemoteViews(Map<SizeF, RemoteViews>)`、旧版通过 `AppWidgetOptions` 自动切换三档形态，用户拖拉小部件边界无缝变形：
+  - **2×2 紧凑随身卡（`widget_daily_study_compact.xml`）**：顶行场景圆点 + 紧凑进度、中部日语词条 + 条件假名 + 释义/遮罩胶囊、底行「✓ 掌握」「🔊 离线发音」「→ 换一词」快捷条与极细进度线。
+  - **4×2 黄金随身卡（`widget_daily_study.xml`）**：顶行场景圆点 + 词源/状态标签 + 今日进度 + 到期角标、中部大号词条 + 假名 + 释义/遮罩胶囊、底行「✓ 已掌握 / ✓ 已达标」药丸 + `★/☆` 收藏 + `🔊` 离线发音 + 「换一词」胶囊 + 底部薄荷青进度发丝线。
+  - **4×3+ 沉浸学习大卡（`widget_daily_study_large.xml`）**：在 4×2 基础上展开柔和无框现场例句盒（`bg_widget_example_box`：日语例句 + 释义，主动回忆未揭晓时自动收起译文）与单行个人项目备注预览，底部升级为「✓ 已掌握」+ `★` + `🔊` + 「上一词 / 换一词」双向导航。
+- **三种外观质感（浅/深色自动适配）**：通过 `values/colors.xml` & `values-night/colors.xml` 驱动 `和纸微光（STATIONERY）`、`轻透磨砂（HYPER_GLASS）` 与 `纯净高对比（HIGH_CONTRAST）` 三套 `bg_widget_card*.xml`，搭配 Android 12+ 系统选择器实时预览布局 `widget_daily_study_preview.xml`。
+- **长按应用图标快捷菜单（`res/xml/shortcuts.xml`）**：长按桌面图标直出 3 项定制矢量图标快捷动作——**快捷抽卡**（直达今日页离线抽卡弹窗）、**原文解析**（直达今日页粘贴原文模式）、**添加小部件**（直达设置页小部件弹窗并同步唤起系统固定弹窗）。
 
-### 设置页极简值回显与分层规范（`SettingsComponents.kt` & `SettingsScreen.kt` & `SettingsTtsAndApiSections.kt` & `SettingsDataAndReminderSections.kt`）
+### 设置页极简值回显与分层规范（`SettingsComponents.kt` & `SettingsScreen.kt` & `SettingsWidgetSheet.kt` & `SettingsTtsAndApiSections.kt` & `SettingsDataAndReminderSections.kt`）
 
 - **单行品牌状态栏（`SettingsOverviewHeader`）**：瘦身为约 60dp 单行圆角细描边卡片（`RoundedCornerShape(20.dp)` + `0.85.dp` 描边 + 克制右上微光与单圈细弧），左侧展示 36dp 细描边 HyperOS 4 品牌图标、应用名与单行等宽统计 `已学 N · 掌握 M`，右侧展示 `AI 就绪/未配 Key`（可点击直达 AI 配置弹窗）与 `在线/离线` 轻量状态圆点胶囊，彻底消除与词库数字的重复。
 - **首页 3 大极简值回显分组（`SettingsSectionHeader` + `SettingsGroupCard` + `SettingsValueRow`）**：
   - 移除分组标题右侧冗余的英文全大写装饰尾标，取消首页五颜六色的彩色图标盒，统一采用克制的低饱和单色 30dp 圆角图标徽章（`SettingsIconBadge`），仅状态圆点与危险区保留语义色。
   - 所有设置行采用「单行标题 + 右侧当前状态值回显（Value-Echo）+ 轻箭头」，彻底删除说明书式副标题与跨区块重复提示：
-    - **学习体验**：`显示与语言`（回显 `跟随系统 · 跟随系统 · 1.0×` / `日本語 · システム · 1.0×` 等三合一状态） / `日语语音`（回显 `内置离线 · 0.92×` + 右侧 32dp 原地一键试听圆钮） / `每日提醒`（单行融合可点击等宽时间胶囊 `08:30` 与 `Switch`）。
+    - **学习体验**：`显示与语言`（回显 `跟随系统 · 跟随系统 · 1.0×` / `日本語 · システム · 1.0×` 等三合一状态） / `日语语音`（回显 `内置离线 · 0.92×` + 右侧 32dp 原地一键试听圆钮） / `每日提醒`（单行融合可点击等宽时间胶囊 `08:30` 与 `Switch`） / `桌面小部件`（回显 `已添 N 个 · 智能` 或 `未添加 · 智能`，已添加时附薄荷青状态圆点）。
     - **AI 与词库**：`Gemini AI 引擎`（按额度状态着色语义圆点 + 短模型名与剩余次数回显如 `3.8-flash · 剩 16/20`，耗尽时显示 `已耗尽`，未配 Key 时显示 `未配置`） / `全部词库`（回显 `待学 X/Y`，直达全屏 `DeckBrowserScreen`）。
     - **数据与维护**：`备份与同步`（未绑定回显 `N 张本地`；已绑定按同步状态着色语义圆点并动态回显 `自动同步 · 刚刚 / X 分钟前`、`同步中…`、`权限失效` 或 `同步异常`） / `高级与数据维护`（动态回显缓冲/自建/缓存摘要或 `词库 · 清理`）。
 - **高频底部弹窗（`ModalBottomSheet` + `SettingsSheetContainer`）**：
   - **显示与语言弹窗（原「外观与字号」）**：顶部附带迷你日文词条实时字号预览条（`切り分け · 故障定位` 随 `ReadingFontScale.multiplier` 实时缩放，中文释义保持不变以契合双语学习边界），下方依次承接「界面语言（`跟随系统 / 中文 / 日本語`）」「主题外观」「卡片字号」三组 `StationerySegmentedControl`，切换语言即刻热刷新全应用 UI 且不重建 Activity、不中断当前学习进度。
   - **日语语音弹窗**：顶部单行紧凑状态条（`内置离线 · N 条` + `新词补充 · 引擎`）与右上试听按钮，下方提供语速与补充引擎分段选择器（自动隐藏不可用的本机系统引擎）、渐进披露的 Gemini/本机音色下拉框（未配 Key 时提供单行可点击跳转 AI 配置条）及条件缓存清理行。
+  - **桌面小部件配置弹窗（`SettingsWidgetSheet.kt`）**：顶部在柔和氛围壁纸底板上内嵌可点击交互的实时迷你 4×2 小部件预览卡（实时响应词源队列、三种外观质感、假名开关与主动回忆遮罩点按揭晓），下方依次为已添状态条、词源队列 4 态分段器、外观质感 3 态分段器、桌面学习辅助 3 项开关分组卡、`48dp` 全宽「一键添加到桌面 / 再添加一个到桌面」主按钮及针对 HyperOS 等定制桌面的柔和手动添加指引盒。
   - **Gemini AI 配置弹窗（`SettingsAiConfigSheet.kt`）**：支持 `imePadding()` 自动避让软键盘，内置 API Key 输入框（含显隐切换）、标题行「联网拉取」一键同步账号可用模型胶囊（带加载指示与实时同步角标）、现役 Flash/4 预设与实时模型下拉（副行合并展示能力标签、单次批量上限如「单次上限 15 张」、实测输出 Token 如 `64K out` 与参考 RPD）+ 自定义模型 ID 展开项、独立 `AiQuotaSummaryCard` 免费额度仪表卡（`0.85dp` 细描边、`JetBrains Mono` 剩余/已用计数、`3dp` 语义进度发丝线、太平洋时间重置说明与可折叠的 20/50/100/250 预设+自定义上限/归零校准面板），以及保存按钮（置空已有 Key 时弹出 `CLEAR_API_KEY` 确认弹窗）。
   - **备份与同步弹窗（`SettingsBackupSheet.kt`）**：分为两区——上方为 `0.85dp` 细描边「本地文件夹自动备份」文具主卡片（未绑定展示引导说明、3 枚同步范围微胶囊含薄荷青「不含 API Key」标识与「选择同步文件夹」主按钮；已绑定展示文件夹路径、语义状态徽章、最近同步时间、自动落盘 `Switch`、权限失效/异常暖珊瑚提示条、「立即同步 / 重新授权」主按钮及「更换文件夹 / 解除绑定」双轻按钮），下方保留极简 2 行手动导出/导入 JSON 入口。
 - **独立二级页「高级与数据维护」（`SettingsMaintenanceScreen`）**：

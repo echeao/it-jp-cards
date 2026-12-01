@@ -898,4 +898,67 @@
     <string name="toast_folder_sync_auto_enabled">已开启本地文件夹自动备份</string>
     <string name="toast_folder_sync_auto_disabled">已暂停自动备份（仍可随时手动点击同步）</string>
     <string name="cd_sync_folder_status">本地文件夹同步状态</string>
+
+    <!-- Desktop Widget Upgrade & Launcher Shortcuts Strings -->
+    <string name="shortcut_quick_draw_short">快捷抽卡</string>
+    <string name="shortcut_quick_draw_long">快捷抽卡 · 抽取今日日语卡片</string>
+    <string name="shortcut_paste_analyze_short">原文解析</string>
+    <string name="shortcut_paste_analyze_long">原文解析 · 粘贴职场日语 AI 提取</string>
+    <string name="shortcut_add_widget_short">添加小部件</string>
+    <string name="shortcut_add_widget_long">添加桌面小部件到主屏幕</string>
+
+    <string name="widget_prev_card">上一词</string>
+    <string name="widget_prev_card_desc">切换到上一张日语词卡</string>
+    <string name="widget_favorite_desc">收藏或取消收藏当前词卡</string>
+    <string name="widget_speak_desc">朗读当前日语词条</string>
+    <string name="widget_mark_mastered_desc">将当前词卡标记为已掌握</string>
+    <string name="widget_action_mark_mastered">✓ 已掌握</string>
+    <string name="widget_action_mastered_done">✓ 已达标</string>
+    <string name="widget_tap_reveal_meaning">轻点揭晓释义（主动回忆）</string>
+    <string name="widget_tap_reveal_short">轻点揭晓释义</string>
+    <string name="widget_empty_draw_cta">去抽今日卡片</string>
+    <string name="widget_note_prefix">备注：%1$s</string>
+    <string name="widget_preview_progress">今日 3/5</string>
+    <string name="widget_preview_due">到期 2</string>
+    <string name="widget_preview_category">障害報告 · 待学习</string>
+    <string name="widget_preview_term">切り分け</string>
+    <string name="widget_preview_kana">きりわけ</string>
+    <string name="widget_preview_meaning">问题定位、故障范围隔离排查</string>
+
+    <string name="widget_feed_smart">智能优先</string>
+    <string name="widget_feed_due">SRS 到期</string>
+    <string name="widget_feed_favorites">仅收藏夹</string>
+    <string name="widget_feed_mistakes">错题本</string>
+    <string name="widget_feed_smart_short">智能</string>
+    <string name="widget_feed_due_short">到期</string>
+    <string name="widget_feed_favorites_short">收藏</string>
+    <string name="widget_feed_mistakes_short">错题</string>
+
+    <string name="widget_style_stationery">和纸微光</string>
+    <string name="widget_style_glass">轻透磨砂</string>
+    <string name="widget_style_contrast">纯净高对比</string>
+
+    <string name="settings_row_widget">桌面小部件</string>
+    <string name="settings_widget_value_added">已添 %1$d 个 · %2$s</string>
+    <string name="settings_widget_value_unadded">未添加 · %1$s</string>
+
+    <string name="widget_sheet_title">桌面小部件</string>
+    <string name="widget_sheet_status_added">桌面已添加 %1$d 个小部件 · 支持拖拽切换 2×2 / 4×2 / 4×3</string>
+    <string name="widget_sheet_status_unadded">尚未添加到桌面 · 添加后可拖拽切换 2×2 / 4×2 / 4×3</string>
+    <string name="widget_sheet_feed_label">词条来源队列</string>
+    <string name="widget_sheet_style_label">桌面外观质感</string>
+    <string name="widget_sheet_toggles_label">桌面学习辅助</string>
+    <string name="widget_toggle_recall_title">默认遮释义（主动回忆）</string>
+    <string name="widget_toggle_recall_sub">新词默认隐藏释义，桌面点按即可原地揭晓</string>
+    <string name="widget_toggle_kana_title">显示假名读音</string>
+    <string name="widget_toggle_auto_rotate_title">定时自动换一词</string>
+    <string name="widget_toggle_auto_rotate_sub">随系统周期自动轮换下一张待学词卡</string>
+    <string name="widget_pin_cta">一键添加到桌面</string>
+    <string name="widget_pin_cta_add_another">再添加一个到桌面</string>
+    <string name="widget_manual_guide_title">若桌面未弹出添加框</string>
+    <string name="widget_manual_guide_body">返回主屏幕双指捏合或长按空白处 → 点击「添加小部件」→ 找到「IT 日语随身卡」拖入桌面即可（长按 App 图标也可快捷抽卡 / 原文解析）。</string>
+
+    <string name="toast_widget_pin_requested">已向系统发起添加小部件请求，请在弹窗中确认</string>
+    <string name="toast_widget_pinned_success">桌面小部件已成功添加到主屏幕</string>
+    <string name="toast_widget_pin_unsupported">当前桌面不支持应用内一键固定，请按下方指引长按桌面添加</string>
 </resources>

@@ -98,12 +98,14 @@ import com.example.ui.theme.ItJapaneseCardsTheme
 import com.example.ui.theme.LocalReducedMotion
 import com.example.viewmodel.StudyViewModel
 import com.example.widget.DailyStudyWidgetProvider
+import com.example.widget.LauncherDeepLink
+import com.example.widget.LauncherShortcutsManager
 
 class MainActivity : ComponentActivity() {
     private val studyViewModel: StudyViewModel by lazy {
         ViewModelProvider(this)[StudyViewModel::class.java]
     }
-    private val _pendingWidgetCardId = MutableStateFlow<String?>(null)
+    private val _pendingLauncherDeepLink = MutableStateFlow<LauncherDeepLink?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -126,13 +128,13 @@ class MainActivity : ComponentActivity() {
                 if (initialDarkTheme) BackgroundDark.toArgb() else BackgroundLight.toArgb(),
             ),
         )
-        extractWidgetCardIntent(intent)
+        extractLauncherDeepLink(intent)
         attachStartupSplashPreDrawGuard(viewModel)
         setContent {
             ItJapaneseCardsRoot(
                 viewModel = viewModel,
-                pendingWidgetCardIdFlow = _pendingWidgetCardId.asStateFlow(),
-                onConsumeWidgetCardId = { _pendingWidgetCardId.value = null },
+                pendingLauncherDeepLinkFlow = _pendingLauncherDeepLink.asStateFlow(),
+                onConsumeLauncherDeepLink = { _pendingLauncherDeepLink.value = null },
             )
         }
     }
@@ -140,13 +142,13 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        extractWidgetCardIntent(intent)
+        extractLauncherDeepLink(intent)
     }
 
-    private fun extractWidgetCardIntent(intent: Intent?) {
-        val cardId = intent?.getStringExtra(DailyStudyWidgetProvider.EXTRA_WIDGET_CARD_ID)?.trim()
-        if (!cardId.isNullOrEmpty()) {
-            _pendingWidgetCardId.value = cardId
+    private fun extractLauncherDeepLink(intent: Intent?) {
+        val deepLink = LauncherShortcutsManager.parseLaunchAction(intent)
+        if (deepLink != null) {
+            _pendingLauncherDeepLink.value = deepLink
         }
     }
 
@@ -185,8 +187,8 @@ class MainActivity : ComponentActivity() {
 @Composable
 fun ItJapaneseCardsRoot(
     viewModel: StudyViewModel = viewModel(),
-    pendingWidgetCardIdFlow: StateFlow<String?> = remember { MutableStateFlow(null) },
-    onConsumeWidgetCardId: () -> Unit = {},
+    pendingLauncherDeepLinkFlow: StateFlow<LauncherDeepLink?> = remember { MutableStateFlow(null) },
+    onConsumeLauncherDeepLink: () -> Unit = {},
 ) {
     // 仅订阅 themeMode / appLanguage 切片，并以 ViewModel 同步加载的真实首值为初值，彻底消除首帧错色/闪烁
     val initialThemeMode = remember(viewModel) { viewModel.uiState.value.themeMode }
@@ -250,8 +252,8 @@ fun ItJapaneseCardsRoot(
         ItJapaneseCardsTheme(darkTheme = useDarkTheme) {
             ItJapaneseCardsApp(
                 viewModel = viewModel,
-                pendingWidgetCardIdFlow = pendingWidgetCardIdFlow,
-                onConsumeWidgetCardId = onConsumeWidgetCardId,
+                pendingLauncherDeepLinkFlow = pendingLauncherDeepLinkFlow,
+                onConsumeLauncherDeepLink = onConsumeLauncherDeepLink,
             )
         }
     }
@@ -260,21 +262,46 @@ fun ItJapaneseCardsRoot(
 @Composable
 fun ItJapaneseCardsApp(
     viewModel: StudyViewModel,
-    pendingWidgetCardIdFlow: StateFlow<String?> = remember { MutableStateFlow(null) },
-    onConsumeWidgetCardId: () -> Unit = {},
+    pendingLauncherDeepLinkFlow: StateFlow<LauncherDeepLink?> = remember { MutableStateFlow(null) },
+    onConsumeLauncherDeepLink: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val view = LocalView.current
     val reducedMotion = LocalReducedMotion.current
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
-    val pendingWidgetCardId by pendingWidgetCardIdFlow.collectAsStateWithLifecycle()
+    val pendingLauncherDeepLink by pendingLauncherDeepLinkFlow.collectAsStateWithLifecycle()
     val toastState = rememberStationeryToastState()
 
-    LaunchedEffect(pendingWidgetCardId, uiState.isLoadingInitial) {
-        val targetCardId = pendingWidgetCardId
-        if (!uiState.isLoadingInitial && !targetCardId.isNullOrBlank()) {
-            viewModel.openCardFromWidget(targetCardId)
-            onConsumeWidgetCardId()
+    val triggerPinWidget: () -> Unit = remember(context, viewModel) {
+        {
+            val requested = DailyStudyWidgetProvider.requestPinWidget(context)
+            if (requested) {
+                viewModel.notifyMessage(context.getString(R.string.toast_widget_pin_requested))
+            } else {
+                viewModel.notifyMessage(context.getString(R.string.toast_widget_pin_unsupported))
+            }
+        }
+    }
+
+    LaunchedEffect(pendingLauncherDeepLink, uiState.isLoadingInitial) {
+        val deepLink = pendingLauncherDeepLink
+        if (!uiState.isLoadingInitial && deepLink != null) {
+            when (deepLink) {
+                is LauncherDeepLink.OpenCard -> viewModel.openCardFromWidget(deepLink.cardId)
+                LauncherDeepLink.OpenQuickDraw -> viewModel.openQuickDrawFromShortcut()
+                LauncherDeepLink.OpenPasteAnalyze -> viewModel.openPasteAnalyzeFromShortcut()
+                LauncherDeepLink.RequestPinWidget -> {
+                    viewModel.openWidgetConfigSheetFromShortcut()
+                    triggerPinWidget()
+                }
+            }
+            onConsumeLauncherDeepLink()
+        }
+    }
+
+    LaunchedEffect(viewModel) {
+        DailyStudyWidgetProvider.pinSuccessEvents.collect {
+            viewModel.onWidgetPinnedFromSystem()
         }
     }
 
@@ -336,6 +363,7 @@ fun ItJapaneseCardsApp(
             when (event) {
                 Lifecycle.Event.ON_RESUME -> {
                     viewModel.refreshTodayDateIfNeeded()
+                    viewModel.syncExternalWidgetMutationsIfNeeded()
                     viewModel.checkFolderSyncOnResume()
                 }
                 Lifecycle.Event.ON_STOP -> ttsManager.stop()
@@ -725,6 +753,12 @@ fun ItJapaneseCardsApp(
                         onSyncFolderNow = viewModel::syncFolderNow,
                         onLoadSampleTestData = viewModel::loadSampleTestData,
                         onClearAllCards = viewModel::clearAllCards,
+                        onSelectWidgetFeedMode = viewModel::selectWidgetFeedMode,
+                        onSelectWidgetVisualStyle = viewModel::selectWidgetVisualStyle,
+                        onSetWidgetRecallMaskEnabled = viewModel::setWidgetRecallMaskEnabled,
+                        onSetWidgetShowKana = viewModel::setWidgetShowKana,
+                        onSetWidgetAutoRotateEnabled = viewModel::setWidgetAutoRotateEnabled,
+                        onRequestPinWidget = triggerPinWidget,
                         modifier = Modifier.fillMaxSize(),
                     )
                 }

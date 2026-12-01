@@ -37,6 +37,7 @@ import androidx.compose.material.icons.rounded.NotificationsNone
 import androidx.compose.material.icons.rounded.RecordVoiceOver
 import androidx.compose.material.icons.rounded.Storage
 import androidx.compose.material.icons.rounded.SyncAlt
+import androidx.compose.material.icons.rounded.Widgets
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -70,6 +71,7 @@ import com.example.R
 import com.example.data.CardJsonCodec
 import com.example.data.labelRes
 import com.example.data.segmentLabelRes
+import com.example.data.shortLabelRes
 import com.example.model.AppLanguage
 import com.example.model.AppThemeMode
 import com.example.model.DeckSourceFilter
@@ -78,6 +80,8 @@ import com.example.model.GeminiTtsVoice
 import com.example.model.ReadingFontScale
 import com.example.model.TtsPlaybackMode
 import com.example.model.TtsSpeechSpeed
+import com.example.model.WidgetFeedMode
+import com.example.model.WidgetVisualStyle
 import com.example.reminder.DailyReminderScheduler
 import com.example.reminder.ReminderNotificationHelper
 import com.example.tts.JapaneseTtsManager
@@ -103,6 +107,7 @@ private enum class PendingNotificationAction {
 private enum class SettingsModalSheet {
     APPEARANCE,
     VOICE,
+    WIDGET,
     AI_CONFIG,
     BACKUP,
 }
@@ -145,6 +150,12 @@ fun SettingsScreen(
     onSyncFolderNow: () -> Unit = {},
     onLoadSampleTestData: () -> Unit,
     onClearAllCards: () -> Unit,
+    onSelectWidgetFeedMode: (WidgetFeedMode) -> Unit = {},
+    onSelectWidgetVisualStyle: (WidgetVisualStyle) -> Unit = {},
+    onSetWidgetRecallMaskEnabled: (Boolean) -> Unit = {},
+    onSetWidgetShowKana: (Boolean) -> Unit = {},
+    onSetWidgetAutoRotateEnabled: (Boolean) -> Unit = {},
+    onRequestPinWidget: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -159,6 +170,13 @@ fun SettingsScreen(
     LaunchedEffect(uiState.apiKey, uiState.modelName) {
         apiKeyDraft = uiState.apiKey
         modelDraft = uiState.modelName
+    }
+
+    LaunchedEffect(uiState.widgetSheetRequestVersion) {
+        if (uiState.widgetSheetRequestVersion > 0) {
+            isMaintenanceOpen = false
+            activeSheet = SettingsModalSheet.WIDGET
+        }
     }
 
     // Intercept system back when the Maintenance sub-page is open before popping the Settings tab
@@ -300,6 +318,7 @@ fun SettingsScreen(
                         }
                     },
                     onOpenTimePicker = { showTimePickerDialog = true },
+                    onOpenWidgetSheet = { activeSheet = SettingsModalSheet.WIDGET },
                     onOpenAiConfigSheet = { activeSheet = SettingsModalSheet.AI_CONFIG },
                     onOpenDeckBrowser = { onOpenDeckBrowser(DeckSourceFilter.ALL) },
                     onOpenBackupSheet = { activeSheet = SettingsModalSheet.BACKUP },
@@ -348,6 +367,18 @@ fun SettingsScreen(
                             activeDangerDialog = SettingsDangerDialog.CLEAR_TTS_CACHE
                         },
                         onOpenSystemTtsSettings = onOpenSystemTtsSettings,
+                    )
+                }
+
+                SettingsModalSheet.WIDGET -> {
+                    SettingsWidgetSheetContent(
+                        uiState = uiState,
+                        onSelectFeedMode = onSelectWidgetFeedMode,
+                        onSelectVisualStyle = onSelectWidgetVisualStyle,
+                        onSetRecallMaskEnabled = onSetWidgetRecallMaskEnabled,
+                        onSetShowKana = onSetWidgetShowKana,
+                        onSetAutoRotateEnabled = onSetWidgetAutoRotateEnabled,
+                        onRequestPinWidget = onRequestPinWidget,
                     )
                 }
 
@@ -476,6 +507,7 @@ private fun SettingsHomeContent(
     onTestTtsVoice: () -> Unit,
     onToggleReminder: (Boolean) -> Unit,
     onOpenTimePicker: () -> Unit,
+    onOpenWidgetSheet: () -> Unit,
     onOpenAiConfigSheet: () -> Unit,
     onOpenDeckBrowser: () -> Unit,
     onOpenBackupSheet: () -> Unit,
@@ -684,6 +716,27 @@ private fun SettingsHomeContent(
                     }
                 },
                 modifier = Modifier.testTag("daily_reminder_card"),
+            )
+
+            SettingsInsetDivider()
+
+            val widgetFeedShort = stringResource(uiState.widgetFeedMode.shortLabelRes())
+            val widgetRowValue = if (uiState.activeWidgetCount > 0) {
+                stringResource(R.string.settings_widget_value_added, uiState.activeWidgetCount, widgetFeedShort)
+            } else {
+                stringResource(R.string.settings_widget_value_unadded, widgetFeedShort)
+            }
+            SettingsValueRow(
+                icon = Icons.Rounded.Widgets,
+                title = stringResource(R.string.settings_row_widget),
+                valueText = widgetRowValue,
+                valueDotColor = if (uiState.activeWidgetCount > 0) {
+                    MaterialTheme.colorScheme.secondary
+                } else {
+                    null
+                },
+                onClick = onOpenWidgetSheet,
+                modifier = Modifier.testTag("widget_settings_row"),
             )
         }
 

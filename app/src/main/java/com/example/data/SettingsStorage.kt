@@ -12,6 +12,8 @@ import com.example.model.StudyScenario
 import com.example.model.TtsPlaybackMode
 import com.example.model.TtsSpeechSpeed
 import com.example.model.SyncableSettings
+import com.example.model.WidgetFeedMode
+import com.example.model.WidgetVisualStyle
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -41,6 +43,11 @@ data class AppSettings(
     val folderSyncAutoEnabled: Boolean = true,
     val folderSyncLastSyncedAtMillis: Long = 0L,
     val folderSyncLastRemoteModifiedMillis: Long = 0L,
+    val widgetFeedMode: WidgetFeedMode = WidgetFeedMode.SMART_PRIORITY,
+    val widgetVisualStyle: WidgetVisualStyle = WidgetVisualStyle.STATIONERY,
+    val widgetRecallMaskEnabled: Boolean = false,
+    val widgetShowKana: Boolean = true,
+    val widgetAutoRotateEnabled: Boolean = true,
 )
 
 class SettingsStorage(context: Context) {
@@ -112,6 +119,11 @@ class SettingsStorage(context: Context) {
             folderSyncAutoEnabled = prefs.getBoolean(KEY_FOLDER_SYNC_AUTO_ENABLED, true),
             folderSyncLastSyncedAtMillis = prefs.getLong(KEY_FOLDER_SYNC_LAST_SYNCED_AT, 0L).coerceAtLeast(0L),
             folderSyncLastRemoteModifiedMillis = prefs.getLong(KEY_FOLDER_SYNC_LAST_REMOTE_MOD, 0L).coerceAtLeast(0L),
+            widgetFeedMode = WidgetFeedMode.fromNameOrDefault(prefs.getString(KEY_WIDGET_FEED_MODE, null)),
+            widgetVisualStyle = WidgetVisualStyle.fromNameOrDefault(prefs.getString(KEY_WIDGET_VISUAL_STYLE, null)),
+            widgetRecallMaskEnabled = prefs.getBoolean(KEY_WIDGET_RECALL_MASK, false),
+            widgetShowKana = prefs.getBoolean(KEY_WIDGET_SHOW_KANA, true),
+            widgetAutoRotateEnabled = prefs.getBoolean(KEY_WIDGET_AUTO_ROTATE, true),
         )
     }
 
@@ -403,6 +415,36 @@ class SettingsStorage(context: Context) {
         }
     }
 
+    /** 仅本机桌面小部件偏好，不更新同步时间戳、不写入同步文件夹快照。 */
+    fun saveWidgetFeedMode(mode: WidgetFeedMode) {
+        prefs.edit().putString(KEY_WIDGET_FEED_MODE, mode.name).apply()
+    }
+
+    fun saveWidgetVisualStyle(style: WidgetVisualStyle) {
+        prefs.edit().putString(KEY_WIDGET_VISUAL_STYLE, style.name).apply()
+    }
+
+    fun saveWidgetRecallMaskEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_WIDGET_RECALL_MASK, enabled).apply()
+    }
+
+    fun saveWidgetShowKana(showKana: Boolean) {
+        prefs.edit().putBoolean(KEY_WIDGET_SHOW_KANA, showKana).apply()
+    }
+
+    fun saveWidgetAutoRotateEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_WIDGET_AUTO_ROTATE, enabled).apply()
+    }
+
+    fun loadWidgetCardsMutationSeq(): Long =
+        prefs.getLong(KEY_WIDGET_CARDS_MUTATION_SEQ, 0L).coerceAtLeast(0L)
+
+    fun bumpWidgetCardsMutationSeq(): Long {
+        val next = loadWidgetCardsMutationSeq() + 1L
+        prefs.edit().putLong(KEY_WIDGET_CARDS_MUTATION_SEQ, next).commit()
+        return next
+    }
+
     private companion object {
         const val PREFS_NAME = "it_jp_cards_prefs"
         const val SECRETS_PREFS_NAME = "it_jp_cards_secrets"
@@ -434,5 +476,11 @@ class SettingsStorage(context: Context) {
         const val KEY_FOLDER_SYNC_LAST_SYNCED_AT = "folder_sync_last_synced_at_millis"
         const val KEY_FOLDER_SYNC_LAST_REMOTE_MOD = "folder_sync_last_remote_modified_millis"
         const val KEY_DELETED_CARD_TOMBSTONES = "deleted_card_tombstones_json"
+        const val KEY_WIDGET_FEED_MODE = "widget_feed_mode"
+        const val KEY_WIDGET_VISUAL_STYLE = "widget_visual_style"
+        const val KEY_WIDGET_RECALL_MASK = "widget_recall_mask_enabled"
+        const val KEY_WIDGET_SHOW_KANA = "widget_show_kana"
+        const val KEY_WIDGET_AUTO_ROTATE = "widget_auto_rotate_enabled"
+        const val KEY_WIDGET_CARDS_MUTATION_SEQ = "widget_cards_mutation_seq"
     }
 }

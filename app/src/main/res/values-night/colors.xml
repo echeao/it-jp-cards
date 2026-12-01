@@ -1,16 +1,41 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <color name="app_window_background">#0E131F</color>
+
+    <!-- Desktop Widget: Midnight Indigo-Slate (Dark) -->
     <color name="widget_surface">#131927</color>
+    <color name="widget_surface_glow">#1A2338</color>
     <color name="widget_stroke">#28334A</color>
+    <color name="widget_surface_glass">#C9111827</color>
+    <color name="widget_stroke_glass">#599FB8FF</color>
+    <color name="widget_surface_contrast">#FF0B101B</color>
+    <color name="widget_stroke_contrast">#475569</color>
+
     <color name="widget_badge_bg">#1E2942</color>
     <color name="widget_badge_text">#9FB8FF</color>
     <color name="widget_due_bg">#3A201B</color>
     <color name="widget_due_text">#FFB4A3</color>
+    <color name="widget_mastered_bg">#13312F</color>
+    <color name="widget_mastered_text">#5EEAD4</color>
+    <color name="widget_mastered_stroke">#1F5954</color>
+    <color name="widget_action_bg">#1B2438</color>
+    <color name="widget_action_stroke">#2E3B56</color>
+    <color name="widget_reveal_bg">#1A2336</color>
+    <color name="widget_reveal_stroke">#334260</color>
+    <color name="widget_example_bg">#1A2233</color>
+
     <color name="widget_title_text">#F3F4F6</color>
     <color name="widget_kana_text">#9FB8FF</color>
-    <color name="widget_body_text">#C7D0DF</color>
+    <color name="widget_body_text">#D1D9E6</color>
     <color name="widget_muted_text">#8B97AD</color>
+    <color name="widget_icon_tint">#B6C3D9</color>
+    <color name="widget_star_active">#FBBF24</color>
     <color name="widget_progress_track">#222C42</color>
     <color name="widget_progress_fill">#5EEAD4</color>
+
+    <!-- Desktop Widget Scenario Semantic Dots -->
+    <color name="widget_dot_incident">#FF8A70</color>
+    <color name="widget_dot_code">#5EEAD4</color>
+    <color name="widget_dot_teams">#FBBF24</color>
+    <color name="widget_dot_spec">#9FB8FF</color>
 </resources>

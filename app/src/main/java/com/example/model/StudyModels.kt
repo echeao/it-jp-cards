@@ -494,4 +494,25 @@ data class SyncableSettings(
     val customDailyQuotaLimits: Map<String, Int> = emptyMap(),
 )
 
+enum class WidgetFeedMode(val label: String) {
+    SMART_PRIORITY("智能优先"),
+    DUE_ONLY("SRS 到期"),
+    FAVORITES_ONLY("仅收藏夹"),
+    MISTAKES_ONLY("错题本");
 
+    companion object {
+        fun fromNameOrDefault(name: String?): WidgetFeedMode =
+            entries.firstOrNull { it.name == name } ?: SMART_PRIORITY
+    }
+}
+
+enum class WidgetVisualStyle(val label: String) {
+    STATIONERY("和纸微光"),
+    HYPER_GLASS("轻透磨砂"),
+    HIGH_CONTRAST("纯净高对比");
+
+    companion object {
+        fun fromNameOrDefault(name: String?): WidgetVisualStyle =
+            entries.firstOrNull { it.name == name } ?: STATIONERY
+    }
+}

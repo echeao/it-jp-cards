@@ -113,6 +113,7 @@ internal fun GeneratorBottomSheet(
     pasteSourceText: String,
     autoFavoritePastedCards: Boolean,
     pasteModeRequestVersion: Int,
+    offlineDrawModeRequestVersion: Int = 0,
     onSelectScenario: (StudyScenario) -> Unit,
     onSelectBatchCount: (Int) -> Unit,
     onUpdatePasteSourceText: (String) -> Unit,
@@ -136,6 +137,12 @@ internal fun GeneratorBottomSheet(
     LaunchedEffect(pasteModeRequestVersion) {
         if (pasteModeRequestVersion > 0) {
             panelMode = GeneratorPanelMode.PASTE_ANALYZE
+        }
+    }
+
+    LaunchedEffect(offlineDrawModeRequestVersion) {
+        if (offlineDrawModeRequestVersion > 0) {
+            panelMode = GeneratorPanelMode.OFFLINE_DRAW
         }
     }
 

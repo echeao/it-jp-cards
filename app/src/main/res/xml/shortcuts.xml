@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <shortcut
+        android:shortcutId="shortcut_quick_draw"
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_quick_draw"
+        android:shortcutShortLabel="@string/shortcut_quick_draw_short"
+        android:shortcutLongLabel="@string/shortcut_quick_draw_long"
+        android:shortcutDisabledMessage="@string/shortcut_quick_draw_short">
+        <intent
+            android:action="com.example.action.SHORTCUT_QUICK_DRAW"
+            android:targetPackage="com.aistudio.itjpcards.kqmtxv"
+            android:targetClass="com.example.MainActivity" />
+    </shortcut>
+
+    <shortcut
+        android:shortcutId="shortcut_paste_analyze"
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_paste_analyze"
+        android:shortcutShortLabel="@string/shortcut_paste_analyze_short"
+        android:shortcutLongLabel="@string/shortcut_paste_analyze_long"
+        android:shortcutDisabledMessage="@string/shortcut_paste_analyze_short">
+        <intent
+            android:action="com.example.action.SHORTCUT_PASTE_ANALYZE"
+            android:targetPackage="com.aistudio.itjpcards.kqmtxv"
+            android:targetClass="com.example.MainActivity" />
+    </shortcut>
+
+    <shortcut
+        android:shortcutId="shortcut_pin_widget"
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_add_widget"
+        android:shortcutShortLabel="@string/shortcut_add_widget_short"
+        android:shortcutLongLabel="@string/shortcut_add_widget_long"
+        android:shortcutDisabledMessage="@string/shortcut_add_widget_short">
+        <intent
+            android:action="com.example.action.SHORTCUT_PIN_WIDGET"
+            android:targetPackage="com.aistudio.itjpcards.kqmtxv"
+            android:targetClass="com.example.MainActivity" />
+    </shortcut>
+
+</shortcuts>

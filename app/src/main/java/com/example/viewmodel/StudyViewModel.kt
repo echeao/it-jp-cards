@@ -45,6 +45,8 @@ import com.example.model.StudyScenario
 import com.example.model.SyncableSettings
 import com.example.model.TtsPlaybackMode
 import com.example.model.TtsSpeechSpeed
+import com.example.model.WidgetFeedMode
+import com.example.model.WidgetVisualStyle
 import com.example.reminder.DailyReminderScheduler
 import com.example.reminder.ReminderNotificationHelper
 import com.example.widget.DailyStudyWidgetProvider
@@ -81,6 +83,7 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
     private val folderSyncMutex = Mutex()
     private var folderAutoSyncJob: Job? = null
     private var lastResumeSyncCheckMillis: Long = 0L
+    private var lastObservedWidgetMutationSeq: Long = settingsStorage.loadWidgetCardsMutationSeq()
 
     private val _uiState = MutableStateFlow(StudyUiState().withComputedWeeklyStats().withRefreshedMemo())
     val uiState: StateFlow<StudyUiState> = _uiState.asStateFlow()
@@ -178,6 +181,12 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
                 folderSyncAutoEnabled = settings.folderSyncAutoEnabled,
                 folderSyncStatus = initialFolderStatus,
                 folderSyncLastSyncedAtMillis = settings.folderSyncLastSyncedAtMillis,
+                widgetFeedMode = settings.widgetFeedMode,
+                widgetVisualStyle = settings.widgetVisualStyle,
+                widgetRecallMaskEnabled = settings.widgetRecallMaskEnabled,
+                widgetShowKana = settings.widgetShowKana,
+                widgetAutoRotateEnabled = settings.widgetAutoRotateEnabled,
+                activeWidgetCount = DailyStudyWidgetProvider.getActiveWidgetCount(getApplication()),
                 isOnline = networkMonitor.isOnline.value,
             ).withComputedWeeklyStats(resolvedLang)
         }
@@ -366,6 +375,90 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
         settingsStorage.saveThemeMode(mode)
         AppThemeManager.syncSystemNightMode(getApplication(), mode)
         updateState { it.copy(themeMode = mode) }
+        DailyStudyWidgetProvider.requestWidgetUpdate(getApplication())
+        scheduleFolderAutoSync()
+    }
+
+    fun selectWidgetFeedMode(mode: WidgetFeedMode) {
+        if (_uiState.value.widgetFeedMode == mode) return
+        settingsStorage.saveWidgetFeedMode(mode)
+        updateState { it.copy(widgetFeedMode = mode) }
+        DailyStudyWidgetProvider.requestWidgetUpdate(getApplication())
+    }
+
+    fun selectWidgetVisualStyle(style: WidgetVisualStyle) {
+        if (_uiState.value.widgetVisualStyle == style) return
+        settingsStorage.saveWidgetVisualStyle(style)
+        updateState { it.copy(widgetVisualStyle = style) }
+        DailyStudyWidgetProvider.requestWidgetUpdate(getApplication())
+    }
+
+    fun setWidgetRecallMaskEnabled(enabled: Boolean) {
+        if (_uiState.value.widgetRecallMaskEnabled == enabled) return
+        settingsStorage.saveWidgetRecallMaskEnabled(enabled)
+        updateState { it.copy(widgetRecallMaskEnabled = enabled) }
+        DailyStudyWidgetProvider.requestWidgetUpdate(getApplication())
+    }
+
+    fun setWidgetShowKana(show: Boolean) {
+        if (_uiState.value.widgetShowKana == show) return
+        settingsStorage.saveWidgetShowKana(show)
+        updateState { it.copy(widgetShowKana = show) }
+        DailyStudyWidgetProvider.requestWidgetUpdate(getApplication())
+    }
+
+    fun setWidgetAutoRotateEnabled(enabled: Boolean) {
+        if (_uiState.value.widgetAutoRotateEnabled == enabled) return
+        settingsStorage.saveWidgetAutoRotateEnabled(enabled)
+        updateState { it.copy(widgetAutoRotateEnabled = enabled) }
+        DailyStudyWidgetProvider.requestWidgetUpdate(getApplication())
+    }
+
+    fun refreshActiveWidgetCount() {
+        val count = DailyStudyWidgetProvider.getActiveWidgetCount(getApplication())
+        if (_uiState.value.activeWidgetCount != count) {
+            updateState { it.copy(activeWidgetCount = count) }
+        }
+    }
+
+    fun onWidgetPinnedFromSystem() {
+        refreshActiveWidgetCount()
+        emitMessage(str(R.string.toast_widget_pinned_success))
+    }
+
+    /**
+     * 检测桌面小部件是否在后台直接修改了 study_cards.json（如「✓ 已掌握」「★ 收藏」），
+     * 若有变更则原子重新加载卡片库并触发本地文件夹防抖同步，确保双端状态完全一致。
+     */
+    fun syncExternalWidgetMutationsIfNeeded() {
+        val latestSeq = settingsStorage.loadWidgetCardsMutationSeq()
+        if (latestSeq == lastObservedWidgetMutationSeq) {
+            refreshActiveWidgetCount()
+            return
+        }
+        viewModelScope.launch {
+            syncExternalWidgetMutationsLocked()
+            refreshActiveWidgetCount()
+        }
+    }
+
+    private suspend fun syncExternalWidgetMutationsLocked() {
+        val latestSeq = settingsStorage.loadWidgetCardsMutationSeq()
+        if (latestSeq == lastObservedWidgetMutationSeq) return
+        cardPersistMutex.withLock {
+            val recheckedSeq = settingsStorage.loadWidgetCardsMutationSeq()
+            if (recheckedSeq == lastObservedWidgetMutationSeq) return
+            val reloaded = cardStorage.loadAllCards()
+            val today = CardJsonCodec.todayDateString()
+            updateState { state ->
+                state.copy(
+                    allCards = reloaded,
+                    todayDate = today,
+                ).withComputedWeeklyStats(resolvedAppLanguage(state.appLanguage))
+            }
+            lastObservedWidgetMutationSeq = recheckedSeq
+        }
+        refreshOfflineMetricsAndCatalog(refreshOfflineCounts = false)
         scheduleFolderAutoSync()
     }
 
@@ -1356,10 +1449,21 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     /**
-     * 响应桌面小组件点击事件，直达目标词卡。
+     * 响应桌面小组件点击事件，直达目标词卡（若小部件在后台修改过卡片状态，先原子同步再定位）。
      */
     fun openCardFromWidget(cardId: String) {
         val trimmed = cardId.trim()
+        if (settingsStorage.loadWidgetCardsMutationSeq() != lastObservedWidgetMutationSeq) {
+            viewModelScope.launch {
+                syncExternalWidgetMutationsLocked()
+                navigateToCardFromWidget(trimmed)
+            }
+            return
+        }
+        navigateToCardFromWidget(trimmed)
+    }
+
+    private fun navigateToCardFromWidget(trimmed: String) {
         if (trimmed.isEmpty()) {
             updateState {
                 it.copy(
@@ -1391,6 +1495,51 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
                 todayActiveCardId = if (isTodayCard) target.id else prev.todayActiveCardId,
                 todayActivePageFallback = if (isTodayCard) 0 else prev.todayActivePageFallback,
                 pagerJumpVersion = if (isTodayCard) prev.pagerJumpVersion + 1 else prev.pagerJumpVersion,
+            )
+        }
+    }
+
+    /**
+     * 响应长按桌面图标「快捷抽卡」或空小部件 CTA：直达今日页并打开抽卡底部面板（强制切换至离线抽卡模式）。
+     */
+    fun openQuickDrawFromShortcut() {
+        updateState { prev ->
+            prev.copy(
+                currentTab = AppTab.TODAY,
+                isDeckBrowserOpen = false,
+                reviewingHistoryCardId = null,
+                isGeneratorExpanded = true,
+                offlineDrawModeRequestVersion = prev.offlineDrawModeRequestVersion + 1,
+            )
+        }
+    }
+
+    /**
+     * 响应长按桌面图标「原文解析」：直达今日页并打开底部面板（强制切换至粘贴原文 AI 提取模式）。
+     */
+    fun openPasteAnalyzeFromShortcut() {
+        updateState { prev ->
+            prev.copy(
+                currentTab = AppTab.TODAY,
+                isDeckBrowserOpen = false,
+                reviewingHistoryCardId = null,
+                isGeneratorExpanded = true,
+                pasteModeRequestVersion = prev.pasteModeRequestVersion + 1,
+            )
+        }
+    }
+
+    /**
+     * 响应长按桌面图标「添加小部件」：直达设置页并弹出桌面小部件配置面板（同时由宿主尝试唤起系统固定弹窗）。
+     */
+    fun openWidgetConfigSheetFromShortcut() {
+        val activeCount = DailyStudyWidgetProvider.getActiveWidgetCount(getApplication())
+        updateState { prev ->
+            prev.copy(
+                currentTab = AppTab.SETTINGS,
+                isDeckBrowserOpen = false,
+                activeWidgetCount = activeCount,
+                widgetSheetRequestVersion = prev.widgetSheetRequestVersion + 1,
             )
         }
     }

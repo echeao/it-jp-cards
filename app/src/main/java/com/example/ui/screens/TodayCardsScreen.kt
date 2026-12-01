@@ -761,6 +761,7 @@ fun TodayCardsScreen(
                 pasteSourceText = uiState.pasteSourceText,
                 autoFavoritePastedCards = uiState.autoFavoritePastedCards,
                 pasteModeRequestVersion = uiState.pasteModeRequestVersion,
+                offlineDrawModeRequestVersion = uiState.offlineDrawModeRequestVersion,
                 onSelectScenario = onSelectScenario,
                 onSelectBatchCount = onSelectBatchCount,
                 onUpdatePasteSourceText = onUpdatePasteSourceText,

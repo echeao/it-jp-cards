@@ -21,6 +21,8 @@ import com.example.model.ResolvedAppLanguage
 import com.example.model.StudyScenario
 import com.example.model.TtsPlaybackMode
 import com.example.model.TtsSpeechSpeed
+import com.example.model.WidgetFeedMode
+import com.example.model.WidgetVisualStyle
 import java.util.Locale
 
 /**
@@ -236,4 +238,27 @@ fun DeckStudyStatusFilter.labelRes(): Int = when (this) {
     DeckStudyStatusFilter.ALL -> R.string.deck_status_all
     DeckStudyStatusFilter.UNLEARNED -> R.string.deck_status_unlearned
     DeckStudyStatusFilter.LEARNED -> R.string.deck_status_learned
+}
+
+@StringRes
+fun WidgetFeedMode.labelRes(): Int = when (this) {
+    WidgetFeedMode.SMART_PRIORITY -> R.string.widget_feed_smart
+    WidgetFeedMode.DUE_ONLY -> R.string.widget_feed_due
+    WidgetFeedMode.FAVORITES_ONLY -> R.string.widget_feed_favorites
+    WidgetFeedMode.MISTAKES_ONLY -> R.string.widget_feed_mistakes
+}
+
+@StringRes
+fun WidgetFeedMode.shortLabelRes(): Int = when (this) {
+    WidgetFeedMode.SMART_PRIORITY -> R.string.widget_feed_smart_short
+    WidgetFeedMode.DUE_ONLY -> R.string.widget_feed_due_short
+    WidgetFeedMode.FAVORITES_ONLY -> R.string.widget_feed_favorites_short
+    WidgetFeedMode.MISTAKES_ONLY -> R.string.widget_feed_mistakes_short
+}
+
+@StringRes
+fun WidgetVisualStyle.labelRes(): Int = when (this) {
+    WidgetVisualStyle.STATIONERY -> R.string.widget_style_stationery
+    WidgetVisualStyle.HYPER_GLASS -> R.string.widget_style_glass
+    WidgetVisualStyle.HIGH_CONTRAST -> R.string.widget_style_contrast
 }

@@ -25,6 +25,8 @@ import com.example.model.StudyCard
 import com.example.model.StudyScenario
 import com.example.model.TtsPlaybackMode
 import com.example.model.TtsSpeechSpeed
+import com.example.model.WidgetFeedMode
+import com.example.model.WidgetVisualStyle
 
 data class SnackbarNotification(
     val message: String,
@@ -219,6 +221,14 @@ data class StudyUiState(
     val pasteSourceText: String = "",
     val autoFavoritePastedCards: Boolean = true,
     val pasteModeRequestVersion: Int = 0,
+    val offlineDrawModeRequestVersion: Int = 0,
+    val widgetSheetRequestVersion: Int = 0,
+    val widgetFeedMode: WidgetFeedMode = WidgetFeedMode.SMART_PRIORITY,
+    val widgetVisualStyle: WidgetVisualStyle = WidgetVisualStyle.STATIONERY,
+    val widgetRecallMaskEnabled: Boolean = false,
+    val widgetShowKana: Boolean = true,
+    val widgetAutoRotateEnabled: Boolean = true,
+    val activeWidgetCount: Int = 0,
     val pendingParsedCards: List<StudyCard> = emptyList(),
     val selectedParsedCardIds: Set<String> = emptySet(),
     val parsedDuplicateTermKeys: Set<String> = emptySet(),

@@ -23,25 +23,25 @@ app/src/main/
 │   │   └── pack_05_negotiation_estimate_ses_80.json  # 专题包 5：职场折冲・見積报价与外包 SES 实务（80 张；自动发现合并，合计 1,000 张内置）
 │   └── audio/                                  # 方案 1 已打包的 1,123 条离线真人音频 `b_<32位SHA256>.m4a`（覆盖原 549 词 + 16 示例 + 试听句；新增 451 词按需走在线 TTS）
 ├── res/
-│   ├── drawable/                        # HyperOS 4 图标、空状态插画、通知小图标、桌面小组件浅/深色背景与进度条 Drawable
+│   ├── drawable/                        # HyperOS 4 图标、空状态插画、通知小图标、桌面小组件三质感背景/胶囊/场景圆点/图标与长按快捷方式图标 Drawable
 │   ├── font/                            # 本地字体：plus_jakarta_sans.ttf, jetbrains_mono.ttf
-│   ├── layout/                          # widget_daily_study.xml（零依赖原生桌面小组件 RemoteViews 布局）
+│   ├── layout/                          # widget_daily_study_compact.xml (2×2)、widget_daily_study.xml (4×2)、widget_daily_study_large.xml (4×3+)、widget_daily_study_preview.xml (Android 12+ 选择器预览)
 │   ├── mipmap-*/                        # 自适应启动器图标各分辨率资源
-│   ├── values/ & values-ja/ & values-night/ # strings.xml（简体中文/日本語 1:1 镜像）, themes.xml（浅/深双套冷启动窗口与 Android 12+ SplashScreen 底色对齐）, colors.xml（含 app_window_background 与桌面小组件日/夜配色）
-│   └── xml/                             # backup_rules.xml, data_extraction_rules.xml, daily_study_widget_info.xml
+│   ├── values/ & values-ja/ & values-night/ # strings.xml（简体中文/日本語 1:1 镜像）, themes.xml（浅/深双套冷启动窗口与 Android 12+ SplashScreen 底色对齐）, colors.xml（含 app_window_background 与桌面小组件日/夜三质感与场景配色）
+│   └── xml/                             # backup_rules.xml, data_extraction_rules.xml, daily_study_widget_info.xml, shortcuts.xml（长按应用图标 3 项静态 App Shortcuts）
 └── java/com/example/
-    ├── MainActivity.kt                  # 单 Activity 入口（singleTop + configChanges="uiMode"，支持桌面小组件深链 EXTRA_WIDGET_CARD_ID）、首帧前主题对齐 Edge-to-Edge/WindowBackground、OnPreDrawListener（350ms 超时兜底）冷启动 Splash 轻停留、同步首值主题/语言 CompositionLocalProvider 无重建热切换、无顶栏 Scaffold + 顶层 StationeryToastHost、零残影底栏穿透过渡、TTS 生命周期、BackHandler
+    ├── MainActivity.kt                  # 单 Activity 入口（singleTop + configChanges="uiMode"，接入 LauncherShortcutsManager 统一处理桌面小组件卡片深链与长按图标 3 项快捷方式、监听 pinSuccessEvents 与 ON_RESUME 小组件写卡双端同步）、首帧前主题对齐 Edge-to-Edge/WindowBackground、OnPreDrawListener（350ms 超时兜底）冷启动 Splash 轻停留、同步首值主题/语言 CompositionLocalProvider 无重建热切换、无顶栏 Scaffold + 顶层 StationeryToastHost、零残影底栏穿透过渡、TTS 生命周期、BackHandler
     ├── model/
-    │   └── StudyModels.kt               # 全应用不可变数据模型与枚举（StudyCard 含 SRS/个人备注/updatedAtMillis、FolderSyncStatus/SyncableSettings、AppLanguage/ResolvedAppLanguage、HistoryFilter 含 DUE/MISTAKES、GeminiModelOptions 官方预设/自定义清洗与四档动态批量配置 GeminiModelBatchProfile）
+    │   └── StudyModels.kt               # 全应用不可变数据模型与枚举（StudyCard 含 SRS/个人备注/updatedAtMillis、FolderSyncStatus/SyncableSettings、WidgetFeedMode/WidgetVisualStyle、AppLanguage/ResolvedAppLanguage、HistoryFilter 含 DUE/MISTAKES、GeminiModelOptions 官方预设/自定义清洗与四档动态批量配置 GeminiModelBatchProfile）
     ├── viewmodel/
-    │   ├── StudyViewModel.kt            # 核心状态容器（cardPersistMutex 原子合并落盘 + folderSyncMutex SAF 文件夹自动防抖同步与智能合并 + 5+溢流缓冲路由 + 原文解析待审状态机 + 多语言 localizedContext 文案解析 + 桌面小组件同步刷新 + Snackbar SharedFlow），驱动全部业务流
-    │   ├── StudyUiState.kt              # 不可变状态定义、本地文件夹同步状态、模型动态档位/预缓存派生属性、原文待审暂存状态与 8 桶键值校验衍生缓存 StudyDerivedMemo
-    │   └── StudyCardOperations.kt       # SRS 排期计算、到期/错题/场景多维过滤、卡片合并去重、大批量去重与 5+溢流拆分（deduplicateBatchAndSplit）、专注复习快照与中/日双语日期/SRS/7 日趋势纯函数
+    │   ├── StudyUiState.kt              # 主 UI 状态快照（含今日卡片位置记忆、离线抽卡/小组件弹窗一次性触发版本、活跃小组件数、5 项本机小组件配置）与一次性 Snackbar 事件定义
+    │   ├── StudyCardOperations.kt       # 卡片排序、5+溢流批量去重分流、统计、SRS 艾宾浩斯排期（1→3→7→14→30→60 天）与筛选纯逻辑
+    │   └── StudyViewModel.kt            # 核心状态容器（cardPersistMutex 原子合并落盘 + 后台小组件变更序号同步 syncExternalWidgetMutationsIfNeeded + folderSyncMutex SAF 文件夹自动防抖同步与智能合并 + 长按快捷方式入口 + 小组件配置持久化 + 5+溢流缓冲路由 + 原文解析待审状态机 + 多语言 localizedContext 文案解析 + 桌面小组件同步刷新 + Snackbar SharedFlow），驱动全部业务流
     ├── data/
-    │   ├── AppLocaleManager.kt          # 中/日多语言解析（SYSTEM/ZH/JA）、LocalAppLanguage CompositionLocal、非 Compose localizedContext 构造与全量枚举/批量档位 @StringRes 映射
+    │   ├── AppLocaleManager.kt          # 中/日多语言解析（SYSTEM/ZH/JA）、LocalAppLanguage CompositionLocal、非 Compose localizedContext 构造与全量枚举/批量档位/小组件枚举 @StringRes 映射
     │   ├── AppThemeManager.kt           # 浅/深色主题统一解析及 Android 12+ UiModeManager.setApplicationNightMode 每应用夜间模式系统同步（确保冷启动 StartingWindow/SplashScreen 与应用内主题一致）
     │   ├── CardJsonCodec.kt             # StudyCard 与 JSON 的双向编解码（含可选 updated_at_millis）、Gemini 响应容错解析及中/日双语 MAX_TOKENS 截断检测
-    │   ├── CardStorage.kt               # 主卡片库持久化（filesDir/study_cards.json 原子写）与导入去重合并
+    │   ├── CardStorage.kt               # 主卡片库持久化（filesDir/study_cards.json 进程共享 sharedIoMutex + .tmp 原子替换，支持 mutateCardsAtomically 供后台桌面小组件安全写回）与导入去重合并
     │   ├── LocalFolderSyncCodec.kt      # 本地文件夹同步快照编解码（严格排除 API Key 与本机音色 ID、15 MB 大小熔断与 Schema 校验）、90 天删除墓碑清理及确定性智能合并引擎（mergeSnapshots）
     │   ├── LocalFolderSyncStorage.kt    # 零新依赖 Android SAF 文件夹存储层（DocumentsContract 持久化目录授权、两代滚动快照 it_jp_cards_sync_latest.json / prev.json、损坏自动回退与轻量修改时间探测）
     │   ├── OfflineCardRepository.kt     # 三层离线词库引擎：AI 缓冲池（offline_queue.json）→ 自建离线词库（custom_offline_deck.json，支持原子整体替换）→ 内置 1,000 张词库（assets/ 自动发现）
@@ -60,7 +60,10 @@ app/src/main/
     │   ├── BootReminderReceiver.kt      # 开机/改时区/改时间后自动恢复提醒调度
     │   └── ReminderNotificationHelper.kt# 通知渠道创建与发送（含测试通知）
     ├── widget/
-    │   └── DailyStudyWidgetProvider.kt  # 零依赖原生桌面小组件（今日进度 + 到期角标 + 精选一词 + 「换一词」广播轮播 + 点击深链直达 MainActivity）
+    │   ├── DailyStudyWidgetProvider.kt  # 零依赖原生三档自适应桌面小组件（API 31+ RemoteViews(Map<SizeF, RemoteViews>) / 旧版 Options 回退，支持原地揭晓释义、一键掌握直写 SRS、星标收藏、离线朗读、上下换词、requestPinAppWidget 一键钉选与 pinSuccessEvents 回调）
+    │   ├── WidgetStateStore.kt          # 单实例小组件状态（当前词卡 ID/索引/揭晓态/上次自动轮播时间）、三档尺寸分类、四种词源候选池构造与三质感/四场景语义色映射
+    │   ├── WidgetAudioPlayer.kt         # 零后台服务极轻离线发音器（复用内置 1,123 条 .m4a 与本地缓存 Gemini .wav，支持二击停播与 PlaybackParams 变速，无离线音频时优雅回落跳 App）
+    │   └── LauncherShortcutsManager.kt  # 统一解析桌面小组件卡片深链与长按桌面图标 3 项静态 App Shortcuts（OpenCard / OpenQuickDraw / OpenPasteAnalyze / RequestPinWidget）
     └── ui/
         ├── theme/
         │   ├── Color.kt                 # Tokyo Tech Stationery 浅色 + Midnight Indigo-Slate 深色色板
@@ -70,14 +73,15 @@ app/src/main/
         │   └── AppMotion.kt             # 全应用统一流转动画 Token、LocalReducedMotion 系统监听、弹簧参数与方向感知零残影 ContentTransform
         ├── screens/
         │   ├── TodayCardsScreen.kt      # 「今日卡片」主屏（极简无框顶行 + 带全掌握扫光的 3dp 进度线 / 单槽位状态微条 / Pager / 悬浮学习底坞 TodayFloatingStudyDock / 双底部弹窗宿主）
-        │   ├── TodayGeneratorPanel.kt   # 「抽取今日卡片」底部弹窗（GeneratorBottomSheet：离线抽卡 & 粘贴原文双模式 + 免费额度内联微条 + StationerySegmentedControl）与极简空状态 EmptyTodayState
+        │   ├── TodayGeneratorPanel.kt   # 「抽取今日卡片」底部弹窗（GeneratorBottomSheet：离线抽卡 & 粘贴原文双模式 + 免费额度内联微条 + StationerySegmentedControl，支持快捷方式强制切换离线/粘贴模式）与极简空状态 EmptyTodayState
         │   ├── FavoritesScreen.kt       # 「收藏夹」屏（42dp 紧凑搜索顶栏 + 轻量计数状态筛选 / 可滚走琥珀微光概览卡 / 对齐历史页的细描边文具星标词卡含备注预览与 SRS 足标）
         │   ├── FavoritesReviewView.kt   # 收藏夹 & 历史到期 SRS 共用的专注复习视图（极简无框返回顶行 + 带全掌握扫光的 3dp 进度发丝线 / HorizontalPager + SwipeableMarkCard / 悬浮学习底坞）
         │   ├── HistoryScreen.kt         # 「历史复习」屏编排（SRS 到期专享复习切换、吸顶日期分组列表与危险删除弹窗）
         │   ├── HistoryComponents.kt     # 历史页组件（42dp 紧凑搜索栏、轻量状态胶囊与可折叠场景抽屉、可滚走微光档案概览卡、吸顶日期头、细描边文具词卡含备注预览与 SRS 足标）
         │   ├── DeckBrowserScreen.kt     # 全屏二级页「词库总览与检索」（搜索筛选栏/跨源列表/单卡完整预览与加入今日）
         │   ├── DeckBrowserItems.kt      # 词库浏览器概览卡、统一 0.85dp 细描边文具词条列表项、空态（含直达 AI 精解）与来源徽标原语
-        │   ├── SettingsScreen.kt        # 「设置 / 备份」主屏编排（极简 3 组值回显首页含 AI 额度与本地文件夹同步状态回显、4 类 ModalBottomSheet 宿主、方向感知 Fade-Through 二级页切换与 BackHandler 拦截、SAF OpenDocumentTree/文件/权限启动器）
+        │   ├── SettingsScreen.kt        # 「设置 / 备份」主屏编排（极简 3 组值回显首页含桌面小部件、AI 额度与本地文件夹同步状态回显、5 类 ModalBottomSheet 宿主、方向感知 Fade-Through 二级页切换与 BackHandler 拦截、SAF OpenDocumentTree/文件/权限启动器）
+        │   ├── SettingsWidgetSheet.kt   # 设置页「桌面小部件」配置弹窗（实时交互式迷你桌面预览、4 档词源队列、3 种外观质感、主动回忆/假名/自动轮换开关、一键添加到桌面主按钮与定制桌面手动指引）
         │   ├── SettingsAiConfigSheet.kt # 设置页 Gemini AI 引擎配置弹窗（API Key、一键联网拉取可用模型、预设/自定义模型选择、AiQuotaSummaryCard 每日免费额度仪表卡与自定义上限/校准面板）
         │   ├── SettingsBackupSheet.kt   # 设置页「备份与同步」底部弹窗（本地同步文件夹绑定/状态徽章/3 枚同步范围胶囊含不含 API Key/自动落盘开关/立即同步/更换与解绑 + 手动 JSON 导出导入）
         │   ├── SettingsTtsAndApiSections.kt      # 设置页其余 2 类轻盈底部弹窗内容（显示与语言 + 弹簧实时字号预览、日语语音与引擎/音色）
@@ -223,7 +227,13 @@ data class StudyCard(
 | `it_jp_cards_prefs` | `folder_sync_last_synced_at_millis` | Long | `0` | 最近一次成功完成文件夹合并同步的时间戳 |
 | `it_jp_cards_prefs` | `folder_sync_last_remote_modified_millis` | Long | `0` | 最近一次已同步快照文件的 `COLUMN_LAST_MODIFIED`（用于回前台快速跳过无变化目录） |
 | `it_jp_cards_prefs` | `deleted_card_tombstones_json` | String | `""` | 90 天删除墓碑映射（归一化 `targetTerm -> deletedAtMillis`），防止已删除卡片在跨设备文件夹同步时复活 |
-| `it_jp_cards_widget_prefs` | `widget_card_index_<id>` | Int | `0` | 桌面小组件各实例当前轮播游标（按「换一词」递增） |
+| `it_jp_cards_prefs` | `widget_feed_mode` | String | `SMART_PRIORITY` | 桌面小部件词源队列（`SMART_PRIORITY` / `DUE_ONLY` / `FAVORITES_ONLY` / `MISTAKES_ONLY`，本机专属不污染文件夹同步） |
+| `it_jp_cards_prefs` | `widget_visual_style` | String | `STATIONERY` | 桌面小部件外观质感（`STATIONERY` 和纸微光 / `HYPER_GLASS` 轻透磨砂 / `HIGH_CONTRAST` 纯净高对比，本机专属） |
+| `it_jp_cards_prefs` | `widget_recall_mask_enabled` | Boolean | `false` | 桌面小部件是否默认遮蔽释义，需点按原地揭晓（本机专属） |
+| `it_jp_cards_prefs` | `widget_show_kana` | Boolean | `true` | 桌面小部件是否显示假名读音（本机专属） |
+| `it_jp_cards_prefs` | `widget_auto_rotate_enabled` | Boolean | `true` | 桌面小部件是否随系统更新周期自动轮换下一张词卡（本机专属） |
+| `it_jp_cards_prefs` | `widget_cards_mutation_seq` | Long | `0` | 桌面小部件后台直接修改 `study_cards.json` 时的递增版本号（`StudyViewModel` 在 `ON_RESUME` 与深链打开时比对并原子重载，同时触发本地文件夹防抖同步） |
+| `it_jp_cards_widget_prefs` | `widget_card_id_<id>` / `widget_card_index_<id>` / `widget_revealed_<id>` / `widget_last_rotate_<id>` | String/Int/Boolean/Long | `""`/`0`/`false`/`0` | 桌面小部件各实例锁定词卡 ID、轮播游标、主动回忆揭晓状态与上次自动轮换时间戳（移除实例时于 `onDeleted` 自动清理） |
 
 ### 本地同步文件夹快照协议与智能合并（`LocalFolderSyncCodec.kt` & `LocalFolderSyncStorage.kt`）
 

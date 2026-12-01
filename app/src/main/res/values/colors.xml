@@ -1,16 +1,41 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <color name="app_window_background">#F6F7FB</color>
+
+    <!-- Desktop Widget: Tokyo Tech Stationery (Light) -->
     <color name="widget_surface">#FFFFFF</color>
+    <color name="widget_surface_glow">#F3F6FF</color>
     <color name="widget_stroke">#D5DCE8</color>
+    <color name="widget_surface_glass">#D6FFFFFF</color>
+    <color name="widget_stroke_glass">#E6FFFFFF</color>
+    <color name="widget_surface_contrast">#FFFFFFFF</color>
+    <color name="widget_stroke_contrast">#94A3B8</color>
+
     <color name="widget_badge_bg">#EEF2FF</color>
     <color name="widget_badge_text">#1E3A8A</color>
     <color name="widget_due_bg">#FDEEEB</color>
     <color name="widget_due_text">#C84B31</color>
+    <color name="widget_mastered_bg">#E6F7F4</color>
+    <color name="widget_mastered_text">#0F766E</color>
+    <color name="widget_mastered_stroke">#99E2D6</color>
+    <color name="widget_action_bg">#F1F4FA</color>
+    <color name="widget_action_stroke">#DCE3EF</color>
+    <color name="widget_reveal_bg">#F3F5FB</color>
+    <color name="widget_reveal_stroke">#CBD5E6</color>
+    <color name="widget_example_bg">#F6F8FC</color>
+
     <color name="widget_title_text">#111827</color>
     <color name="widget_kana_text">#1E3A8A</color>
-    <color name="widget_body_text">#4B5563</color>
+    <color name="widget_body_text">#374151</color>
     <color name="widget_muted_text">#6B7280</color>
+    <color name="widget_icon_tint">#475569</color>
+    <color name="widget_star_active">#D97706</color>
     <color name="widget_progress_track">#E5EAF2</color>
     <color name="widget_progress_fill">#0F766E</color>
+
+    <!-- Desktop Widget Scenario Semantic Dots -->
+    <color name="widget_dot_incident">#C84B31</color>
+    <color name="widget_dot_code">#0F766E</color>
+    <color name="widget_dot_teams">#D97706</color>
+    <color name="widget_dot_spec">#1E3A8A</color>
 </resources>

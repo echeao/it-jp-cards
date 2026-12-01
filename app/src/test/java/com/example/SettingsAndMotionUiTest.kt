@@ -252,7 +252,7 @@ class SettingsAndMotionUiTest {
         }
 
         composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithTag("api_config_expand_row").assertIsDisplayed().performClick()
+        composeTestRule.onNodeWithTag("api_config_expand_row").performScrollTo().assertIsDisplayed().performClick()
         composeTestRule.waitForIdle()
 
         composeTestRule.onNodeWithTag("ai_config_sheet_content").assertIsDisplayed()
