@@ -88,8 +88,10 @@ app/src/main/
         │   └── SettingsDataAndReminderSections.kt# 设置页独立二级页「高级与数据维护」（三列可点离线库存、预缓存/导入扩展库、示例/测试通知、条件危险清理区）+ 危险弹窗宿主（含解除文件夹绑定确认）与选时弹窗
         └── components/
             ├── MotionPrimitives.kt      # 全应用共享微交互与触觉原语（StationeryHaptics 四级分层触觉、pressScale、stationeryItemEntrance、StationeryAudioWave、AnimatedFavoriteStarIcon、RollingCounterText、MasteryProgressHairline）
-            ├── FlashcardView.kt         # 双段式编辑感核心闪卡容器（顶部词条固定区含掌握扫光与遮罩揭晓 + 底部 weight(1f) 独立滚动区）
-            ├── FlashcardSections.kt     # 闪卡子区块（实时声波朗读钮、无框柔和底色例句/剖析/项目备注内联编辑、带答错微抖的随堂三选一自测、全宽/划卡紧凑双态掌握按钮）
+            ├── JapaneseFuriganaAligner.kt # 零依赖纯 Kotlin DP 汉字-假名对齐引擎（仅对汉字块注音，平假名/片假名/IT 英文缩写/数字/标点上方留空，内置常见缩写与数字读音词表）
+            ├── FuriganaText.kt          # 单节点高性能 TextMeasurer Ruby 振假名排版组件（精确基线对齐、日语禁则换行、目标词连续高亮底色、showKana 关闭时平滑淡出并收紧行高）
+            ├── FlashcardView.kt         # 双段式编辑感核心闪卡容器（顶部词条固定区含振假名 FuriganaText、掌握扫光与遮罩揭晓 + 底部 weight(1f) 独立滚动区）
+            ├── FlashcardSections.kt     # 闪卡子区块（实时声波朗读钮、无框柔和底色振假名高亮例句/剖析/项目备注内联编辑、带答错微抖的随堂三选一自测、全宽/划卡紧凑双态掌握按钮）
             ├── SwipeableMarkCard.kt     # 无冲突水平划卡物理包装器（右滑已掌握 / 左滑待复习，含超阈值橡皮筋阻尼与徽章轻弹）
             ├── KanaTogglePill.kt        # 紧凑圆点式全局假名开关、RecallMaskTogglePill 主动回忆遮罩开关与悬浮底坞专用 QuickSwipeTogglePill（支持 compactDock 48dp 热区模式）
             ├── SettingsComponents.kt    # 设置页基础原语（单行品牌状态栏 SettingsOverviewHeader、细描边分组卡、极简值回显行 SettingsValueRow、弹窗容器 SettingsSheetContainer、带 GPU 滑动浮块的胶囊分段器）

@@ -93,6 +93,7 @@ import com.example.model.HistoryFilter
 import com.example.model.StudyCard
 import com.example.model.StudyScenario
 import com.example.ui.components.AnimatedFavoriteStarIcon
+import com.example.ui.components.FuriganaText
 import com.example.ui.components.KanaTogglePill
 import com.example.ui.components.StationeryAudioWave
 import com.example.ui.components.StationeryHaptics
@@ -1262,25 +1263,17 @@ internal fun HistoryCardItem(
                 modifier = Modifier.padding(end = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
-                Text(
+                FuriganaText(
                     text = card.targetTerm,
+                    kanaReading = card.kanaReading,
+                    showKana = showKana,
                     style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
                     color = MaterialTheme.colorScheme.onSurface,
+                    rubyColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.85f),
+                    rubyGap = 1.dp,
+                    lineGap = 3.dp,
+                    modifier = Modifier.fillMaxWidth(),
                 )
-
-                AnimatedVisibility(
-                    visible = showKana && card.kanaReading.isNotBlank(),
-                    enter = fadeIn(tween(AppMotion.DURATION_FAST, easing = AppMotion.EmphasizedDecelerate)) +
-                        expandVertically(tween(220, easing = AppMotion.EmphasizedDecelerate)),
-                    exit = fadeOut(tween(140, easing = AppMotion.EmphasizedAccelerate)) +
-                        shrinkVertically(tween(180, easing = AppMotion.EmphasizedAccelerate)),
-                ) {
-                    Text(
-                        text = card.kanaReading,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.primary,
-                    )
-                }
 
                 Text(
                     text = card.meaningCn,

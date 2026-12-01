@@ -372,18 +372,17 @@ fun DailySummaryDialog(
                                 modifier = Modifier.weight(1f),
                                 verticalArrangement = Arrangement.spacedBy(1.dp),
                             ) {
-                                Text(
+                                FuriganaText(
                                     text = card.targetTerm,
+                                    kanaReading = card.kanaReading,
+                                    showKana = showKana,
                                     style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
                                     color = MaterialTheme.colorScheme.onSurface,
+                                    rubyColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.85f),
+                                    rubyGap = 1.dp,
+                                    lineGap = 3.dp,
+                                    modifier = Modifier.fillMaxWidth(),
                                 )
-                                if (showKana && card.kanaReading.isNotBlank()) {
-                                    Text(
-                                        text = card.kanaReading,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.primary,
-                                    )
-                                }
                                 Text(
                                     text = card.meaningCn,
                                     style = MaterialTheme.typography.bodySmall,

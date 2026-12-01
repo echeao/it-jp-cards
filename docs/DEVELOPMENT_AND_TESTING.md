@@ -24,7 +24,7 @@
   ```bash
   gradle :app:assembleDebug
   ```
-- **运行本地 JVM 单元测试与 Robolectric 测试**（含 `ExampleUnitTest`、`LocalizationUnitTest`、`GeminiModelAndQuotaUnitTest`、`BuiltInDeckIntegrityUnitTest`、`LocalFolderSyncUnitTest`、`DesktopWidgetAndShortcutTest`、`ExampleRobolectricTest`、`OfflineCardRepositoryTest`、`CloudTtsAndCodecTest`、`StudyViewModelTest`、`SettingsAndMotionUiTest`）：
+- **运行本地 JVM 单元测试与 Robolectric 测试**（含 `ExampleUnitTest`、`FuriganaAlignerUnitTest`、`FuriganaUiTest`、`LocalizationUnitTest`、`GeminiModelAndQuotaUnitTest`、`BuiltInDeckIntegrityUnitTest`、`LocalFolderSyncUnitTest`、`DesktopWidgetAndShortcutTest`、`ExampleRobolectricTest`、`OfflineCardRepositoryTest`、`CloudTtsAndCodecTest`、`StudyViewModelTest`、`SettingsAndMotionUiTest`）：
   ```bash
   gradle :app:testDebugUnitTest
   # 离线容器下可单独运行零网络依赖的纯 JVM 单测：
@@ -142,8 +142,8 @@ python3 scripts/generate_bundled_audio.py --engine edge --edge-voice ja-JP-Nanam
 - `flashcard_scrollable_body` — 底部 `weight(1f)` 独立滚动区
 - `card_mastered_badge` — 右上角「已掌握」徽章
 - `favorite_star_button` — 右上角星标收藏切换按钮
-- `card_target_term`、`card_kana_reading`、`speak_term_button`、`recall_reveal_button`、`card_meaning_cn`
-- `card_example_sentence`、`speak_example_button`
+- `card_target_term`、`card_kana_reading`（开启全局假名且词条含汉字时随 `FuriganaText` 挂载，保留既有回归测试定位）、`speak_term_button`、`recall_reveal_button`、`card_meaning_cn`
+- `card_example_sentence`（已升级为 `FuriganaText` 汉字振假名 + 目标词连续圆角高亮）、`speak_example_button`
 - `add_personal_note_button`、`personal_note_display`、`edit_personal_note_button`、`personal_note_input`、`save_personal_note_button`
 - `quiz_option_0` / `quiz_option_1` / `quiz_option_2`、`reset_quiz_button`、`quiz_explanation_box`
 - `toggle_mastered_button` — 底部「标记已掌握 / 取消掌握」按钮

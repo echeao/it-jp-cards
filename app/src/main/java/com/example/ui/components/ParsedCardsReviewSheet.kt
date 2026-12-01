@@ -523,19 +523,17 @@ private fun ParsedCandidateCard(
                         }
                     }
 
-                    Text(
+                    FuriganaText(
                         text = card.targetTerm,
+                        kanaReading = card.kanaReading,
+                        showKana = showKana,
                         style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
                         color = MaterialTheme.colorScheme.onSurface,
+                        rubyColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.85f),
+                        rubyGap = 1.dp,
+                        lineGap = 3.dp,
+                        modifier = Modifier.fillMaxWidth(),
                     )
-
-                    if (showKana && card.kanaReading.isNotBlank()) {
-                        Text(
-                            text = card.kanaReading,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.primary,
-                        )
-                    }
 
                     Text(
                         text = card.meaningCn,
@@ -598,12 +596,10 @@ private fun ParsedCandidateCard(
                     ),
                 ),
             ) {
-                val highlightedExample = remember(card.exampleSentence, card.targetTerm, scenarioColors) {
-                    buildHighlightedExample(
+                val exampleHighlightRanges = remember(card.exampleSentence, card.targetTerm) {
+                    findExampleHighlightRanges(
                         sentence = card.exampleSentence,
                         targetTerm = card.targetTerm,
-                        highlightBg = scenarioColors.container.copy(alpha = 0.85f),
-                        highlightText = scenarioColors.content,
                     )
                 }
 
@@ -652,18 +648,21 @@ private fun ParsedCandidateCard(
                                     onClick = { onSpeakJapanese(card.exampleSentence) },
                                 )
                             }
-                            Text(
-                                text = highlightedExample,
+                            FuriganaText(
+                                text = card.exampleSentence,
+                                kanaReading = card.exampleKana,
+                                showKana = showKana,
                                 style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
                                 color = MaterialTheme.colorScheme.onSurface,
+                                rubyColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.84f),
+                                highlightRanges = exampleHighlightRanges,
+                                highlightBackgroundColor = scenarioColors.container.copy(alpha = 0.85f),
+                                highlightTextColor = scenarioColors.content,
+                                highlightRubyColor = scenarioColors.accent,
+                                rubyGap = 1.dp,
+                                lineGap = 4.dp,
+                                modifier = Modifier.fillMaxWidth(),
                             )
-                            if (showKana && card.exampleKana.isNotBlank()) {
-                                Text(
-                                    text = card.exampleKana,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.primary,
-                                )
-                            }
                             if (card.exampleTranslation.isNotBlank()) {
                                 Text(
                                     text = card.exampleTranslation,

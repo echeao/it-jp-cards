@@ -76,6 +76,7 @@ import com.example.ui.components.SettingsGroupCard
 import com.example.ui.components.SettingsInsetDivider
 import com.example.ui.components.SettingsSheetContainer
 import com.example.ui.components.SettingsValueRow
+import com.example.ui.components.FuriganaText
 import com.example.ui.components.StationeryAudioWave
 import com.example.ui.components.StationeryHaptics
 import com.example.ui.components.StationerySegmentedControl
@@ -138,13 +139,17 @@ internal fun SettingsAppearanceSheetContent(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(
+                    FuriganaText(
                         text = "切り分け",
+                        kanaReading = "きりわけ",
+                        showKana = true,
                         style = MaterialTheme.typography.titleMedium.copy(
                             fontSize = (16f * scale).sp,
                             lineHeight = (22f * scale).sp,
                         ),
                         color = MaterialTheme.colorScheme.onSurface,
+                        rubyColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.85f),
+                        rubyGap = 1.dp,
                     )
                     Text(
                         text = if (fontScale == ReadingFontScale.LARGE) "Aa · 1.16×" else "Aa · 1.0×",

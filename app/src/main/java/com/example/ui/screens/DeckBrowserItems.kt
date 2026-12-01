@@ -60,6 +60,7 @@ import com.example.model.DeckCatalogEntry
 import com.example.model.DeckOrigin
 import com.example.ui.components.AnimatedFavoriteStarIcon
 import com.example.ui.components.FlashcardView
+import com.example.ui.components.FuriganaText
 import com.example.ui.components.KanaTogglePill
 import com.example.ui.components.RecallMaskTogglePill
 import com.example.ui.components.StationeryAudioWave
@@ -331,25 +332,17 @@ internal fun DeckCatalogCardItem(
                 modifier = Modifier.padding(end = 10.dp),
                 verticalArrangement = Arrangement.spacedBy(3.dp),
             ) {
-                Text(
+                FuriganaText(
                     text = card.targetTerm,
+                    kanaReading = card.kanaReading,
+                    showKana = showKana,
                     style = MaterialTheme.typography.titleMedium,
                     color = MaterialTheme.colorScheme.onSurface,
+                    rubyColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.85f),
+                    rubyGap = 1.dp,
+                    lineGap = 3.dp,
+                    modifier = Modifier.fillMaxWidth(),
                 )
-
-                AnimatedVisibility(
-                    visible = showKana && card.kanaReading.isNotBlank(),
-                    enter = fadeIn(tween(AppMotion.DURATION_FAST, easing = AppMotion.EmphasizedDecelerate)) +
-                        expandVertically(tween(220, easing = AppMotion.EmphasizedDecelerate)),
-                    exit = fadeOut(tween(140, easing = AppMotion.EmphasizedAccelerate)) +
-                        shrinkVertically(tween(180, easing = AppMotion.EmphasizedAccelerate)),
-                ) {
-                    Text(
-                        text = card.kanaReading,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.primary,
-                    )
-                }
 
                 Text(
                     text = card.meaningCn,

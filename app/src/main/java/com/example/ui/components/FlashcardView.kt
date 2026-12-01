@@ -157,17 +157,10 @@ fun FlashcardView(
     val isTermSpeaking = speakingText != null && speakingText == card.targetTerm.trim()
     val isExampleSpeaking = speakingText != null && speakingText == card.exampleSentence.trim()
 
-    val highlightedExample = remember(
-        card.exampleSentence,
-        card.targetTerm,
-        scenarioColors.container,
-        scenarioColors.content,
-    ) {
-        buildHighlightedExample(
+    val exampleHighlightRanges = remember(card.exampleSentence, card.targetTerm) {
+        findExampleHighlightRanges(
             sentence = card.exampleSentence,
             targetTerm = card.targetTerm,
-            highlightBg = scenarioColors.container.copy(alpha = 0.85f),
-            highlightText = scenarioColors.content,
         )
     }
 
@@ -383,7 +376,7 @@ fun FlashcardView(
                         }
                     }
 
-                    // 2. Core Term + Glass-Bordered Circular TTS Button + Hairline-Accented Kana + Meaning
+                    // 2. Core Term with Above-Kanji Ruby Furigana + Glass-Bordered Circular TTS Button
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -396,14 +389,31 @@ fun FlashcardView(
                         } else {
                             MaterialTheme.typography.headlineMedium
                         }
-                        Text(
-                            text = card.targetTerm,
-                            style = termStyle.scaledBy(scaleFactor),
-                            color = MaterialTheme.colorScheme.onSurface,
-                            modifier = Modifier
-                                .weight(1f)
-                                .testTag("card_target_term"),
-                        )
+                        val hasKanjiInTerm = remember(card.targetTerm) {
+                            JapaneseFuriganaAligner.containsKanji(card.targetTerm)
+                        }
+                        Box(modifier = Modifier.weight(1f)) {
+                            FuriganaText(
+                                text = card.targetTerm,
+                                kanaReading = card.kanaReading,
+                                showKana = showKana,
+                                style = termStyle.scaledBy(scaleFactor),
+                                color = MaterialTheme.colorScheme.onSurface,
+                                rubyColor = scenarioColors.accent.copy(alpha = 0.90f),
+                                rubyGap = 1.5.dp,
+                                lineGap = 4.dp,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("card_target_term"),
+                            )
+                            if (showKana && hasKanjiInTerm && card.kanaReading.isNotBlank()) {
+                                Box(
+                                    modifier = Modifier
+                                        .matchParentSize()
+                                        .testTag("card_kana_reading"),
+                                )
+                            }
+                        }
                         Spacer(modifier = Modifier.width(10.dp))
                         TtsSpeakerButton(
                             isSpeaking = isTermSpeaking,
@@ -416,35 +426,6 @@ fun FlashcardView(
                             onClick = { onSpeakJapanese(card.targetTerm) },
                             modifier = Modifier.testTag("speak_term_button"),
                         )
-                    }
-
-                    AnimatedVisibility(
-                        visible = showKana && card.kanaReading.isNotBlank(),
-                        enter = fadeIn(tween(AppMotion.DURATION_MEDIUM, easing = AppMotion.EmphasizedDecelerate)) +
-                            expandVertically(tween(AppMotion.DURATION_MEDIUM, easing = AppMotion.EmphasizedDecelerate)),
-                        exit = fadeOut(tween(AppMotion.DURATION_FAST, easing = AppMotion.EmphasizedAccelerate)) +
-                            shrinkVertically(tween(AppMotion.DURATION_FAST, easing = AppMotion.EmphasizedAccelerate)),
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(7.dp),
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .width(2.dp)
-                                    .height(12.dp)
-                                    .clip(RoundedCornerShape(1.dp))
-                                    .background(scenarioColors.accent.copy(alpha = 0.55f)),
-                            )
-                            Text(
-                                text = card.kanaReading,
-                                style = MaterialTheme.typography.bodyMedium.copy(
-                                    fontWeight = FontWeight.Medium,
-                                ).scaledBy(scaleFactor),
-                                color = scenarioColors.accent,
-                                modifier = Modifier.testTag("card_kana_reading"),
-                            )
-                        }
                     }
 
                     val meaningStyle = if (isCompactHeight) {
@@ -569,7 +550,7 @@ fun FlashcardView(
                         if (card.exampleSentence.isNotBlank()) {
                             FlashcardExampleSection(
                                 card = card,
-                                highlightedExample = highlightedExample,
+                                highlightRanges = exampleHighlightRanges,
                                 showKana = showKana,
                                 isExampleSpeaking = isExampleSpeaking,
                                 scaleFactor = scaleFactor,

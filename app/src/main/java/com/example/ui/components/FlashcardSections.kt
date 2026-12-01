@@ -95,7 +95,7 @@ import com.example.ui.theme.favoriteColorTokens
 @Composable
 internal fun FlashcardExampleSection(
     card: StudyCard,
-    highlightedExample: AnnotatedString,
+    highlightRanges: List<IntRange>,
     showKana: Boolean,
     isExampleSpeaking: Boolean,
     scaleFactor: Float,
@@ -146,28 +146,25 @@ internal fun FlashcardExampleSection(
                 )
             }
 
-            Text(
-                text = highlightedExample,
+            FuriganaText(
+                text = card.exampleSentence,
+                kanaReading = card.exampleKana,
+                showKana = showKana,
                 style = MaterialTheme.typography.bodyLarge.copy(
                     fontWeight = FontWeight.Medium,
                 ).scaledBy(scaleFactor),
                 color = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.testTag("card_example_sentence"),
+                rubyColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.84f),
+                highlightRanges = highlightRanges,
+                highlightBackgroundColor = scenarioColors.container.copy(alpha = 0.85f),
+                highlightTextColor = scenarioColors.content,
+                highlightRubyColor = scenarioColors.accent,
+                rubyGap = 1.dp,
+                lineGap = 5.dp,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("card_example_sentence"),
             )
-
-            AnimatedVisibility(
-                visible = showKana && card.exampleKana.isNotBlank(),
-                enter = fadeIn(tween(AppMotion.DURATION_MEDIUM, easing = AppMotion.EmphasizedDecelerate)) +
-                    expandVertically(tween(AppMotion.DURATION_MEDIUM, easing = AppMotion.EmphasizedDecelerate)),
-                exit = fadeOut(tween(AppMotion.DURATION_FAST, easing = AppMotion.EmphasizedAccelerate)) +
-                    shrinkVertically(tween(AppMotion.DURATION_FAST, easing = AppMotion.EmphasizedAccelerate)),
-            ) {
-                Text(
-                    text = card.exampleKana,
-                    style = MaterialTheme.typography.bodySmall.scaledBy(scaleFactor),
-                    color = MaterialTheme.colorScheme.primary.copy(alpha = 0.82f),
-                )
-            }
 
             AnimatedVisibility(
                 visible = !isContentMasked && card.exampleTranslation.isNotBlank(),
@@ -1119,16 +1116,15 @@ internal fun TextStyle.scaledBy(multiplier: Float): TextStyle {
 }
 
 /**
- * Highlights occurrences of [targetTerm] inside [sentence], gracefully stripping grammar markers
- * like leading `〜` / `～` or parenthetical notes so workplace expressions match accurately.
+ * Finds character index ranges where [targetTerm] appears inside [sentence],
+ * gracefully stripping grammar markers like leading `〜` / `～`, parenthetical notes,
+ * and slash-separated variants.
  */
-internal fun buildHighlightedExample(
+internal fun findExampleHighlightRanges(
     sentence: String,
     targetTerm: String,
-    highlightBg: Color,
-    highlightText: Color,
-): AnnotatedString {
-    if (sentence.isBlank() || targetTerm.isBlank()) return AnnotatedString(sentence)
+): List<IntRange> {
+    if (sentence.isBlank() || targetTerm.isBlank()) return emptyList()
 
     val cleanedCandidates = buildList {
         val raw = targetTerm.trim()
@@ -1160,7 +1156,20 @@ internal fun buildHighlightedExample(
         }
         if (matchedRanges.isNotEmpty()) break
     }
+    return matchedRanges
+}
 
+/**
+ * Highlights occurrences of [targetTerm] inside [sentence], gracefully stripping grammar markers
+ * like leading `〜` / `～` or parenthetical notes so workplace expressions match accurately.
+ */
+internal fun buildHighlightedExample(
+    sentence: String,
+    targetTerm: String,
+    highlightBg: Color,
+    highlightText: Color,
+): AnnotatedString {
+    val matchedRanges = findExampleHighlightRanges(sentence, targetTerm)
     if (matchedRanges.isEmpty()) return AnnotatedString(sentence)
 
     return buildAnnotatedString {
