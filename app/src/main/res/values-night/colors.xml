@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <color name="app_window_background">#0E131F</color>
     <color name="widget_surface">#131927</color>
     <color name="widget_stroke">#28334A</color>
     <color name="widget_badge_bg">#1E2942</color>

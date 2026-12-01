@@ -22,6 +22,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.dp
 import com.example.data.AppLocaleManager
+import com.example.data.AppThemeManager
 import com.example.data.CardJsonCodec
 import com.example.data.LocalAppLanguage
 import com.example.data.SampleTestDataProvider
@@ -42,7 +43,9 @@ import com.example.ui.screens.TodayCardsScreen
 import com.example.ui.theme.ItJapaneseCardsTheme
 import com.example.viewmodel.StudyUiState
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -656,4 +659,81 @@ class SettingsAndMotionUiTest {
         composeTestRule.onNodeWithText(cards[1].targetTerm).assertIsDisplayed()
         assertEquals(1, uiState.favoriteReviewInitialIndex)
     }
+
+    @Test
+    fun `today screen shows calm loading placeholder during initial load and never flashes empty state`() {
+        val today = CardJsonCodec.todayDateString()
+        val cards = SampleTestDataProvider.buildSampleCards().take(2).mapIndexed { idx, card ->
+            card.copy(createdDate = today, createdAtMillis = 2000L - idx)
+        }
+        var uiState by mutableStateOf(
+            StudyUiState(
+                isLoadingInitial = true,
+                todayDate = today,
+                allCards = emptyList(),
+                isOnline = false,
+            ).withRefreshedMemo(),
+        )
+
+        composeTestRule.setContent {
+            ItJapaneseCardsTheme(darkTheme = false) {
+                TodayCardsScreen(
+                    uiState = uiState,
+                    speakingText = null,
+                    onToggleGlobalKana = {},
+                    onToggleRecallMask = {},
+                    onToggleGeneratorPanel = {},
+                    onToggleTrendExpanded = {},
+                    onToggleQuickSwipeMark = {},
+                    onSelectScenario = {},
+                    onSelectBatchCount = {},
+                    onUpdatePasteSourceText = {},
+                    onSetAutoFavoritePastedCards = {},
+                    onGenerateCards = {},
+                    onExtractCardsFromPastedText = {},
+                    onDrawOfflineCards = {},
+                    onSpeakJapanese = {},
+                    onSelectQuizOption = { _, _ -> },
+                    onResetQuiz = {},
+                    onToggleMastered = {},
+                    onSetCardMastered = { _, _ -> },
+                    onToggleFavorite = {},
+                    onSavePersonalNote = { _, _ -> },
+                    onStartDueReview = {},
+                    onExitHistoryReview = {},
+                    onGoToSettings = {},
+                    onOpenDeckBrowser = {},
+                    onOpenDailySummary = {},
+                    onRefreshDailySummary = {},
+                    onDismissDailySummary = {},
+                )
+            }
+        }
+
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("today_initial_loading_placeholder").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("empty_draw_offline_button").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("offline_status_banner").assertDoesNotExist()
+
+        uiState = uiState.copy(
+            isLoadingInitial = false,
+            allCards = cards,
+        ).withRefreshedMemo()
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithTag("today_initial_loading_placeholder").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("today_cards_pager").assertIsDisplayed()
+        composeTestRule.onNodeWithText(cards.first().targetTerm).assertIsDisplayed()
+    }
+
+    @Test
+    fun `app theme manager resolves dark theme consistently for light dark and system modes`() {
+        assertFalse(AppThemeManager.resolveDarkTheme(AppThemeMode.LIGHT, isSystemDark = true))
+        assertFalse(AppThemeManager.resolveDarkTheme(AppThemeMode.LIGHT, isSystemDark = false))
+        assertTrue(AppThemeManager.resolveDarkTheme(AppThemeMode.DARK, isSystemDark = false))
+        assertTrue(AppThemeManager.resolveDarkTheme(AppThemeMode.DARK, isSystemDark = true))
+        assertTrue(AppThemeManager.resolveDarkTheme(AppThemeMode.SYSTEM, isSystemDark = true))
+        assertFalse(AppThemeManager.resolveDarkTheme(AppThemeMode.SYSTEM, isSystemDark = false))
+    }
 }
+

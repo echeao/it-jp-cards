@@ -27,10 +27,10 @@ app/src/main/
 │   ├── font/                            # 本地字体：plus_jakarta_sans.ttf, jetbrains_mono.ttf
 │   ├── layout/                          # widget_daily_study.xml（零依赖原生桌面小组件 RemoteViews 布局）
 │   ├── mipmap-*/                        # 自适应启动器图标各分辨率资源
-│   ├── values/ & values-ja/ & values-night/ # strings.xml（简体中文/日本語 1:1 镜像）, themes.xml, colors.xml（含桌面小组件日/夜配色）
+│   ├── values/ & values-ja/ & values-night/ # strings.xml（简体中文/日本語 1:1 镜像）, themes.xml（浅/深双套冷启动窗口与 Android 12+ SplashScreen 底色对齐）, colors.xml（含 app_window_background 与桌面小组件日/夜配色）
 │   └── xml/                             # backup_rules.xml, data_extraction_rules.xml, daily_study_widget_info.xml
 └── java/com/example/
-    ├── MainActivity.kt                  # 单 Activity 入口（singleTop，支持桌面小组件深链 EXTRA_WIDGET_CARD_ID）、Edge-to-Edge、主题/语言 CompositionLocalProvider 无重建热切换、无顶栏 Scaffold + 顶层 StationeryToastHost 悬浮提示、零残影底栏穿透过渡、TTS 生命周期、BackHandler
+    ├── MainActivity.kt                  # 单 Activity 入口（singleTop + configChanges="uiMode"，支持桌面小组件深链 EXTRA_WIDGET_CARD_ID）、首帧前主题对齐 Edge-to-Edge/WindowBackground、OnPreDrawListener（350ms 超时兜底）冷启动 Splash 轻停留、同步首值主题/语言 CompositionLocalProvider 无重建热切换、无顶栏 Scaffold + 顶层 StationeryToastHost、零残影底栏穿透过渡、TTS 生命周期、BackHandler
     ├── model/
     │   └── StudyModels.kt               # 全应用不可变数据模型与枚举（StudyCard 含 SRS/个人备注/updatedAtMillis、FolderSyncStatus/SyncableSettings、AppLanguage/ResolvedAppLanguage、HistoryFilter 含 DUE/MISTAKES、GeminiModelOptions 官方预设/自定义清洗与四档动态批量配置 GeminiModelBatchProfile）
     ├── viewmodel/
@@ -39,6 +39,7 @@ app/src/main/
     │   └── StudyCardOperations.kt       # SRS 排期计算、到期/错题/场景多维过滤、卡片合并去重、大批量去重与 5+溢流拆分（deduplicateBatchAndSplit）、专注复习快照与中/日双语日期/SRS/7 日趋势纯函数
     ├── data/
     │   ├── AppLocaleManager.kt          # 中/日多语言解析（SYSTEM/ZH/JA）、LocalAppLanguage CompositionLocal、非 Compose localizedContext 构造与全量枚举/批量档位 @StringRes 映射
+    │   ├── AppThemeManager.kt           # 浅/深色主题统一解析及 Android 12+ UiModeManager.setApplicationNightMode 每应用夜间模式系统同步（确保冷启动 StartingWindow/SplashScreen 与应用内主题一致）
     │   ├── CardJsonCodec.kt             # StudyCard 与 JSON 的双向编解码（含可选 updated_at_millis）、Gemini 响应容错解析及中/日双语 MAX_TOKENS 截断检测
     │   ├── CardStorage.kt               # 主卡片库持久化（filesDir/study_cards.json 原子写）与导入去重合并
     │   ├── LocalFolderSyncCodec.kt      # 本地文件夹同步快照编解码（严格排除 API Key 与本机音色 ID、15 MB 大小熔断与 Schema 校验）、90 天删除墓碑清理及确定性智能合并引擎（mergeSnapshots）

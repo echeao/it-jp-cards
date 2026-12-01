@@ -10,6 +10,7 @@ import androidx.lifecycle.viewModelScope
 import com.example.R
 import com.example.data.AiQuotaTracker
 import com.example.data.AppLocaleManager
+import com.example.data.AppThemeManager
 import com.example.data.CardJsonCodec
 import com.example.data.CardStorage
 import com.example.data.FolderReadResult
@@ -180,6 +181,7 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
                 isOnline = networkMonitor.isOnline.value,
             ).withComputedWeeklyStats(resolvedLang)
         }
+        AppThemeManager.syncSystemNightMode(getApplication(), settings.themeMode)
 
         if (settings.reminderEnabled) {
             DailyReminderScheduler.scheduleDailyReminder(
@@ -362,6 +364,7 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
 
     fun selectThemeMode(mode: AppThemeMode) {
         settingsStorage.saveThemeMode(mode)
+        AppThemeManager.syncSystemNightMode(getApplication(), mode)
         updateState { it.copy(themeMode = mode) }
         scheduleFolderAutoSync()
     }
@@ -2396,6 +2399,10 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
 
                     if (mergeResult.anyLocalChange) {
                         if (mergeResult.localSettingsChanged) {
+                            AppThemeManager.syncSystemNightMode(
+                                getApplication(),
+                                mergeResult.mergedSnapshot.settings.themeMode,
+                            )
                             ReminderNotificationHelper.ensureChannel(getApplication())
                         }
                         DailyStudyWidgetProvider.requestWidgetUpdate(getApplication())

@@ -9,6 +9,7 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -99,6 +100,7 @@ import kotlinx.coroutines.launch
 import kotlin.math.absoluteValue
 
 private enum class TodayBodyMode {
+    LOADING,
     GENERATING,
     EMPTY,
     CARDS,
@@ -401,8 +403,8 @@ fun TodayCardsScreen(
                         }
 
                         // ==================== 单槽位智能状态微条（最多显示 1 条，杜绝多层叠压） ====================
-                        val showDueBanner = uiState.dueReviewCount > 0
-                        val showOfflineOnlyBanner = !showDueBanner && !uiState.isOnline
+                        val showDueBanner = !uiState.isLoadingInitial && uiState.dueReviewCount > 0
+                        val showOfflineOnlyBanner = !uiState.isLoadingInitial && !showDueBanner && !uiState.isOnline
 
                         AnimatedVisibility(
                             visible = showDueBanner || showOfflineOnlyBanner,
@@ -521,6 +523,7 @@ fun TodayCardsScreen(
 
                         // ==================== 主内容区（超大主卡视口） ====================
                         val bodyMode = when {
+                            uiState.isLoadingInitial -> TodayBodyMode.LOADING
                             uiState.isGenerating -> TodayBodyMode.GENERATING
                             todayCards.isEmpty() -> TodayBodyMode.EMPTY
                             else -> TodayBodyMode.CARDS
@@ -528,13 +531,29 @@ fun TodayCardsScreen(
 
                         AnimatedContent(
                             targetState = bodyMode,
-                            transitionSpec = { AppMotion.stateRevealTransform(reducedMotion = reducedMotion) },
+                            transitionSpec = {
+                                if (initialState == TodayBodyMode.LOADING) {
+                                    fadeIn(tween(if (reducedMotion) 0 else 120)) togetherWith
+                                        fadeOut(tween(if (reducedMotion) 0 else 80))
+                                } else {
+                                    AppMotion.stateRevealTransform(reducedMotion = reducedMotion)
+                                }
+                            },
                             modifier = Modifier
                                 .weight(1f)
                                 .fillMaxWidth(),
                             label = "today_body_mode_transition",
                         ) { mode ->
                             when (mode) {
+                                TodayBodyMode.LOADING -> {
+                                    InitialTodayLoadingPlaceholder(
+                                        isDarkSurface = isDarkSurface,
+                                        modifier = Modifier
+                                            .fillMaxSize()
+                                            .testTag("today_initial_loading_placeholder"),
+                                    )
+                                }
+
                                 TodayBodyMode.GENERATING -> {
                                     Box(
                                         modifier = Modifier
@@ -1030,3 +1049,96 @@ private fun TodayFloatingStudyDock(
         }
     }
 }
+
+/**
+ * 冷启动极端慢盘兜底（超过首帧拦截超时）时的静谧文具风占位卡片，避免误闪「今日还没有卡片」空状态。
+ */
+@Composable
+private fun InitialTodayLoadingPlaceholder(
+    isDarkSurface: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier = modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Surface(
+            shape = RoundedCornerShape(24.dp),
+            color = MaterialTheme.colorScheme.surface,
+            border = BorderStroke(
+                width = 0.85.dp,
+                color = MaterialTheme.colorScheme.outlineVariant.copy(
+                    alpha = if (isDarkSurface) 0.40f else 0.55f,
+                ),
+            ),
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth(),
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = 20.dp, vertical = 22.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .width(96.dp)
+                        .height(22.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.72f)),
+                )
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth(0.68f)
+                        .height(34.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.65f)),
+                )
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth(0.46f)
+                        .height(18.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.78f)),
+                )
+                Spacer(modifier = Modifier.height(6.dp))
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(1.dp)
+                        .background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)),
+                )
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(78.dp)
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(MaterialTheme.colorScheme.surfaceContainerLow),
+                )
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth(0.84f)
+                        .height(18.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.68f)),
+                )
+            }
+        }
+        Surface(
+            shape = RoundedCornerShape(22.dp),
+            color = MaterialTheme.colorScheme.surface,
+            border = BorderStroke(
+                width = 0.85.dp,
+                color = MaterialTheme.colorScheme.outlineVariant.copy(
+                    alpha = if (isDarkSurface) 0.35f else 0.48f,
+                ),
+            ),
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(52.dp)
+                .padding(bottom = 2.dp),
+        ) {}
+    }
+}
+

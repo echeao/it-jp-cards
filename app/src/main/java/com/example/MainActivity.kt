@@ -2,8 +2,14 @@ package com.example
 
 import android.app.Activity
 import android.content.Intent
+import android.graphics.Color as AndroidColor
+import android.graphics.drawable.ColorDrawable
 import android.os.Bundle
+import android.os.SystemClock
+import android.view.View
+import android.view.ViewTreeObserver
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalActivityResultRegistryOwner
 import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
@@ -23,6 +29,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.History
@@ -58,6 +65,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -67,6 +75,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import com.example.data.AppLocaleManager
+import com.example.data.AppThemeManager
 import com.example.data.LocalAppLanguage
 import com.example.model.AppLanguage
 import com.example.model.AppTab
@@ -83,20 +92,45 @@ import com.example.ui.screens.HistoryScreen
 import com.example.ui.screens.SettingsScreen
 import com.example.ui.screens.TodayCardsScreen
 import com.example.ui.theme.AppMotion
+import com.example.ui.theme.BackgroundDark
+import com.example.ui.theme.BackgroundLight
 import com.example.ui.theme.ItJapaneseCardsTheme
 import com.example.ui.theme.LocalReducedMotion
 import com.example.viewmodel.StudyViewModel
 import com.example.widget.DailyStudyWidgetProvider
 
 class MainActivity : ComponentActivity() {
+    private val studyViewModel: StudyViewModel by lazy {
+        ViewModelProvider(this)[StudyViewModel::class.java]
+    }
     private val _pendingWidgetCardId = MutableStateFlow<String?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        val viewModel = studyViewModel
+        val initialDarkTheme = AppThemeManager.resolveDarkTheme(
+            context = this,
+            themeMode = viewModel.uiState.value.themeMode,
+        )
+        val systemBarStyle = if (initialDarkTheme) {
+            SystemBarStyle.dark(AndroidColor.TRANSPARENT)
+        } else {
+            SystemBarStyle.light(AndroidColor.TRANSPARENT, AndroidColor.TRANSPARENT)
+        }
+        enableEdgeToEdge(
+            statusBarStyle = systemBarStyle,
+            navigationBarStyle = systemBarStyle,
+        )
+        window.setBackgroundDrawable(
+            ColorDrawable(
+                if (initialDarkTheme) BackgroundDark.toArgb() else BackgroundLight.toArgb(),
+            ),
+        )
         extractWidgetCardIntent(intent)
-        enableEdgeToEdge()
+        attachStartupSplashPreDrawGuard(viewModel)
         setContent {
             ItJapaneseCardsRoot(
+                viewModel = viewModel,
                 pendingWidgetCardIdFlow = _pendingWidgetCardId.asStateFlow(),
                 onConsumeWidgetCardId = { _pendingWidgetCardId.value = null },
             )
@@ -115,6 +149,37 @@ class MainActivity : ComponentActivity() {
             _pendingWidgetCardId.value = cardId
         }
     }
+
+    private fun attachStartupSplashPreDrawGuard(viewModel: StudyViewModel) {
+        if (!viewModel.uiState.value.isLoadingInitial) return
+        val contentView = findViewById<View>(android.R.id.content) ?: return
+        val startElapsedMs = SystemClock.elapsedRealtime()
+        val timeoutFallback = Runnable {
+            if (!isFinishing && !isDestroyed) {
+                contentView.invalidate()
+            }
+        }
+        val preDrawListener = object : ViewTreeObserver.OnPreDrawListener {
+            override fun onPreDraw(): Boolean {
+                val ready = !viewModel.uiState.value.isLoadingInitial ||
+                    (SystemClock.elapsedRealtime() - startElapsedMs >= STARTUP_PRE_DRAW_TIMEOUT_MS)
+                if (ready) {
+                    contentView.removeCallbacks(timeoutFallback)
+                    if (contentView.viewTreeObserver.isAlive) {
+                        contentView.viewTreeObserver.removeOnPreDrawListener(this)
+                    }
+                    return true
+                }
+                return false
+            }
+        }
+        contentView.viewTreeObserver.addOnPreDrawListener(preDrawListener)
+        contentView.postDelayed(timeoutFallback, STARTUP_PRE_DRAW_TIMEOUT_MS + 16L)
+    }
+
+    companion object {
+        private const val STARTUP_PRE_DRAW_TIMEOUT_MS = 350L
+    }
 }
 
 @Composable
@@ -123,13 +188,15 @@ fun ItJapaneseCardsRoot(
     pendingWidgetCardIdFlow: StateFlow<String?> = remember { MutableStateFlow(null) },
     onConsumeWidgetCardId: () -> Unit = {},
 ) {
-    // 仅订阅 themeMode / appLanguage 切片，避免搜索输入、朗读状态等局部变动触发根部主题与系统栏频繁重组
+    // 仅订阅 themeMode / appLanguage 切片，并以 ViewModel 同步加载的真实首值为初值，彻底消除首帧错色/闪烁
+    val initialThemeMode = remember(viewModel) { viewModel.uiState.value.themeMode }
+    val initialAppLanguage = remember(viewModel) { viewModel.uiState.value.appLanguage }
     val themeMode by remember(viewModel) {
         viewModel.uiState.map { it.themeMode }.distinctUntilChanged()
-    }.collectAsStateWithLifecycle(initialValue = AppThemeMode.SYSTEM)
+    }.collectAsStateWithLifecycle(initialValue = initialThemeMode)
     val appLanguage by remember(viewModel) {
         viewModel.uiState.map { it.appLanguage }.distinctUntilChanged()
-    }.collectAsStateWithLifecycle(initialValue = AppLanguage.SYSTEM)
+    }.collectAsStateWithLifecycle(initialValue = initialAppLanguage)
 
     val baseContext = LocalContext.current
     val baseConfig = LocalConfiguration.current
@@ -145,18 +212,21 @@ fun ItJapaneseCardsRoot(
         AppLocaleManager.resolve(appLanguage, AppLocaleManager.systemLocaleFrom(baseContext))
     }
 
-    val systemDark = isSystemInDarkTheme()
-    val useDarkTheme = when (themeMode) {
-        AppThemeMode.SYSTEM -> systemDark
-        AppThemeMode.LIGHT -> false
-        AppThemeMode.DARK -> true
-    }
+    val useDarkTheme = AppThemeManager.resolveDarkTheme(
+        themeMode = themeMode,
+        isSystemDark = isSystemInDarkTheme(),
+    )
 
     val view = LocalView.current
     if (!view.isInEditMode) {
         SideEffect {
             val window = (view.context as? Activity)?.window
             if (window != null) {
+                window.setBackgroundDrawable(
+                    ColorDrawable(
+                        if (useDarkTheme) BackgroundDark.toArgb() else BackgroundLight.toArgb(),
+                    ),
+                )
                 val controller = WindowCompat.getInsetsController(window, view)
                 controller.isAppearanceLightStatusBars = !useDarkTheme
                 controller.isAppearanceLightNavigationBars = !useDarkTheme

@@ -16,9 +16,10 @@
 
 ### 主题配色（`ui/theme/Color.kt` & `Theme.kt`）
 
-- 默认 `dynamicColor = false`，始终使用精心调教的品牌双主题色板（支持设置页切换 跟随系统 / 浅色 / 深色，并同步 `WindowCompat` 状态栏与导航栏明暗图标）：
+- 默认 `dynamicColor = false`，始终使用精心调教的品牌双主题色板（支持设置页切换 跟随系统 / 浅色 / 深色，并同步 `WindowCompat` 状态栏与导航栏明暗图标及 `windowBackground`）：
   - **浅色（Tokyo Tech Stationery）**：主色靛蓝 `#1E3A8A`、辅助色薄荷青 `#0F766E`（已掌握/正确反馈）、强调色暖珊瑚 `#C84B31`（解析/待复习）、和纸米白背景 `#F6F7FB`、纯白卡片 `#FFFFFF`、极细冷灰描边 `#D5DCE8`。
   - **深色（Midnight Indigo-Slate）**：主色淡靛蓝 `#9FB8FF`、辅助色明青 `#5EEAD4`、强调色柔和珊瑚 `#FFB4A3`、午夜蓝灰背景 `#0E131F`、卡片表面 `#131927`。
+- **冷启动零割裂衔接（XML + 系统 SplashScreen + Compose 首帧对齐）**：`values/themes.xml`（`DeviceDefault.Light.NoActionBar`）与 `values-night/themes.xml`（`DeviceDefault.NoActionBar`）分别绑定 `app_window_background`（`#F6F7FB` / `#0E131F`）与 Android 12+ `windowSplashScreenBackground`，`AppThemeManager` 同步系统每应用夜间模式，`MainActivity` 在首帧前设置匹配主题的 `SystemBarStyle`、`windowBackground` 与 `OnPreDrawListener`（350ms 安全超时），且 `ItJapaneseCardsRoot` 以 `viewModel.uiState.value` 为同步初值，确保从系统启动窗直达内容零黑屏、零先暗后亮闪烁。
 
 ### 四大职场场景语义色（`ui/theme/ScenarioStyle.kt`）
 
@@ -61,7 +62,7 @@
   - **「原文解析先审后存」底部弹窗（`ParsedCardsReviewSheet`）**：`RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)` 全双语（简体中文 / 日本語）模态列表，顶栏展示共解析张数、带 `RollingCounterText` 与语义合并的已选计数胶囊（`parsed_review_selected_count`，注意 `.testTag(...)` 必须置于 `.clearAndSetSemantics` 之前）及全选/清空按钮；候选词卡延续 `0.85dp` 细描边和纸风格（未勾选淡化至 `0.60f` 透明度），分类胶囊采用 `weight(1f, fill = false)` 防截断确保「库中已有 / 登録済」重复徽标在 `320dp` 窄屏始终单行完整可见，点击卡片原地 `AnimatedVisibility` 展开完整例句/高亮、暖珊瑚逻辑剖析与精简自测题预览并支持一键 TTS 试听；底部吸底固定「自动加入收藏夹」开关与「放弃（保留原文草稿）/ 加入今日学习（N 张）」双键操作栏。
   - **「近七日学习趋势」底部弹窗（`WeeklyTrendBottomSheet`）**：内置 3 列等宽统计条（连续学习 / 本周掌握 / 日均掌握）+ 64dp 高平滑曲线图 + 7 日进度环，点按任意日期实时更新右上角明细胶囊。
 - **悬浮式学习底坞（`TodayFloatingStudyDock`）**：取消紧贴全局 `NavigationBar` 的实心全宽底栏，改为左右内缩 `14.dp`、底部留白 `10.dp` 的 `RoundedCornerShape(22.dp)` 极细描边悬浮药丸坞；左侧 `< 1/5 >` 滚动页码导航，中部 `0.75dp` 竖向发丝分割线，右侧统一排列 `假名`、`遮罩`、`划卡/滑页` 三枚同构轻开关。
-- **空状态主次规范（`EmptyTodayState`）**：取消底部反直觉全宽小结栏，主视觉聚焦「抽取今日 N 张」主按钮，下方仅保留「自定义 / 粘贴原文」与「今日小结」两个轻文字入口。
+- **空状态主次规范（`EmptyTodayState`）与冷启动防闪空态占位（`InitialTodayLoadingPlaceholder`）**：`uiState.isLoadingInitial == true` 期间主内容区处于 `TodayBodyMode.LOADING`（并抑制状态微条），配合 `MainActivity` 的 Splash 首帧停留与极慢盘兜底静谧文具占位卡片（`today_initial_loading_placeholder`，离开 `LOADING` 走 120ms/80ms 轻快淡出），绝不误闪空状态；真实无卡时空状态取消底部反直觉全宽小结栏，主视觉聚焦「抽取今日 N 张」主按钮，下方仅保留「自定义 / 粘贴原文」与「今日小结」两个轻文字入口。
 
 ### 双段式编辑感闪卡（`FlashcardView.kt` & `FlashcardSections.kt`）
 

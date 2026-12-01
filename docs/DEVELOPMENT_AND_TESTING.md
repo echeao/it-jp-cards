@@ -122,6 +122,7 @@ python3 scripts/generate_bundled_audio.py --engine edge --edge-voice ja-JP-Nanam
 - `scenario_dropdown`、`batch_count_segmented`、`batch_count_<5|8|10|12|15|20>`（按所选模型档位动态渲染，已移除 `1`/`3`）、`generator_batch_tier_hint`
 - `offline_draw_primary_button`、`generate_cards_button`、`generator_ai_quota_strip`、`today_open_deck_browser_button`、`goto_settings_inline_button`
 - `paste_source_input`、`clear_paste_source_button`、`paste_auto_mode_hint`（已移除手动张数选择器 `paste_extract_count_segmented`）、`auto_favorite_pasted_switch`、`extract_from_text_button`
+- `today_initial_loading_placeholder` — 初始读盘兜底静谧文具占位卡片（`isLoadingInitial == true` 时替代空态渲染）
 - `empty_draw_offline_button`、`empty_goto_settings_button` — 空状态主抽卡与配置入口按钮
 - `today_cards_pager` — `HorizontalPager` 容器
 - `swipeable_mark_container_<cardId>` — 单卡左右划卡容器
