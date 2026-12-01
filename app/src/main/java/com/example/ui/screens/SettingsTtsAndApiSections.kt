@@ -27,8 +27,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.DeleteSweep
-import androidx.compose.material.icons.rounded.FileDownload
-import androidx.compose.material.icons.rounded.FileUpload
 import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.SettingsVoice
 import androidx.compose.material3.DropdownMenuItem
@@ -612,33 +610,3 @@ internal fun SettingsVoiceSheetContent(
     }
 }
 
-@Composable
-internal fun SettingsBackupSheetContent(
-    totalCards: Int,
-    onRequestExportBackup: () -> Unit,
-    onRequestImportBackup: () -> Unit,
-) {
-    SettingsSheetContainer(
-        title = stringResource(R.string.settings_row_backup_restore),
-        modifier = Modifier.testTag("backup_sheet_content"),
-    ) {
-        SettingsGroupCard {
-            SettingsValueRow(
-                icon = Icons.Rounded.FileUpload,
-                title = stringResource(R.string.settings_backup_export),
-                valueText = stringResource(R.string.unit_cards, totalCards),
-                isMonoValue = true,
-                onClick = onRequestExportBackup,
-                modifier = Modifier.testTag("export_json_button"),
-            )
-            SettingsInsetDivider()
-            SettingsValueRow(
-                icon = Icons.Rounded.FileDownload,
-                title = stringResource(R.string.settings_backup_import_merge),
-                valueText = stringResource(R.string.settings_backup_auto_dedup),
-                onClick = onRequestImportBackup,
-                modifier = Modifier.testTag("import_json_button"),
-            )
-        }
-    }
-}

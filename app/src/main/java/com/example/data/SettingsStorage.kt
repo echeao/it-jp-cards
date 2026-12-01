@@ -11,6 +11,7 @@ import com.example.model.ReadingFontScale
 import com.example.model.StudyScenario
 import com.example.model.TtsPlaybackMode
 import com.example.model.TtsSpeechSpeed
+import com.example.model.SyncableSettings
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -31,7 +32,15 @@ data class AppSettings(
     val ttsPlaybackMode: TtsPlaybackMode = TtsPlaybackMode.AUTO,
     val geminiTtsVoice: GeminiTtsVoice = GeminiTtsVoice.KORE,
     val isRecallMaskEnabled: Boolean = false,
+    val isQuickSwipeMarkEnabled: Boolean = true,
+    val autoFavoritePastedCards: Boolean = true,
     val demoDataSeeded: Boolean = false,
+    val settingsUpdatedAtMillis: Long = 0L,
+    val folderSyncTreeUri: String = "",
+    val folderSyncDisplayName: String = "",
+    val folderSyncAutoEnabled: Boolean = true,
+    val folderSyncLastSyncedAtMillis: Long = 0L,
+    val folderSyncLastRemoteModifiedMillis: Long = 0L,
 )
 
 class SettingsStorage(context: Context) {
@@ -94,19 +103,69 @@ class SettingsStorage(context: Context) {
             ttsPlaybackMode = TtsPlaybackMode.fromNameOrDefault(prefs.getString(KEY_TTS_PLAYBACK_MODE, null)),
             geminiTtsVoice = GeminiTtsVoice.fromNameOrDefault(prefs.getString(KEY_GEMINI_TTS_VOICE, null)),
             isRecallMaskEnabled = prefs.getBoolean(KEY_RECALL_MASK_ENABLED, false),
+            isQuickSwipeMarkEnabled = prefs.getBoolean(KEY_QUICK_SWIPE_MARK_ENABLED, true),
+            autoFavoritePastedCards = prefs.getBoolean(KEY_AUTO_FAVORITE_PASTED_CARDS, true),
             demoDataSeeded = prefs.getBoolean(KEY_DEMO_DATA_SEEDED, false),
+            settingsUpdatedAtMillis = prefs.getLong(KEY_SETTINGS_UPDATED_AT, 0L).coerceAtLeast(0L),
+            folderSyncTreeUri = prefs.getString(KEY_FOLDER_SYNC_TREE_URI, "").orEmpty(),
+            folderSyncDisplayName = prefs.getString(KEY_FOLDER_SYNC_DISPLAY_NAME, "").orEmpty(),
+            folderSyncAutoEnabled = prefs.getBoolean(KEY_FOLDER_SYNC_AUTO_ENABLED, true),
+            folderSyncLastSyncedAtMillis = prefs.getLong(KEY_FOLDER_SYNC_LAST_SYNCED_AT, 0L).coerceAtLeast(0L),
+            folderSyncLastRemoteModifiedMillis = prefs.getLong(KEY_FOLDER_SYNC_LAST_REMOTE_MOD, 0L).coerceAtLeast(0L),
         )
+    }
+
+    fun loadSettingsUpdatedAtMillis(): Long =
+        prefs.getLong(KEY_SETTINGS_UPDATED_AT, 0L).coerceAtLeast(0L)
+
+    fun touchSettingsUpdatedAt(nowMillis: Long = System.currentTimeMillis()) {
+        prefs.edit().putLong(KEY_SETTINGS_UPDATED_AT, nowMillis).apply()
+    }
+
+    /**
+     * 原子写入从同步文件夹恢复的常规设置，严格不触碰 `secretPrefs` 中的 API Key 与本机 TTS 音色 ID。
+     */
+    fun applySyncedSettings(
+        synced: SyncableSettings,
+        updatedAtMillis: Long,
+    ) {
+        val safeModel = GeminiModelOptions.sanitizeModelName(synced.modelName)
+        val safeBatch = synced.dailyBatchCount.coerceIn(
+            GeminiModelOptions.DEFAULT_BATCH_COUNT,
+            GeminiModelOptions.MAX_BATCH_COUNT,
+        )
+        prefs.edit()
+            .putString(KEY_MODEL_NAME, safeModel)
+            .putInt(KEY_BATCH_COUNT, safeBatch)
+            .putString(KEY_SCENARIO, synced.selectedScenario.name)
+            .putBoolean(KEY_SHOW_KANA, synced.showKana)
+            .putBoolean(KEY_RECALL_MASK_ENABLED, synced.isRecallMaskEnabled)
+            .putString(KEY_APP_LANGUAGE, synced.appLanguage.name)
+            .putString(KEY_THEME_MODE, synced.themeMode.name)
+            .putString(KEY_FONT_SCALE, synced.fontScale.name)
+            .putString(KEY_TTS_SPEED, synced.ttsSpeechSpeed.name)
+            .putString(KEY_TTS_PLAYBACK_MODE, synced.ttsPlaybackMode.name)
+            .putString(KEY_GEMINI_TTS_VOICE, synced.geminiTtsVoice.name)
+            .putBoolean(KEY_REMINDER_ENABLED, synced.reminderEnabled)
+            .putInt(KEY_REMINDER_HOUR, synced.reminderHour.coerceIn(0, 23))
+            .putInt(KEY_REMINDER_MINUTE, synced.reminderMinute.coerceIn(0, 59))
+            .putLong(KEY_SETTINGS_UPDATED_AT, updatedAtMillis.coerceAtLeast(0L))
+            .apply()
     }
 
     fun saveApiConfig(apiKey: String, modelName: String) {
         val normalizedModel = GeminiModelOptions.sanitizeModelName(modelName)
+        val prevModel = prefs.getString(KEY_MODEL_NAME, GeminiModelOptions.DEFAULT_MODEL)
         secretPrefs.edit()
             .putString(KEY_API_KEY, apiKey.trim())
             .apply()
-        prefs.edit()
+        val editor = prefs.edit()
             .putString(KEY_MODEL_NAME, normalizedModel)
             .remove(KEY_API_KEY)
-            .apply()
+        if (prevModel != normalizedModel) {
+            editor.putLong(KEY_SETTINGS_UPDATED_AT, System.currentTimeMillis())
+        }
+        editor.apply()
     }
 
     fun loadQuotaLedger(
@@ -171,48 +230,90 @@ class SettingsStorage(context: Context) {
     }
 
     fun saveShowKana(showKana: Boolean) {
-        prefs.edit().putBoolean(KEY_SHOW_KANA, showKana).apply()
+        prefs.edit()
+            .putBoolean(KEY_SHOW_KANA, showKana)
+            .putLong(KEY_SETTINGS_UPDATED_AT, System.currentTimeMillis())
+            .apply()
     }
 
     fun saveRecallMaskEnabled(enabled: Boolean) {
-        prefs.edit().putBoolean(KEY_RECALL_MASK_ENABLED, enabled).apply()
+        prefs.edit()
+            .putBoolean(KEY_RECALL_MASK_ENABLED, enabled)
+            .putLong(KEY_SETTINGS_UPDATED_AT, System.currentTimeMillis())
+            .apply()
+    }
+
+    /** 仅保留在本机，不更新同步时间戳、不写入本地同步文件夹快照。 */
+    fun saveQuickSwipeMarkEnabled(enabled: Boolean) {
+        prefs.edit()
+            .putBoolean(KEY_QUICK_SWIPE_MARK_ENABLED, enabled)
+            .apply()
+    }
+
+    /** 仅保留在本机，不更新同步时间戳、不写入本地同步文件夹快照。 */
+    fun saveAutoFavoritePastedCards(enabled: Boolean) {
+        prefs.edit()
+            .putBoolean(KEY_AUTO_FAVORITE_PASTED_CARDS, enabled)
+            .apply()
     }
 
     fun saveBatchCount(count: Int) {
         if (count in GeminiModelOptions.DEFAULT_BATCH_COUNT..GeminiModelOptions.MAX_BATCH_COUNT) {
-            prefs.edit().putInt(KEY_BATCH_COUNT, count).apply()
+            prefs.edit()
+                .putInt(KEY_BATCH_COUNT, count)
+                .putLong(KEY_SETTINGS_UPDATED_AT, System.currentTimeMillis())
+                .apply()
         }
     }
 
     fun saveSelectedScenario(scenario: StudyScenario) {
-        prefs.edit().putString(KEY_SCENARIO, scenario.name).apply()
+        prefs.edit()
+            .putString(KEY_SCENARIO, scenario.name)
+            .putLong(KEY_SETTINGS_UPDATED_AT, System.currentTimeMillis())
+            .apply()
     }
 
     fun saveReminderEnabled(enabled: Boolean) {
-        prefs.edit().putBoolean(KEY_REMINDER_ENABLED, enabled).apply()
+        prefs.edit()
+            .putBoolean(KEY_REMINDER_ENABLED, enabled)
+            .putLong(KEY_SETTINGS_UPDATED_AT, System.currentTimeMillis())
+            .apply()
     }
 
     fun saveReminderTime(hour: Int, minute: Int) {
         prefs.edit()
             .putInt(KEY_REMINDER_HOUR, hour.coerceIn(0, 23))
             .putInt(KEY_REMINDER_MINUTE, minute.coerceIn(0, 59))
+            .putLong(KEY_SETTINGS_UPDATED_AT, System.currentTimeMillis())
             .apply()
     }
 
     fun saveThemeMode(mode: AppThemeMode) {
-        prefs.edit().putString(KEY_THEME_MODE, mode.name).apply()
+        prefs.edit()
+            .putString(KEY_THEME_MODE, mode.name)
+            .putLong(KEY_SETTINGS_UPDATED_AT, System.currentTimeMillis())
+            .apply()
     }
 
     fun saveAppLanguage(language: AppLanguage) {
-        prefs.edit().putString(KEY_APP_LANGUAGE, language.name).apply()
+        prefs.edit()
+            .putString(KEY_APP_LANGUAGE, language.name)
+            .putLong(KEY_SETTINGS_UPDATED_AT, System.currentTimeMillis())
+            .apply()
     }
 
     fun saveFontScale(scale: ReadingFontScale) {
-        prefs.edit().putString(KEY_FONT_SCALE, scale.name).apply()
+        prefs.edit()
+            .putString(KEY_FONT_SCALE, scale.name)
+            .putLong(KEY_SETTINGS_UPDATED_AT, System.currentTimeMillis())
+            .apply()
     }
 
     fun saveTtsSpeechSpeed(speed: TtsSpeechSpeed) {
-        prefs.edit().putString(KEY_TTS_SPEED, speed.name).apply()
+        prefs.edit()
+            .putString(KEY_TTS_SPEED, speed.name)
+            .putLong(KEY_SETTINGS_UPDATED_AT, System.currentTimeMillis())
+            .apply()
     }
 
     fun saveTtsPreferredVoiceId(voiceId: String) {
@@ -220,15 +321,86 @@ class SettingsStorage(context: Context) {
     }
 
     fun saveTtsPlaybackMode(mode: TtsPlaybackMode) {
-        prefs.edit().putString(KEY_TTS_PLAYBACK_MODE, mode.name).apply()
+        prefs.edit()
+            .putString(KEY_TTS_PLAYBACK_MODE, mode.name)
+            .putLong(KEY_SETTINGS_UPDATED_AT, System.currentTimeMillis())
+            .apply()
     }
 
     fun saveGeminiTtsVoice(voice: GeminiTtsVoice) {
-        prefs.edit().putString(KEY_GEMINI_TTS_VOICE, voice.name).apply()
+        prefs.edit()
+            .putString(KEY_GEMINI_TTS_VOICE, voice.name)
+            .putLong(KEY_SETTINGS_UPDATED_AT, System.currentTimeMillis())
+            .apply()
     }
 
     fun markDemoDataSeeded() {
         prefs.edit().putBoolean(KEY_DEMO_DATA_SEEDED, true).apply()
+    }
+
+    fun saveFolderSyncBinding(treeUri: String, displayName: String) {
+        prefs.edit()
+            .putString(KEY_FOLDER_SYNC_TREE_URI, treeUri)
+            .putString(KEY_FOLDER_SYNC_DISPLAY_NAME, displayName)
+            .apply()
+    }
+
+    fun clearFolderSyncBinding() {
+        prefs.edit()
+            .remove(KEY_FOLDER_SYNC_TREE_URI)
+            .remove(KEY_FOLDER_SYNC_DISPLAY_NAME)
+            .remove(KEY_FOLDER_SYNC_LAST_SYNCED_AT)
+            .remove(KEY_FOLDER_SYNC_LAST_REMOTE_MOD)
+            .apply()
+    }
+
+    fun saveFolderSyncAutoEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_FOLDER_SYNC_AUTO_ENABLED, enabled).apply()
+    }
+
+    fun saveFolderSyncTimestamps(syncedAtMillis: Long, remoteLastModifiedMillis: Long) {
+        prefs.edit()
+            .putLong(KEY_FOLDER_SYNC_LAST_SYNCED_AT, syncedAtMillis.coerceAtLeast(0L))
+            .putLong(KEY_FOLDER_SYNC_LAST_REMOTE_MOD, remoteLastModifiedMillis.coerceAtLeast(0L))
+            .apply()
+    }
+
+    fun loadFolderSyncLastRemoteModifiedMillis(): Long =
+        prefs.getLong(KEY_FOLDER_SYNC_LAST_REMOTE_MOD, 0L).coerceAtLeast(0L)
+
+    fun loadDeletedCardTombstones(): Map<String, Long> =
+        LocalFolderSyncCodec.decodeTombstonesMap(prefs.getString(KEY_DELETED_CARD_TOMBSTONES, null))
+
+    fun saveDeletedCardTombstones(tombstones: Map<String, Long>) {
+        if (tombstones.isEmpty()) {
+            prefs.edit().remove(KEY_DELETED_CARD_TOMBSTONES).apply()
+        } else {
+            prefs.edit()
+                .putString(KEY_DELETED_CARD_TOMBSTONES, LocalFolderSyncCodec.encodeTombstonesMap(tombstones))
+                .apply()
+        }
+    }
+
+    fun recordCardDeletionTombstone(termKey: String, deletedAtMillis: Long = System.currentTimeMillis()) {
+        val normalized = CardJsonCodec.normalizeTermKey(termKey)
+        if (normalized.isEmpty()) return
+        val current = LocalFolderSyncCodec.pruneExpiredTombstones(
+            loadDeletedCardTombstones(),
+            deletedAtMillis,
+        ).toMutableMap()
+        current[normalized] = maxOf(current[normalized] ?: 0L, deletedAtMillis)
+        saveDeletedCardTombstones(current)
+    }
+
+    fun clearCardDeletionTombstones(termKeys: Collection<String>) {
+        if (termKeys.isEmpty()) return
+        val current = loadDeletedCardTombstones()
+        if (current.isEmpty()) return
+        val toRemove = termKeys.map { CardJsonCodec.normalizeTermKey(it) }.toSet()
+        val filtered = current.filterKeys { it !in toRemove }
+        if (filtered.size != current.size) {
+            saveDeletedCardTombstones(filtered)
+        }
     }
 
     private companion object {
@@ -252,6 +424,15 @@ class SettingsStorage(context: Context) {
         const val KEY_TTS_PLAYBACK_MODE = "tts_playback_mode"
         const val KEY_GEMINI_TTS_VOICE = "gemini_tts_voice"
         const val KEY_RECALL_MASK_ENABLED = "recall_mask_enabled"
+        const val KEY_QUICK_SWIPE_MARK_ENABLED = "quick_swipe_mark_enabled"
+        const val KEY_AUTO_FAVORITE_PASTED_CARDS = "auto_favorite_pasted_cards"
         const val KEY_DEMO_DATA_SEEDED = "demo_data_seeded_v1"
+        const val KEY_SETTINGS_UPDATED_AT = "settings_updated_at_millis"
+        const val KEY_FOLDER_SYNC_TREE_URI = "folder_sync_tree_uri"
+        const val KEY_FOLDER_SYNC_DISPLAY_NAME = "folder_sync_display_name"
+        const val KEY_FOLDER_SYNC_AUTO_ENABLED = "folder_sync_auto_enabled"
+        const val KEY_FOLDER_SYNC_LAST_SYNCED_AT = "folder_sync_last_synced_at_millis"
+        const val KEY_FOLDER_SYNC_LAST_REMOTE_MOD = "folder_sync_last_remote_modified_millis"
+        const val KEY_DELETED_CARD_TOMBSTONES = "deleted_card_tombstones_json"
     }
 }

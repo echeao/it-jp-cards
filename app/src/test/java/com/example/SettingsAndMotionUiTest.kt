@@ -17,6 +17,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.dp
@@ -26,14 +27,18 @@ import com.example.data.LocalAppLanguage
 import com.example.data.SampleTestDataProvider
 import com.example.model.AiModelQuotaSnapshot
 import com.example.model.AppLanguage
+import com.example.model.AppTab
 import com.example.model.AppThemeMode
+import com.example.model.FolderSyncStatus
 import com.example.model.ReadingFontScale
 import com.example.model.StudyScenario
 import com.example.tts.TtsEngineStatus
 import com.example.ui.components.ParsedCardsReviewContent
 import com.example.ui.components.StationerySegmentedControl
+import com.example.ui.screens.FavoritesScreen
 import com.example.ui.screens.GeneratorBottomSheet
 import com.example.ui.screens.SettingsScreen
+import com.example.ui.screens.TodayCardsScreen
 import com.example.ui.theme.ItJapaneseCardsTheme
 import com.example.viewmodel.StudyUiState
 import org.junit.Assert.assertEquals
@@ -444,5 +449,211 @@ class SettingsAndMotionUiTest {
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("paste_auto_mode_hint").assertIsDisplayed()
         composeTestRule.onNodeWithTag("paste_extract_count_segmented").assertDoesNotExist()
+    }
+
+    @Test
+    fun `Backup sheet renders unbound and bound local folder sync controls with unbind confirm dialog`() {
+        var isBound by mutableStateOf(false)
+        var autoSyncEnabled by mutableStateOf(true)
+        var syncNowClicks = 0
+        var unbindConfirmed = false
+
+        composeTestRule.setContent {
+            ItJapaneseCardsTheme(darkTheme = false) {
+                SettingsScreen(
+                    uiState = StudyUiState(
+                        folderSyncTreeUri = if (isBound) "content://com.android.externalstorage.documents/tree/primary%3ADocuments%2FIT_JP_Cards" else "",
+                        folderSyncDisplayName = if (isBound) "Documents/IT_JP_Cards" else "",
+                        folderSyncAutoEnabled = autoSyncEnabled,
+                        folderSyncStatus = if (isBound) FolderSyncStatus.SYNCED else FolderSyncStatus.UNBOUND,
+                        folderSyncLastSyncedAtMillis = if (isBound) 1_700_000_000_000L else 0L,
+                    ),
+                    ttsStatus = TtsEngineStatus(),
+                    speakingText = null,
+                    onSaveApiConfig = { _, _ -> },
+                    onSelectAppLanguage = {},
+                    onSelectThemeMode = {},
+                    onSelectFontScale = {},
+                    onSelectTtsSpeechSpeed = {},
+                    onSelectTtsPreferredVoice = {},
+                    onSelectTtsPlaybackMode = {},
+                    onSelectGeminiTtsVoice = {},
+                    onTestTtsVoice = {},
+                    onClearTtsAudioCache = {},
+                    onOpenSystemTtsSettings = {},
+                    onSetReminderEnabled = {},
+                    onSetReminderTime = { _, _ -> },
+                    onSendTestReminder = {},
+                    onNotificationPermissionDenied = {},
+                    onPrefetchOfflineCards = {},
+                    onClearPrefetchQueue = {},
+                    onOpenDeckBrowser = {},
+                    onImportOfflineDeckUri = {},
+                    onClearCustomOfflineDeck = {},
+                    onExportBackupUri = {},
+                    onImportBackupUri = {},
+                    onSetFolderAutoSyncEnabled = { autoSyncEnabled = it },
+                    onSyncFolderNow = { syncNowClicks++ },
+                    onUnbindSyncFolder = {
+                        unbindConfirmed = true
+                        isBound = false
+                    },
+                    onLoadSampleTestData = {},
+                    onClearAllCards = {},
+                )
+            }
+        }
+
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("backup_sheet_row").performScrollTo().performClick()
+        composeTestRule.waitForIdle()
+
+        // Unbound state: shows bind CTA + manual export/import rows
+        composeTestRule.onNodeWithTag("backup_sheet_content").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("bind_sync_folder_button").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("export_json_button").performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithTag("import_json_button").performScrollTo().assertIsDisplayed()
+
+        // Switch to bound state and verify path, auto-sync switch, sync now, and unbind dialog
+        isBound = true
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("folder_sync_path_text").performScrollTo().assertTextContains("Documents/IT_JP_Cards")
+        composeTestRule.onNodeWithTag("folder_auto_sync_switch").performScrollTo().performClick()
+        composeTestRule.waitForIdle()
+        assertEquals(false, autoSyncEnabled)
+
+        composeTestRule.onNodeWithTag("sync_folder_now_button").performScrollTo().performClick()
+        composeTestRule.waitForIdle()
+        assertEquals(1, syncNowClicks)
+
+        composeTestRule.onNodeWithTag("unbind_sync_folder_button").performScrollTo().performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("unbind_sync_folder_dialog").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("confirm_unbind_sync_folder_button").performClick()
+        composeTestRule.waitForIdle()
+        assertEquals(true, unbindConfirmed)
+    }
+
+    @Test
+    fun `TodayCardsScreen and Favorites review preserve current card when switching tabs`() {
+        val today = CardJsonCodec.todayDateString()
+        val cards = SampleTestDataProvider.buildSampleCards()
+            .filter { it.createdDate == today }
+            .take(4)
+            .map { it.copy(isFavorite = true) }
+        var currentTab by mutableStateOf(AppTab.TODAY)
+        var uiState by mutableStateOf(
+            StudyUiState(
+                isLoadingInitial = false,
+                todayDate = today,
+                allCards = cards,
+                favoriteReviewCardIds = cards.map { it.id },
+                favoriteReviewInitialIndex = 0,
+            ).withRefreshedMemo(),
+        )
+
+        composeTestRule.setContent {
+            ItJapaneseCardsTheme(darkTheme = false) {
+                when (currentTab) {
+                    AppTab.TODAY -> TodayCardsScreen(
+                        uiState = uiState,
+                        speakingText = null,
+                        onToggleGlobalKana = {},
+                        onToggleRecallMask = {},
+                        onToggleGeneratorPanel = {},
+                        onToggleTrendExpanded = {},
+                        onToggleQuickSwipeMark = {},
+                        onSelectScenario = {},
+                        onSelectBatchCount = {},
+                        onUpdatePasteSourceText = {},
+                        onSetAutoFavoritePastedCards = {},
+                        onGenerateCards = {},
+                        onExtractCardsFromPastedText = {},
+                        onDrawOfflineCards = {},
+                        onSpeakJapanese = {},
+                        onSelectQuizOption = { _, _ -> },
+                        onResetQuiz = {},
+                        onToggleMastered = {},
+                        onSetCardMastered = { _, _ -> },
+                        onToggleFavorite = {},
+                        onSavePersonalNote = { _, _ -> },
+                        onStartDueReview = {},
+                        onExitHistoryReview = {},
+                        onGoToSettings = {},
+                        onOpenDeckBrowser = {},
+                        onOpenDailySummary = {},
+                        onRefreshDailySummary = {},
+                        onDismissDailySummary = {},
+                        onTodayPagerPositionChanged = { cardId, pageIndex ->
+                            uiState = uiState.copy(
+                                todayActiveCardId = cardId,
+                                todayActivePageFallback = pageIndex,
+                            ).withRefreshedMemo()
+                        },
+                        onConsumeTodayPagerJump = { version, landedId, landedPage ->
+                            uiState = uiState.copy(
+                                consumedPagerJumpVersion = maxOf(uiState.consumedPagerJumpVersion, version),
+                                todayActiveCardId = landedId,
+                                todayActivePageFallback = landedPage,
+                            ).withRefreshedMemo()
+                        },
+                    )
+                    AppTab.FAVORITES -> FavoritesScreen(
+                        uiState = uiState,
+                        speakingText = null,
+                        onToggleGlobalKana = {},
+                        onToggleRecallMask = {},
+                        onToggleQuickSwipeMark = {},
+                        onSearchQueryChange = {},
+                        onSelectFilter = {},
+                        onResetFilters = {},
+                        onStartReview = {},
+                        onExitReview = {},
+                        onSpeakJapanese = {},
+                        onSelectQuizOption = { _, _ -> },
+                        onResetQuiz = {},
+                        onToggleMastered = {},
+                        onSetCardMastered = { _, _ -> },
+                        onToggleFavoriteFromList = {},
+                        onToggleFavoriteInReview = {},
+                        onSavePersonalNote = { _, _ -> },
+                        onGoToToday = {},
+                        onReviewPageChanged = { page ->
+                            uiState = uiState.copy(favoriteReviewInitialIndex = page).withRefreshedMemo()
+                        },
+                    )
+                    else -> Box(modifier = Modifier.fillMaxWidth())
+                }
+            }
+        }
+
+        // 1. Advance TodayCardsScreen from card 1 to card 3
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("next_card_button").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("next_card_button").performClick()
+        composeTestRule.waitForIdle()
+        assertEquals(cards[2].id, uiState.todayActiveCardId)
+
+        // 2. Switch to Favorites review, advance from card 1 to card 2
+        currentTab = AppTab.FAVORITES
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("next_favorite_card_button").performClick()
+        composeTestRule.waitForIdle()
+        assertEquals(1, uiState.favoriteReviewInitialIndex)
+
+        // 3. Switch back to Today -> must stay on card 3 (NOT reset to card 1)
+        currentTab = AppTab.TODAY
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("pager_counter_text").assertTextContains("3")
+        composeTestRule.onNodeWithText(cards[2].targetTerm).assertIsDisplayed()
+        assertEquals(cards[2].id, uiState.todayActiveCardId)
+
+        // 4. Switch back to Favorites review -> must stay on card 2 (NOT reset to card 1)
+        currentTab = AppTab.FAVORITES
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("favorites_pager_counter_text").assertTextContains("2")
+        composeTestRule.onNodeWithText(cards[1].targetTerm).assertIsDisplayed()
+        assertEquals(1, uiState.favoriteReviewInitialIndex)
     }
 }

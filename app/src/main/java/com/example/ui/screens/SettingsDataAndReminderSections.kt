@@ -76,6 +76,7 @@ internal enum class SettingsDangerDialog {
     CLEAR_PREFETCH_QUEUE,
     CLEAR_TTS_CACHE,
     CLEAR_API_KEY,
+    UNBIND_SYNC_FOLDER,
 }
 
 @Composable
@@ -447,6 +448,7 @@ internal fun SettingsDangerDialogsHost(
     onConfirmClearPrefetchQueue: () -> Unit,
     onConfirmClearTtsCache: () -> Unit,
     onConfirmClearApiKey: () -> Unit,
+    onConfirmUnbindSyncFolder: () -> Unit = {},
 ) {
     when (activeDangerDialog) {
         SettingsDangerDialog.CLEAR_ALL_CARDS -> {
@@ -533,6 +535,26 @@ internal fun SettingsDangerDialogsHost(
                 confirmButtonTestTag = "confirm_clear_api_key_button",
                 onConfirm = onConfirmClearApiKey,
                 onDismiss = onDismissClearApiKey,
+            )
+        }
+
+        SettingsDangerDialog.UNBIND_SYNC_FOLDER -> {
+            DangerousActionConfirmDialog(
+                dangerLevel = DangerLevel.CAUTION,
+                title = stringResource(R.string.dialog_unbind_folder_title),
+                description = stringResource(R.string.dialog_unbind_folder_desc),
+                impactPoints = listOf(
+                    stringResource(
+                        R.string.dialog_unbind_folder_impact_1,
+                        uiState.folderSyncDisplayName.ifBlank { "IT_JP_Cards" },
+                    ),
+                    stringResource(R.string.dialog_unbind_folder_impact_2),
+                ),
+                confirmLabel = stringResource(R.string.dialog_unbind_folder_confirm),
+                dialogTestTag = "unbind_sync_folder_dialog",
+                confirmButtonTestTag = "confirm_unbind_sync_folder_button",
+                onConfirm = onConfirmUnbindSyncFolder,
+                onDismiss = onDismiss,
             )
         }
 

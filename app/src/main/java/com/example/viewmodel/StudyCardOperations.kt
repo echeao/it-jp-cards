@@ -165,7 +165,11 @@ internal object StudyCardOperations {
     /**
      * 基于间隔重复曲线计算下一次复习时间（1 → 3 → 7 → 14 → 30 → 60 天）。
      */
-    fun scheduleOnMastered(card: StudyCard, todayDate: String): StudyCard {
+    fun scheduleOnMastered(
+        card: StudyCard,
+        todayDate: String,
+        nowMillis: Long = System.currentTimeMillis(),
+    ): StudyCard {
         val nextReviewCount = (card.reviewCount + 1).coerceAtLeast(1)
         val intervalDays = SRS_INTERVAL_DAYS[(nextReviewCount - 1).coerceIn(0, SRS_INTERVAL_DAYS.lastIndex)]
         return card.copy(
@@ -173,6 +177,7 @@ internal object StudyCardOperations {
             reviewCount = nextReviewCount,
             lastReviewedDate = todayDate,
             nextReviewDate = addDaysToDate(todayDate, intervalDays),
+            updatedAtMillis = nowMillis,
         )
     }
 
@@ -183,6 +188,7 @@ internal object StudyCardOperations {
         card: StudyCard,
         todayDate: String,
         incrementWrong: Boolean,
+        nowMillis: Long = System.currentTimeMillis(),
     ): StudyCard {
         return card.copy(
             isMastered = false,
@@ -190,6 +196,7 @@ internal object StudyCardOperations {
             wrongCount = if (incrementWrong) card.wrongCount + 1 else card.wrongCount,
             lastReviewedDate = todayDate,
             nextReviewDate = todayDate,
+            updatedAtMillis = nowMillis,
         )
     }
 

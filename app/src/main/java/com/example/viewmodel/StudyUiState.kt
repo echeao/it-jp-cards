@@ -13,6 +13,7 @@ import com.example.model.DeckCatalogEntry
 import com.example.model.DeckOrigin
 import com.example.model.DeckSourceFilter
 import com.example.model.DeckStudyStatusFilter
+import com.example.model.FolderSyncStatus
 import com.example.model.GeminiModelBatchProfile
 import com.example.model.GeminiModelDescriptor
 import com.example.model.GeminiModelOptions
@@ -187,7 +188,10 @@ data class StudyUiState(
     val favoriteReviewCardIds: List<String> = emptyList(),
     val favoriteReviewInitialIndex: Int = 0,
     val pagerJumpVersion: Int = 0,
+    val consumedPagerJumpVersion: Int = 0,
     val pagerTargetCardId: String? = null,
+    val todayActiveCardId: String? = null,
+    val todayActivePageFallback: Int = 0,
     val isSummaryDialogVisible: Boolean = false,
     val isGeneratingSummary: Boolean = false,
     val dailySummary: DailySummaryResult? = null,
@@ -226,12 +230,44 @@ data class StudyUiState(
     val deckStatusFilter: DeckStudyStatusFilter = DeckStudyStatusFilter.ALL,
     val deckScenarioFilter: StudyScenario = StudyScenario.MIXED,
     val previewingDeckKey: String? = null,
+    val folderSyncTreeUri: String = "",
+    val folderSyncDisplayName: String = "",
+    val folderSyncAutoEnabled: Boolean = true,
+    val folderSyncStatus: FolderSyncStatus = FolderSyncStatus.UNBOUND,
+    val folderSyncLastSyncedAtMillis: Long = 0L,
+    val folderSyncErrorMessage: String? = null,
     // 预计算的 7 日学习趋势、本周掌握数与连续学习天数（仅在 allCards 或 todayDate 变化时更新）
     val lastSevenDaysStats: List<DailyLearningStat> = emptyList(),
     val weeklyMasteredCount: Int = 0,
     val weeklyStreakDays: Int = 0,
     val derivedMemo: StudyDerivedMemo = StudyDerivedMemo.EMPTY,
 ) {
+    val isFolderSyncBound: Boolean
+        get() = folderSyncTreeUri.isNotBlank()
+
+    val hasPendingTodayPagerJump: Boolean
+        get() = pagerJumpVersion > consumedPagerJumpVersion
+
+    /**
+     * 解析今日卡片翻页器的当前有效索引：
+     * 1. 若有未消费的显式跳转指令（抽卡、AI 制卡、原文入库、小组件直达），优先定位目标页；
+     * 2. 否则优先按上次停留的 todayActiveCardId 查找（即使期间新插入卡片也不会错位）；
+     * 3. 若原卡片被删除，安全回落至 todayActivePageFallback。
+     */
+    fun resolveTodayPagerIndex(): Int {
+        val cards = todayCards
+        if (cards.isEmpty()) return 0
+        if (hasPendingTodayPagerJump) {
+            return pagerTargetCardId
+                ?.let { id -> cards.indexOfFirst { it.id == id }.takeIf { it >= 0 } }
+                ?: 0
+        }
+        val indexById = todayActiveCardId
+            ?.let { id -> cards.indexOfFirst { it.id == id }.takeIf { it >= 0 } }
+        if (indexById != null) return indexById
+        return todayActivePageFallback.coerceIn(0, cards.lastIndex)
+    }
+
     val activeModelProfile: GeminiModelBatchProfile
         get() = GeminiModelOptions.resolveBatchProfile(modelName, liveAvailableModels)
 

@@ -47,12 +47,15 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -91,6 +94,7 @@ import com.example.ui.theme.AppMotion
 import com.example.ui.theme.LocalReducedMotion
 import com.example.ui.theme.MonoCounterStyle
 import com.example.viewmodel.StudyUiState
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import kotlin.math.absoluteValue
 
@@ -135,6 +139,8 @@ fun TodayCardsScreen(
     onClearAllParsedCardSelections: () -> Unit = {},
     onConfirmImportParsedCards: () -> Unit = {},
     onDismissParsedCardReview: () -> Unit = {},
+    onTodayPagerPositionChanged: (cardId: String?, pageIndex: Int) -> Unit = { _, _ -> },
+    onConsumeTodayPagerJump: (version: Int, landedCardId: String?, landedPageIndex: Int) -> Unit = { _, _, _ -> },
     modifier: Modifier = Modifier,
 ) {
     val scope = rememberCoroutineScope()
@@ -560,22 +566,63 @@ fun TodayCardsScreen(
                                 TodayBodyMode.CARDS -> {
                                     if (todayCards.isNotEmpty()) {
                                         Column(modifier = Modifier.fillMaxSize()) {
+                                            val initialPage = remember {
+                                                uiState.resolveTodayPagerIndex().coerceIn(0, todayCards.lastIndex)
+                                            }
                                             val pagerState = rememberPagerState(
-                                                initialPage = 0,
+                                                initialPage = initialPage,
                                                 pageCount = { todayCards.size },
                                             )
+                                            val latestTodayCards by rememberUpdatedState(todayCards)
+                                            val latestHasPendingJump by rememberUpdatedState(uiState.hasPendingTodayPagerJump)
+                                            val latestOnPageChanged by rememberUpdatedState(onTodayPagerPositionChanged)
+                                            val latestOnConsumeJump by rememberUpdatedState(onConsumeTodayPagerJump)
+
+                                            LaunchedEffect(pagerState) {
+                                                snapshotFlow { pagerState.currentPage }
+                                                    .distinctUntilChanged()
+                                                    .collect { page ->
+                                                        if (!latestHasPendingJump) {
+                                                            val card = latestTodayCards.getOrNull(page)
+                                                            if (card != null) {
+                                                                latestOnPageChanged(card.id, page)
+                                                            }
+                                                        }
+                                                    }
+                                            }
+
+                                            DisposableEffect(pagerState) {
+                                                onDispose {
+                                                    if (!latestHasPendingJump && latestTodayCards.isNotEmpty()) {
+                                                        val page = pagerState.targetPage.coerceIn(0, latestTodayCards.lastIndex)
+                                                        val card = latestTodayCards.getOrNull(page)
+                                                        if (card != null) {
+                                                            latestOnPageChanged(card.id, page)
+                                                        }
+                                                    }
+                                                }
+                                            }
+
                                             val flingBehavior = PagerDefaults.flingBehavior(
                                                 state = pagerState,
                                                 pagerSnapDistance = PagerSnapDistance.atMost(1),
                                                 snapPositionalThreshold = 0.32f,
                                             )
 
-                                            LaunchedEffect(uiState.pagerJumpVersion, uiState.pagerTargetCardId) {
-                                                if (uiState.pagerJumpVersion > 0 && todayCards.isNotEmpty()) {
+                                            LaunchedEffect(
+                                                uiState.pagerJumpVersion,
+                                                uiState.consumedPagerJumpVersion,
+                                                uiState.pagerTargetCardId,
+                                            ) {
+                                                if (uiState.hasPendingTodayPagerJump && latestTodayCards.isNotEmpty()) {
                                                     val targetIndex = uiState.pagerTargetCardId
-                                                        ?.let { id -> todayCards.indexOfFirst { it.id == id }.takeIf { it >= 0 } }
+                                                        ?.let { id -> latestTodayCards.indexOfFirst { it.id == id }.takeIf { it >= 0 } }
                                                         ?: 0
-                                                    pagerState.animateScrollToPage(targetIndex)
+                                                    if (pagerState.currentPage != targetIndex) {
+                                                        pagerState.animateScrollToPage(targetIndex)
+                                                    }
+                                                    val landedCard = latestTodayCards.getOrNull(targetIndex)
+                                                    latestOnConsumeJump(uiState.pagerJumpVersion, landedCard?.id, targetIndex)
                                                 }
                                             }
 

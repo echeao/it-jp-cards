@@ -118,6 +118,14 @@ class OfflineCardRepository(context: Context) {
         }
     }
 
+    suspend fun replaceCustomOfflineDeck(cards: List<StudyCard>) = withContext(Dispatchers.IO) {
+        ioMutex.withLock {
+            val snapshot = cards.toList()
+            writeCardsFileLocked(customDeckFile, snapshot)
+            cachedCustomDeck = snapshot
+        }
+    }
+
     suspend fun clearCustomOfflineDeck() = withContext(Dispatchers.IO) {
         ioMutex.withLock {
             writeCardsFileLocked(customDeckFile, emptyList())

@@ -641,4 +641,96 @@ class StudyViewModelTest {
         assertNotNull(importedCard)
         assertTrue(importedCard!!.isFavorite)
     }
+
+    @Test
+    fun `home toggles persist across ViewModel restart while quick swipe and auto favorite stay local`() {
+        val vm = createReadyViewModel()
+        val settingsStorage = com.example.data.SettingsStorage(app)
+
+        // 1. Toggle kana (true -> false) and recall mask (false -> true) — both synced settings
+        vm.toggleGlobalKana()
+        vm.toggleRecallMask()
+        assertFalse(vm.uiState.value.showKana)
+        assertTrue(vm.uiState.value.isRecallMaskEnabled)
+        val syncStampBeforeLocalOnly = settingsStorage.loadSettingsUpdatedAtMillis()
+        assertTrue(syncStampBeforeLocalOnly > 0L)
+
+        // 2. Toggle quick swipe (true -> false) and auto-favorite pasted (true -> false) — local only
+        vm.toggleQuickSwipeMark()
+        vm.setAutoFavoritePastedCards(false)
+        assertFalse(vm.uiState.value.isQuickSwipeMarkEnabled)
+        assertFalse(vm.uiState.value.autoFavoritePastedCards)
+        // Must NOT bump settingsUpdatedAtMillis so local folder sync snapshot stays untouched
+        assertEquals(syncStampBeforeLocalOnly, settingsStorage.loadSettingsUpdatedAtMillis())
+
+        // 3. Simulate cold start with a brand-new StudyViewModel instance
+        val restartedVm = createReadyViewModel()
+        assertFalse(restartedVm.uiState.value.showKana)
+        assertTrue(restartedVm.uiState.value.isRecallMaskEnabled)
+        assertFalse(restartedVm.uiState.value.isQuickSwipeMarkEnabled)
+        assertFalse(restartedVm.uiState.value.autoFavoritePastedCards)
+    }
+
+    @Test
+    fun `today and review pager positions survive tab switches and handle card deletion and explicit jumps`() {
+        val vm = createReadyViewModel()
+        val todayCards = vm.uiState.value.todayCards
+        assertTrue(todayCards.size >= 3)
+
+        // 1. Move Today pager to card index 2, switch tab away and back -> resolves back to index 2
+        val thirdCard = todayCards[2]
+        vm.updateTodayPagerPosition(cardId = thirdCard.id, pageIndex = 2)
+        vm.selectTab(com.example.model.AppTab.HISTORY)
+        vm.selectTab(com.example.model.AppTab.TODAY)
+        assertEquals(2, vm.uiState.value.resolveTodayPagerIndex())
+
+        // 2. Delete active card -> falls back safely to clamped fallback index
+        vm.deleteCard(thirdCard.id)
+        assertEquals(null, vm.uiState.value.todayActiveCardId)
+        assertEquals(2, vm.uiState.value.resolveTodayPagerIndex())
+
+        // 3. Explicit jump (e.g. openCardFromWidget) overrides saved position once, then is consumed
+        val remainingToday = vm.uiState.value.todayCards
+        val targetCard = remainingToday.last()
+        vm.openCardFromWidget(targetCard.id)
+        assertTrue(vm.uiState.value.hasPendingTodayPagerJump)
+        assertEquals(remainingToday.lastIndex, vm.uiState.value.resolveTodayPagerIndex())
+        // Stale page update while jump is pending must not clobber target
+        vm.updateTodayPagerPosition(cardId = remainingToday.first().id, pageIndex = 0)
+        assertEquals(remainingToday.lastIndex, vm.uiState.value.resolveTodayPagerIndex())
+        // Consume jump -> subsequent user scroll updates freely
+        vm.consumeTodayPagerJump(
+            version = vm.uiState.value.pagerJumpVersion,
+            landedCardId = targetCard.id,
+            landedPageIndex = remainingToday.lastIndex,
+        )
+        assertFalse(vm.uiState.value.hasPendingTodayPagerJump)
+        vm.updateTodayPagerPosition(cardId = remainingToday[1].id, pageIndex = 1)
+        assertEquals(1, vm.uiState.value.resolveTodayPagerIndex())
+
+        // 4. Favorites & History Due review pager positions survive tab switches and reset on exit
+        vm.startFavoritesReview()
+        assertTrue(vm.uiState.value.activeFavoriteReviewCards.size >= 2)
+        vm.updateFavoriteReviewPage(1)
+        vm.selectTab(com.example.model.AppTab.SETTINGS)
+        vm.selectTab(com.example.model.AppTab.FAVORITES)
+        assertEquals(1, vm.uiState.value.favoriteReviewInitialIndex)
+        vm.exitFavoritesReview()
+        assertEquals(0, vm.uiState.value.favoriteReviewInitialIndex)
+        // Stale onDispose callback after exit must be ignored
+        vm.updateFavoriteReviewPage(1)
+        assertEquals(0, vm.uiState.value.favoriteReviewInitialIndex)
+
+        vm.startHistoryDueReview()
+        if (vm.uiState.value.activeHistoryDueReviewCards.size >= 2) {
+            vm.updateHistoryDueReviewPage(1)
+            vm.selectTab(com.example.model.AppTab.TODAY)
+            vm.selectTab(com.example.model.AppTab.HISTORY)
+            assertEquals(1, vm.uiState.value.historyDueReviewInitialIndex)
+            vm.exitHistoryDueReview()
+            assertEquals(0, vm.uiState.value.historyDueReviewInitialIndex)
+            vm.updateHistoryDueReviewPage(1)
+            assertEquals(0, vm.uiState.value.historyDueReviewInitialIndex)
+        }
+    }
 }

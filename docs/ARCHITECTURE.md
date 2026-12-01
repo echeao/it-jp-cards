@@ -32,18 +32,20 @@ app/src/main/
 └── java/com/example/
     ├── MainActivity.kt                  # 单 Activity 入口（singleTop，支持桌面小组件深链 EXTRA_WIDGET_CARD_ID）、Edge-to-Edge、主题/语言 CompositionLocalProvider 无重建热切换、无顶栏 Scaffold + 顶层 StationeryToastHost 悬浮提示、零残影底栏穿透过渡、TTS 生命周期、BackHandler
     ├── model/
-    │   └── StudyModels.kt               # 全应用不可变数据模型与枚举（StudyCard 含 SRS 与个人备注、AppLanguage/ResolvedAppLanguage、HistoryFilter 含 DUE/MISTAKES、GeminiModelOptions 官方预设/自定义清洗与四档动态批量配置 GeminiModelBatchProfile）
+    │   └── StudyModels.kt               # 全应用不可变数据模型与枚举（StudyCard 含 SRS/个人备注/updatedAtMillis、FolderSyncStatus/SyncableSettings、AppLanguage/ResolvedAppLanguage、HistoryFilter 含 DUE/MISTAKES、GeminiModelOptions 官方预设/自定义清洗与四档动态批量配置 GeminiModelBatchProfile）
     ├── viewmodel/
-    │   ├── StudyViewModel.kt            # 核心状态容器（cardPersistMutex 原子合并落盘 + 5+溢流缓冲路由 + 原文解析待审状态机 + 多语言 localizedContext 文案解析 + 桌面小组件同步刷新 + Snackbar SharedFlow），驱动全部业务流
-    │   ├── StudyUiState.kt              # 不可变状态定义、模型动态档位/预缓存派生属性、原文待审暂存状态与 8 桶键值校验衍生缓存 StudyDerivedMemo
+    │   ├── StudyViewModel.kt            # 核心状态容器（cardPersistMutex 原子合并落盘 + folderSyncMutex SAF 文件夹自动防抖同步与智能合并 + 5+溢流缓冲路由 + 原文解析待审状态机 + 多语言 localizedContext 文案解析 + 桌面小组件同步刷新 + Snackbar SharedFlow），驱动全部业务流
+    │   ├── StudyUiState.kt              # 不可变状态定义、本地文件夹同步状态、模型动态档位/预缓存派生属性、原文待审暂存状态与 8 桶键值校验衍生缓存 StudyDerivedMemo
     │   └── StudyCardOperations.kt       # SRS 排期计算、到期/错题/场景多维过滤、卡片合并去重、大批量去重与 5+溢流拆分（deduplicateBatchAndSplit）、专注复习快照与中/日双语日期/SRS/7 日趋势纯函数
     ├── data/
     │   ├── AppLocaleManager.kt          # 中/日多语言解析（SYSTEM/ZH/JA）、LocalAppLanguage CompositionLocal、非 Compose localizedContext 构造与全量枚举/批量档位 @StringRes 映射
-    │   ├── CardJsonCodec.kt             # StudyCard 与 JSON 的双向编解码、Gemini 响应容错解析及中/日双语 MAX_TOKENS 截断检测
+    │   ├── CardJsonCodec.kt             # StudyCard 与 JSON 的双向编解码（含可选 updated_at_millis）、Gemini 响应容错解析及中/日双语 MAX_TOKENS 截断检测
     │   ├── CardStorage.kt               # 主卡片库持久化（filesDir/study_cards.json 原子写）与导入去重合并
-    │   ├── OfflineCardRepository.kt     # 三层离线词库引擎：AI 缓冲池（offline_queue.json）→ 自建离线词库（custom_offline_deck.json）→ 内置 1,000 张词库（assets/ 自动发现）
+    │   ├── LocalFolderSyncCodec.kt      # 本地文件夹同步快照编解码（严格排除 API Key 与本机音色 ID、15 MB 大小熔断与 Schema 校验）、90 天删除墓碑清理及确定性智能合并引擎（mergeSnapshots）
+    │   ├── LocalFolderSyncStorage.kt    # 零新依赖 Android SAF 文件夹存储层（DocumentsContract 持久化目录授权、两代滚动快照 it_jp_cards_sync_latest.json / prev.json、损坏自动回退与轻量修改时间探测）
+    │   ├── OfflineCardRepository.kt     # 三层离线词库引擎：AI 缓冲池（offline_queue.json）→ 自建离线词库（custom_offline_deck.json，支持原子整体替换）→ 内置 1,000 张词库（assets/ 自动发现）
     │   ├── SampleTestDataProvider.kt    # 16 张跨 7 日内置测试词卡工厂（首次启动静默注入一次，抽取离线库时自动按词条去重）
-    │   ├── SettingsStorage.kt           # SharedPreferences 封装（API Key 隔离存储/模型/免费额度账本/实时模型缓存/假名/语言/主题/字号/提醒/种子标记）
+    │   ├── SettingsStorage.kt           # SharedPreferences 封装（API Key 隔离存储/模型/免费额度账本/实时模型缓存/同步元数据与删除墓碑/假名/语言/主题/字号/提醒/种子标记）
     │   ├── AiQuotaTracker.kt            # 按模型隔离的每日免费额度本地账本（AiQuotaLedger，按太平洋时间午夜重置、支持自定义上限/校准与 429 归零）
     │   ├── GeminiApiClient.kt           # 零三方依赖的 Gemini REST 客户端（可用模型实时拉取 GET /v1beta/models、随机出题、粘贴原文精解、今日小结与 429 限流识别）
     │   └── NetworkMonitor.kt            # ConnectivityManager 实时网络状态监测（StateFlow<Boolean>）
@@ -74,10 +76,11 @@ app/src/main/
         │   ├── HistoryComponents.kt     # 历史页组件（42dp 紧凑搜索栏、轻量状态胶囊与可折叠场景抽屉、可滚走微光档案概览卡、吸顶日期头、细描边文具词卡含备注预览与 SRS 足标）
         │   ├── DeckBrowserScreen.kt     # 全屏二级页「词库总览与检索」（搜索筛选栏/跨源列表/单卡完整预览与加入今日）
         │   ├── DeckBrowserItems.kt      # 词库浏览器概览卡、统一 0.85dp 细描边文具词条列表项、空态（含直达 AI 精解）与来源徽标原语
-        │   ├── SettingsScreen.kt        # 「设置 / 备份」主屏编排（极简 3 组值回显首页含 AI 额度回显、4 类 ModalBottomSheet 宿主、方向感知 Fade-Through 二级页切换与 BackHandler 拦截、SAF/权限启动器）
+        │   ├── SettingsScreen.kt        # 「设置 / 备份」主屏编排（极简 3 组值回显首页含 AI 额度与本地文件夹同步状态回显、4 类 ModalBottomSheet 宿主、方向感知 Fade-Through 二级页切换与 BackHandler 拦截、SAF OpenDocumentTree/文件/权限启动器）
         │   ├── SettingsAiConfigSheet.kt # 设置页 Gemini AI 引擎配置弹窗（API Key、一键联网拉取可用模型、预设/自定义模型选择、AiQuotaSummaryCard 每日免费额度仪表卡与自定义上限/校准面板）
-        │   ├── SettingsTtsAndApiSections.kt      # 设置页其余 3 类轻盈底部弹窗内容（外观与弹簧实时字号预览、日语语音与引擎/音色、JSON 备份恢复）
-        │   └── SettingsDataAndReminderSections.kt# 设置页独立二级页「高级与数据维护」（三列可点离线库存、预缓存/导入扩展库、示例/测试通知、条件危险清理区）+ 危险弹窗宿主与选时弹窗
+        │   ├── SettingsBackupSheet.kt   # 设置页「备份与同步」底部弹窗（本地同步文件夹绑定/状态徽章/3 枚同步范围胶囊含不含 API Key/自动落盘开关/立即同步/更换与解绑 + 手动 JSON 导出导入）
+        │   ├── SettingsTtsAndApiSections.kt      # 设置页其余 2 类轻盈底部弹窗内容（显示与语言 + 弹簧实时字号预览、日语语音与引擎/音色）
+        │   └── SettingsDataAndReminderSections.kt# 设置页独立二级页「高级与数据维护」（三列可点离线库存、预缓存/导入扩展库、示例/测试通知、条件危险清理区）+ 危险弹窗宿主（含解除文件夹绑定确认）与选时弹窗
         └── components/
             ├── MotionPrimitives.kt      # 全应用共享微交互与触觉原语（StationeryHaptics 四级分层触觉、pressScale、stationeryItemEntrance、StationeryAudioWave、AnimatedFavoriteStarIcon、RollingCounterText、MasteryProgressHairline）
             ├── FlashcardView.kt         # 双段式编辑感核心闪卡容器（顶部词条固定区含掌握扫光与遮罩揭晓 + 底部 weight(1f) 独立滚动区）
@@ -108,8 +111,8 @@ scripts/
 - **核心派生计算与分桶缓存（`StudyUiState.kt` & `StudyDerivedMemo`）**：
   - `StudyUiState` 通过 8 桶不可变缓存（`TodayBucket`、`HistoryBucket`、`HistoryDueReviewBucket`、`FavoritesBucket`、`FilteredFavoritesBucket`、`FavoriteReviewBucket`、`DeckTotalsBucket`、`FilteredDeckBucket`）按输入对象引用（`===`）与筛选值精确校验；无关字段变更时直接复用既有 `List` 引用，零重复过滤。
   - `todayCards`、`dueReviewCards`、`dueReviewCount`、`mistakeCount`：计算今日词卡、SRS 到期应复习队列（`nextReviewDate <= todayDate` 或遗留旧待复习卡，按过期优先/错题优先排序）与错题总数。
-  - `reviewingHistoryCard` 与 `pagerTargetCardId`：定位在今日页「历史复习模式」展示的历史卡片，以及从桌面小组件深链点击直达今日卡片时的精确 Pager 跳转目标。
-  - `favoriteCards`、`filteredFavoriteCards`、`activeFavoriteReviewCards`、`isReviewingFavorites` 与 `activeHistoryDueReviewCards`、`isReviewingHistoryDue`：分别驱动收藏夹专享复习与历史到期 SRS 专享复习的稳定 ID 快照队列（复习途中切换掌握/收藏状态不会导致 Pager 异常跳页）。
+  - `reviewingHistoryCard`、`pagerTargetCardId`、`todayActiveCardId`、`todayActivePageFallback`、`consumedPagerJumpVersion` 与 `resolveTodayPagerIndex()`：定位在今日页「历史复习模式」展示的历史卡片、桌面小组件/抽卡显式跳转的一次性消费，以及本次运行期间跨 Tab/进出二级页返回时的当前今日卡片无闪烁续读（优先按 `cardId` 定位，删卡自动安全回落）。
+  - `favoriteCards`、`filteredFavoriteCards`、`activeFavoriteReviewCards`、`isReviewingFavorites` 与 `activeHistoryDueReviewCards`、`isReviewingHistoryDue`：分别驱动收藏夹专享复习与历史到期 SRS 专享复习的稳定 ID 快照队列与跨 Tab 当前页索引记忆（复习途中切换掌握/收藏或临时切换 Tab 均不会跳回第一张，仅退出复习时归零）。
   - `totalOfflineAvailableCount`：聚合 `prefetchQueueCount + availableCustomDeckCount + availableBuiltInCount`，实时反映当前可直接离线抽取的未学词卡总余量。
   - `pasteSourceText`、`autoFavoritePastedCards`、`isGeneratingFromPaste`、`pendingParsedCards`、`selectedParsedCardIds`、`parsedDuplicateTermKeys`、`isRecallMaskEnabled`：驱动「粘贴原文自主精解 → 先审后存」暂存流转与全局主动回忆遮罩状态；`activeModelProfile`、`effectiveBatchOptions`、`effectiveBatchCount`、`effectivePrefetchCount` 实时随所选模型与联网拉取的 `outputTokenLimit` 动态适配。
   - `lastSevenDaysStats`、`weeklyMasteredCount`、`weeklyStreakDays`：动态按本地日历近 7 天聚合，驱动 `WeeklyTrendChart`。
@@ -144,10 +147,11 @@ data class StudyCard(
     val nextReviewDate: String = "",       // SRS 下次建议复习日（yyyy-MM-dd，空字符串表示尚未排期）
     val lastReviewedDate: String = "",     // 最近一次复习/标记日期（yyyy-MM-dd）
     val personalNote: String = "",         // 用户为当前词条记录的个人项目备注（JSON 键 personal_note）
+    val updatedAtMillis: Long = 0L,        // 卡片最后修改时间戳（JSON 可选键 updated_at_millis，用于本地文件夹智能合并；缺失时通过 effectiveUpdatedAtMillis 回退至 createdAtMillis）
 )
 ```
 
-> **向后兼容原则**：所有新增字段（SRS 与 `personalNote`）均提供默认值并在 `CardJsonCodec` 中使用 `optString` / `optInt` 容错读取，保证旧版备份 JSON 可无损导入。
+> **向后兼容原则**：所有新增字段（SRS、`personalNote` 与 `updatedAtMillis`）均提供默认值并在 `CardJsonCodec` 中使用 `optString` / `optInt` / `optLong` 容错读取，保证旧版备份 JSON 可无损导入。
 
 ### 支持的模型、免费额度模型与场景
 
@@ -196,6 +200,8 @@ data class StudyCard(
 | `it_jp_cards_prefs` | `gemini_live_models_json` | String | `""` | 最近一次通过 `GET /v1beta/models` 联网拉取并过滤排序后的账号可用模型列表缓存（含 `output_token_limit` / `input_token_limit`，清除 API Key 时自动清空） |
 | `it_jp_cards_prefs` | `show_kana` | Boolean | `true` | 全局假名显示开关 |
 | `it_jp_cards_prefs` | `recall_mask_enabled` | Boolean | `false` | 主动回忆（释义遮罩）全局开关 |
+| `it_jp_cards_prefs` | `quick_swipe_mark_enabled` | Boolean | `true` | 划卡快速标记模式开关（仅本机持久化，不触发同步时间戳、不写入本地同步文件夹快照） |
+| `it_jp_cards_prefs` | `auto_favorite_pasted_cards` | Boolean | `true` | 粘贴原文解析入库时默认自动收藏开关（仅本机持久化，不触发同步时间戳、不写入本地同步文件夹快照） |
 | `it_jp_cards_prefs` | `daily_batch_count` | Int | `5` | 单次生成/抽取张数（`5..20`，按当前模型档位动态钳制；历史遗留 `< 5` 启动时自动迁至 `5`） |
 | `it_jp_cards_prefs` | `selected_scenario` | String | `MIXED` | 当前训练场景枚举名 |
 | `it_jp_cards_prefs` | `daily_reminder_enabled` | Boolean | `false` | 每日学习提醒开关 |
@@ -209,7 +215,23 @@ data class StudyCard(
 | `it_jp_cards_prefs` | `tts_playback_mode` | String | `AUTO` | 日语语音引擎方案（AUTO AI 真人优先 / CLOUD_FREE 免 Key 云端 / SYSTEM_ONLY 仅本机引擎） |
 | `it_jp_cards_prefs` | `gemini_tts_voice` | String | `KORE` | Gemini 原生真人日语音色（KORE / AOEDE / ZEPHYR / PUCK / CHARON） |
 | `it_jp_cards_prefs` | `demo_data_seeded_v1` | Boolean | `false` | 首次启动测试数据是否已注入标记 |
+| `it_jp_cards_prefs` | `settings_updated_at_millis` | Long | `0` | 常规可同步设置的最后修改毫秒时间戳（修改任意可同步设置项自动更新，用于多设备/文件夹同步按最新时间覆盖） |
+| `it_jp_cards_prefs` | `folder_sync_tree_uri` | String | `""` | 用户通过 SAF `OpenDocumentTree` 绑定的本地同步文件夹持久化 URI |
+| `it_jp_cards_prefs` | `folder_sync_display_name` | String | `""` | 本地同步文件夹展示名称（用于设置页与备份弹窗路径显示） |
+| `it_jp_cards_prefs` | `folder_sync_auto_enabled` | Boolean | `true` | 是否启用启动/回前台检查与变更后 4 秒防抖自动落盘 |
+| `it_jp_cards_prefs` | `folder_sync_last_synced_at_millis` | Long | `0` | 最近一次成功完成文件夹合并同步的时间戳 |
+| `it_jp_cards_prefs` | `folder_sync_last_remote_modified_millis` | Long | `0` | 最近一次已同步快照文件的 `COLUMN_LAST_MODIFIED`（用于回前台快速跳过无变化目录） |
+| `it_jp_cards_prefs` | `deleted_card_tombstones_json` | String | `""` | 90 天删除墓碑映射（归一化 `targetTerm -> deletedAtMillis`），防止已删除卡片在跨设备文件夹同步时复活 |
 | `it_jp_cards_widget_prefs` | `widget_card_index_<id>` | Int | `0` | 桌面小组件各实例当前轮播游标（按「换一词」递增） |
+
+### 本地同步文件夹快照协议与智能合并（`LocalFolderSyncCodec.kt` & `LocalFolderSyncStorage.kt`）
+
+- **零新依赖、零敏感权限的 SAF 单目录授权**：通过系统 `ActivityResultContracts.OpenDocumentTree` 仅向用户主动选择的单个可见文件夹申请持久化读写权限（`takePersistableUriPermission`），无需申请 `READ_EXTERNAL_STORAGE` / `MANAGE_EXTERNAL_STORAGE`，亦无需引入 Google OAuth 或云端 SDK；用户可自由配合 Syncthing、FolderSync、DriveSync、坚果云或 USB 拷出实现跨设备同步。
+- **两代滚动备份与损坏自愈**：目录内写入固定文件名 `it_jp_cards_sync_latest.json`，每次覆盖前先将旧版滚动备份至 `it_jp_cards_sync_prev.json`；读取时若 `latest` 损坏或解析失败自动回退至 `prev`，并实施 15 MB 大小熔断与 `schema_version` 结构校验。
+- **安全边界（严格排除密钥与设备绑定项）**：快照包含 `cards`（全部已学词卡与 SRS/收藏/备注）、`deleted_card_tombstones`、`custom_offline_deck`、`offline_queue` 及 `settings`（含 `ai_custom_daily_limits`），**严格不包含 `it_jp_cards_secrets` 中的 `gemini_api_key`**、本机 `tts_preferred_voice_id` 与本地 TTS 音频缓存。
+- **确定性智能合并与触发时机**：
+  - 词卡按归一化 `targetTerm` 合并：`reviewCount` / `wrongCount` 取较大值，SRS 排期与掌握态取较新的 `lastReviewedDate`，收藏与个人备注取较新的 `effectiveUpdatedAtMillis`，90 天墓碑可正确同步删除；自建库与 AI 缓冲池取并集去重（缓冲池自动剔除已学词条）；常规设置按较新的 `settingsUpdatedAtMillis` 整体覆盖。
+  - 触发链路：应用冷启动自动同步 → `ON_RESUME` 间隔 >= 15 秒轻量检测文件修改时间（有外部更新才拉取合并）→ 词卡/词库/设置变更后 4 秒防抖自动落盘 → 备份弹窗一键「立即同步」（全链路受 `folderSyncMutex` 互斥保护）。
 
 ---
 

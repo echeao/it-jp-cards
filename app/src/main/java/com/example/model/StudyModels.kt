@@ -297,7 +297,11 @@ data class StudyCard(
     val nextReviewDate: String = "",
     val lastReviewedDate: String = "",
     val personalNote: String = "",
-)
+    val updatedAtMillis: Long = 0L,
+) {
+    val effectiveUpdatedAtMillis: Long
+        get() = maxOf(updatedAtMillis, createdAtMillis)
+}
 
 enum class HistoryFilter(val label: String) {
     ALL("全部"),
@@ -458,4 +462,36 @@ data class DeckCatalogEntry(
     val isLearned: Boolean
         get() = learnedCardId != null
 }
+
+enum class FolderSyncStatus {
+    UNBOUND,
+    IDLE,
+    SYNCING,
+    SYNCED,
+    PERMISSION_LOST,
+    ERROR,
+}
+
+/**
+ * 可随本地同步文件夹备份与恢复的非敏感常规设置。
+ * 严格排除 `apiKey`（保存在独立的 `it_jp_cards_secrets`）以及设备相关的本机 TTS 音色 ID。
+ */
+data class SyncableSettings(
+    val modelName: String = GeminiModelOptions.DEFAULT_MODEL,
+    val dailyBatchCount: Int = GeminiModelOptions.DEFAULT_BATCH_COUNT,
+    val selectedScenario: StudyScenario = StudyScenario.MIXED,
+    val showKana: Boolean = true,
+    val isRecallMaskEnabled: Boolean = false,
+    val appLanguage: AppLanguage = AppLanguage.SYSTEM,
+    val themeMode: AppThemeMode = AppThemeMode.SYSTEM,
+    val fontScale: ReadingFontScale = ReadingFontScale.STANDARD,
+    val ttsSpeechSpeed: TtsSpeechSpeed = TtsSpeechSpeed.NATURAL,
+    val ttsPlaybackMode: TtsPlaybackMode = TtsPlaybackMode.AUTO,
+    val geminiTtsVoice: GeminiTtsVoice = GeminiTtsVoice.KORE,
+    val reminderEnabled: Boolean = false,
+    val reminderHour: Int = 20,
+    val reminderMinute: Int = 0,
+    val customDailyQuotaLimits: Map<String, Int> = emptyMap(),
+)
+
 

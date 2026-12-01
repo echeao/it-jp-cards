@@ -73,6 +73,7 @@ import com.example.data.segmentLabelRes
 import com.example.model.AppLanguage
 import com.example.model.AppThemeMode
 import com.example.model.DeckSourceFilter
+import com.example.model.FolderSyncStatus
 import com.example.model.GeminiTtsVoice
 import com.example.model.ReadingFontScale
 import com.example.model.TtsPlaybackMode
@@ -138,6 +139,10 @@ fun SettingsScreen(
     onClearCustomOfflineDeck: () -> Unit,
     onExportBackupUri: (Uri) -> Unit,
     onImportBackupUri: (Uri) -> Unit,
+    onBindSyncFolderUri: (Uri) -> Unit = {},
+    onUnbindSyncFolder: () -> Unit = {},
+    onSetFolderAutoSyncEnabled: (Boolean) -> Unit = {},
+    onSyncFolderNow: () -> Unit = {},
     onLoadSampleTestData: () -> Unit,
     onClearAllCards: () -> Unit,
     modifier: Modifier = Modifier,
@@ -198,6 +203,14 @@ fun SettingsScreen(
     ) { uri ->
         if (uri != null) {
             onImportOfflineDeckUri(uri)
+        }
+    }
+
+    val bindSyncFolderLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocumentTree(),
+    ) { treeUri ->
+        if (treeUri != null) {
+            onBindSyncFolderUri(treeUri)
         }
     }
 
@@ -368,7 +381,20 @@ fun SettingsScreen(
 
                 SettingsModalSheet.BACKUP -> {
                     SettingsBackupSheetContent(
-                        totalCards = uiState.allCards.size,
+                        uiState = uiState,
+                        onRequestBindFolder = {
+                            runCatching {
+                                bindSyncFolderLauncher.launch(null)
+                            }.onFailure {
+                                onSystemPickerUnavailable()
+                            }
+                        },
+                        onSetFolderAutoSyncEnabled = onSetFolderAutoSyncEnabled,
+                        onSyncFolderNow = onSyncFolderNow,
+                        onRequestUnbindFolder = {
+                            activeSheet = null
+                            activeDangerDialog = SettingsDangerDialog.UNBIND_SYNC_FOLDER
+                        },
                         onRequestExportBackup = {
                             activeSheet = null
                             val dateStamp = CardJsonCodec.todayDateString().replace("-", "")
@@ -432,6 +458,10 @@ fun SettingsScreen(
         onConfirmClearApiKey = {
             activeDangerDialog = null
             onSaveApiConfig("", modelDraft)
+        },
+        onConfirmUnbindSyncFolder = {
+            activeDangerDialog = null
+            onUnbindSyncFolder()
         },
     )
 }
@@ -705,11 +735,34 @@ private fun SettingsHomeContent(
         // 4. Group 3 — Data & Maintenance
         SettingsSectionHeader(title = stringResource(R.string.settings_group_data_maintenance))
         SettingsGroupCard {
+            val backupRowValue = when {
+                !uiState.isFolderSyncBound ->
+                    stringResource(R.string.settings_backup_local_cards, uiState.allCards.size)
+                uiState.folderSyncStatus == FolderSyncStatus.SYNCING ->
+                    stringResource(R.string.settings_folder_sync_row_syncing)
+                uiState.folderSyncStatus == FolderSyncStatus.PERMISSION_LOST ->
+                    stringResource(R.string.settings_folder_sync_row_permission_lost)
+                uiState.folderSyncStatus == FolderSyncStatus.ERROR ->
+                    stringResource(R.string.settings_folder_sync_row_error)
+                uiState.folderSyncAutoEnabled && uiState.folderSyncLastSyncedAtMillis > 0L ->
+                    stringResource(
+                        R.string.settings_folder_sync_row_auto_time,
+                        formatSyncShortTime(uiState.folderSyncLastSyncedAtMillis),
+                    )
+                else -> stringResource(R.string.settings_folder_sync_row_bound)
+            }
+            val backupDotColor = if (uiState.isFolderSyncBound) {
+                folderSyncStatusColor(uiState.folderSyncStatus)
+            } else {
+                null
+            }
             SettingsValueRow(
                 icon = Icons.Rounded.SyncAlt,
                 title = stringResource(R.string.settings_row_backup_restore),
-                valueText = stringResource(R.string.settings_backup_local_cards, uiState.allCards.size),
-                isMonoValue = true,
+                valueText = backupRowValue,
+                isMonoValue = !uiState.isFolderSyncBound ||
+                    (uiState.folderSyncAutoEnabled && uiState.folderSyncLastSyncedAtMillis > 0L),
+                valueDotColor = backupDotColor,
                 onClick = onOpenBackupSheet,
                 modifier = Modifier.testTag("backup_sheet_row"),
             )

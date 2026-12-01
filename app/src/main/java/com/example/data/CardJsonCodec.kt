@@ -215,7 +215,7 @@ object CardJsonCodec {
         }
     }
 
-    private fun parseCardObject(
+    internal fun parseCardObject(
         obj: JSONObject,
         defaultDate: String,
         defaultCreatedAt: Long,
@@ -245,6 +245,8 @@ object CardJsonCodec {
         val nextReviewDate = obj.firstNonBlank("next_review_date", "nextReviewDate")
         val lastReviewedDate = obj.firstNonBlank("last_reviewed_date", "lastReviewedDate")
         val personalNote = obj.firstNonBlank("personal_note", "personalNote")
+        val updatedAtMillis = obj.optLong("updated_at_millis", obj.optLong("updatedAtMillis", 0L))
+            .coerceAtLeast(0L)
 
         return StudyCard(
             id = id,
@@ -266,6 +268,7 @@ object CardJsonCodec {
             nextReviewDate = nextReviewDate,
             lastReviewedDate = lastReviewedDate,
             personalNote = personalNote,
+            updatedAtMillis = updatedAtMillis,
         )
     }
 
@@ -355,7 +358,7 @@ object CardJsonCodec {
         )
     }
 
-    private fun cardToJsonObject(card: StudyCard): JSONObject {
+    internal fun cardToJsonObject(card: StudyCard): JSONObject {
         val quizObj = JSONObject().apply {
             put("question", card.quiz.question)
             put("options", JSONArray(card.quiz.options))
@@ -382,6 +385,7 @@ object CardJsonCodec {
             if (card.nextReviewDate.isNotBlank()) put("next_review_date", card.nextReviewDate)
             if (card.lastReviewedDate.isNotBlank()) put("last_reviewed_date", card.lastReviewedDate)
             if (card.personalNote.isNotBlank()) put("personal_note", card.personalNote)
+            if (card.updatedAtMillis > 0L) put("updated_at_millis", card.updatedAtMillis)
         }
     }
 

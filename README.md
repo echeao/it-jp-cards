@@ -34,7 +34,7 @@
 - **零依赖原生桌面小组件**：支持添加「今日 IT 日语随身卡」桌面小组件（浅/深色自适应），在桌面直接查看今日学习进度、到期复习数与精选词条，支持点击「换一词」原地轮播与点击深链直达应用内对应闪卡。
 - **最新 Gemini Flash/4 模型、实时拉取与免费额度追踪**：预设当前有效的 `gemini-3.8-flash`（默认）、`gemini-3.5-flash-lite`、`gemini-3.6-flash`、`gemini-4-hydrogen`、`gemini-4-neon`（自动迁移已停服旧模型），支持手填自定义模型 ID 与一键联网拉取账号真实可用模型；内置按太平洋时间午夜重置的每日免费额度统计与提醒（支持手动调整上限与 `429` 自动校准）。
 - **简体中文 / 日本語 界面多语言即时切换**：在设置页「显示与语言」支持 `跟随系统 / 简体中文 / 日本語` 三态实时热切换，覆盖全应用界面、弹窗、通知与桌面小组件，同时保留闪卡释义、逻辑剖析与 AI 讲解为中文。
-- **可视化成长、提醒与本地 JSON 备份**：折叠式 7 日学习趋势图、`AlarmManager` 每日学习提醒（重启自动恢复）、SAF 一键 JSON 导出/智能去重合并导入，以及全应用统一的两级危险操作确认弹窗。
+- **本地可见文件夹自动备份与智能合并（零账号 · 不含 API Key）**：在「设置 → 备份与同步」通过系统 SAF 绑定任意本地可见文件夹（无需登录或申请全盘存储权限），支持启动/回前台自动合并、词库与设置变更后 4 秒防抖自动落盘及两代滚动快照（`latest` + `prev` 自动容灾），严格排除 API Key，可自由搭配 Syncthing / DriveSync / 坚果云或 USB 换机迁移；同时保留手动 JSON 一键导出与去重合并导入、折叠式 7 日趋势图、`AlarmManager` 每日学习提醒及全应用统一的两级危险操作确认弹窗。
 
 ---
 
@@ -102,7 +102,7 @@ cd it-jp-cards-android
         ├── MainActivity.kt              # 入口、Edge-to-Edge、主题联动、无顶栏 Scaffold、底栏零残影切换
         ├── model/                       # StudyCard、CardQuiz、StudyScenario、DeckCatalogEntry 等不可变模型
         ├── viewmodel/                   # StudyViewModel 与 StudyUiState
-        ├── data/                        # GeminiApiClient、CardStorage、OfflineCardRepository、NetworkMonitor 等
+        ├── data/                        # GeminiApiClient、CardStorage、LocalFolderSyncStorage/Codec、OfflineCardRepository、NetworkMonitor 等
         ├── tts/                         # CloudJapaneseTtsClient & JapaneseTtsManager 五级混合日语语音引擎
         ├── reminder/                    # 每日提醒调度、广播接收与通知渠道
         ├── widget/                      # 零依赖原生桌面小组件（DailyStudyWidgetProvider）

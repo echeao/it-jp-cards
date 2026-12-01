@@ -12,8 +12,12 @@ import com.example.data.AiQuotaTracker
 import com.example.data.AppLocaleManager
 import com.example.data.CardJsonCodec
 import com.example.data.CardStorage
+import com.example.data.FolderReadResult
+import com.example.data.FolderSyncSnapshot
 import com.example.data.GeminiApiClient
 import com.example.data.GeminiRateLimitException
+import com.example.data.LocalFolderSyncCodec
+import com.example.data.LocalFolderSyncStorage
 import com.example.data.NetworkMonitor
 import com.example.data.OfflineCardRepository
 import com.example.data.SampleTestDataProvider
@@ -28,6 +32,7 @@ import com.example.model.AppThemeMode
 import com.example.model.DeckOrigin
 import com.example.model.DeckSourceFilter
 import com.example.model.DeckStudyStatusFilter
+import com.example.model.FolderSyncStatus
 import com.example.model.GeminiModelOptions
 import com.example.model.GeminiTtsVoice
 import com.example.model.HistoryFilter
@@ -36,6 +41,7 @@ import com.example.model.ReadingFontScale
 import com.example.model.ResolvedAppLanguage
 import com.example.model.StudyCard
 import com.example.model.StudyScenario
+import com.example.model.SyncableSettings
 import com.example.model.TtsPlaybackMode
 import com.example.model.TtsSpeechSpeed
 import com.example.reminder.DailyReminderScheduler
@@ -43,6 +49,8 @@ import com.example.reminder.ReminderNotificationHelper
 import com.example.widget.DailyStudyWidgetProvider
 import java.util.UUID
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -63,9 +71,15 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
     private val geminiApiClient = GeminiApiClient()
     private val networkMonitor = NetworkMonitor(application)
     private val offlineRepository = OfflineCardRepository(application)
+    private val folderSyncStorage = LocalFolderSyncStorage(application)
 
     /** 串行化主卡片库的原子合并与落盘，确保异步写入期间用户的并发点赞/掌握操作绝不被旧快照覆盖。 */
     private val cardPersistMutex = Mutex()
+
+    /** 串行化本地文件夹同步任务，避免防抖写入与前台检测并发交叉覆盖。 */
+    private val folderSyncMutex = Mutex()
+    private var folderAutoSyncJob: Job? = null
+    private var lastResumeSyncCheckMillis: Long = 0L
 
     private val _uiState = MutableStateFlow(StudyUiState().withComputedWeeklyStats().withRefreshedMemo())
     val uiState: StateFlow<StudyUiState> = _uiState.asStateFlow()
@@ -80,6 +94,7 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     override fun onCleared() {
+        folderAutoSyncJob?.cancel()
         networkMonitor.stop()
         super.onCleared()
     }
@@ -128,11 +143,18 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
             settingsStorage.saveBatchCount(normalizedBatch)
         }
         val resolvedLang = resolvedAppLanguage(settings.appLanguage)
+        val initialFolderStatus = when {
+            settings.folderSyncTreeUri.isBlank() -> FolderSyncStatus.UNBOUND
+            settings.folderSyncLastSyncedAtMillis > 0L -> FolderSyncStatus.SYNCED
+            else -> FolderSyncStatus.IDLE
+        }
         updateState {
             it.copy(
                 todayDate = today,
                 showKana = settings.showKana,
                 isRecallMaskEnabled = settings.isRecallMaskEnabled,
+                isQuickSwipeMarkEnabled = settings.isQuickSwipeMarkEnabled,
+                autoFavoritePastedCards = settings.autoFavoritePastedCards,
                 selectedScenario = settings.selectedScenario,
                 dailyBatchCount = normalizedBatch,
                 apiKey = settings.apiKey,
@@ -150,6 +172,11 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
                 ttsPreferredVoiceId = settings.ttsPreferredVoiceId,
                 ttsPlaybackMode = settings.ttsPlaybackMode,
                 geminiTtsVoice = settings.geminiTtsVoice,
+                folderSyncTreeUri = settings.folderSyncTreeUri,
+                folderSyncDisplayName = settings.folderSyncDisplayName,
+                folderSyncAutoEnabled = settings.folderSyncAutoEnabled,
+                folderSyncStatus = initialFolderStatus,
+                folderSyncLastSyncedAtMillis = settings.folderSyncLastSyncedAtMillis,
                 isOnline = networkMonitor.isOnline.value,
             ).withComputedWeeklyStats(resolvedLang)
         }
@@ -213,6 +240,9 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
                 )
             }
             DailyStudyWidgetProvider.requestWidgetUpdate(getApplication())
+            if (settings.folderSyncTreeUri.isNotBlank() && settings.folderSyncAutoEnabled) {
+                syncWithBoundFolder(isManual = false, isInitialBind = false)
+            }
         }
     }
 
@@ -241,12 +271,14 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
         settingsStorage.saveShowKana(next)
         updateState { it.copy(showKana = next) }
         DailyStudyWidgetProvider.requestWidgetUpdate(getApplication())
+        scheduleFolderAutoSync()
     }
 
     fun toggleRecallMask() {
         val next = !_uiState.value.isRecallMaskEnabled
         settingsStorage.saveRecallMaskEnabled(next)
         updateState { it.copy(isRecallMaskEnabled = next) }
+        scheduleFolderAutoSync()
         emitMessage(
             str(if (next) R.string.toast_recall_mask_enabled else R.string.toast_recall_mask_disabled),
         )
@@ -262,20 +294,82 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
 
     fun toggleQuickSwipeMark() {
         val next = !_uiState.value.isQuickSwipeMarkEnabled
+        settingsStorage.saveQuickSwipeMarkEnabled(next)
         updateState { it.copy(isQuickSwipeMarkEnabled = next) }
         emitMessage(
             str(if (next) R.string.toast_quick_swipe_enabled else R.string.toast_quick_swipe_disabled),
         )
     }
 
+    fun updateTodayPagerPosition(cardId: String?, pageIndex: Int) {
+        updateState { state ->
+            if (state.hasPendingTodayPagerJump) return@updateState state
+            val safePage = pageIndex.coerceAtLeast(0)
+            if (state.todayActiveCardId == cardId && state.todayActivePageFallback == safePage) {
+                state
+            } else {
+                state.copy(
+                    todayActiveCardId = cardId,
+                    todayActivePageFallback = safePage,
+                )
+            }
+        }
+    }
+
+    fun consumeTodayPagerJump(version: Int, landedCardId: String?, landedPageIndex: Int) {
+        updateState { state ->
+            val nextConsumed = maxOf(state.consumedPagerJumpVersion, version)
+            val safePage = landedPageIndex.coerceAtLeast(0)
+            if (
+                nextConsumed == state.consumedPagerJumpVersion &&
+                state.todayActiveCardId == landedCardId &&
+                state.todayActivePageFallback == safePage
+            ) {
+                state
+            } else {
+                state.copy(
+                    consumedPagerJumpVersion = nextConsumed,
+                    todayActiveCardId = landedCardId,
+                    todayActivePageFallback = safePage,
+                )
+            }
+        }
+    }
+
+    fun updateFavoriteReviewPage(pageIndex: Int) {
+        updateState { state ->
+            if (state.favoriteReviewCardIds.isEmpty()) return@updateState state
+            val clamped = pageIndex.coerceIn(0, state.favoriteReviewCardIds.lastIndex)
+            if (clamped == state.favoriteReviewInitialIndex) {
+                state
+            } else {
+                state.copy(favoriteReviewInitialIndex = clamped)
+            }
+        }
+    }
+
+    fun updateHistoryDueReviewPage(pageIndex: Int) {
+        updateState { state ->
+            if (state.historyDueReviewCardIds.isEmpty()) return@updateState state
+            val clamped = pageIndex.coerceIn(0, state.historyDueReviewCardIds.lastIndex)
+            if (clamped == state.historyDueReviewInitialIndex) {
+                state
+            } else {
+                state.copy(historyDueReviewInitialIndex = clamped)
+            }
+        }
+    }
+
     fun selectThemeMode(mode: AppThemeMode) {
         settingsStorage.saveThemeMode(mode)
         updateState { it.copy(themeMode = mode) }
+        scheduleFolderAutoSync()
     }
 
     fun selectFontScale(scale: ReadingFontScale) {
         settingsStorage.saveFontScale(scale)
         updateState { it.copy(fontScale = scale) }
+        scheduleFolderAutoSync()
     }
 
     fun selectAppLanguage(language: AppLanguage) {
@@ -287,6 +381,7 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
         }
         ReminderNotificationHelper.ensureChannel(getApplication())
         DailyStudyWidgetProvider.requestWidgetUpdate(getApplication())
+        scheduleFolderAutoSync()
         val ctx = localizedContext(language)
         val label = ctx.getString(language.displayNameRes())
         emitMessage(ctx.getString(R.string.toast_language_switched, label))
@@ -295,6 +390,7 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
     fun selectTtsSpeechSpeed(speed: TtsSpeechSpeed) {
         settingsStorage.saveTtsSpeechSpeed(speed)
         updateState { it.copy(ttsSpeechSpeed = speed) }
+        scheduleFolderAutoSync()
     }
 
     fun selectTtsPreferredVoice(voiceId: String) {
@@ -306,27 +402,32 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
     fun selectTtsPlaybackMode(mode: TtsPlaybackMode) {
         settingsStorage.saveTtsPlaybackMode(mode)
         updateState { it.copy(ttsPlaybackMode = mode) }
+        scheduleFolderAutoSync()
     }
 
     fun selectGeminiTtsVoice(voice: GeminiTtsVoice) {
         settingsStorage.saveGeminiTtsVoice(voice)
         updateState { it.copy(geminiTtsVoice = voice) }
+        scheduleFolderAutoSync()
     }
 
     fun selectScenario(scenario: StudyScenario) {
         settingsStorage.saveSelectedScenario(scenario)
         updateState { it.copy(selectedScenario = scenario) }
+        scheduleFolderAutoSync()
     }
 
     fun selectBatchCount(count: Int) {
         val normalized = GeminiModelOptions.normalizeBatchCount(count, _uiState.value.activeModelProfile)
         settingsStorage.saveBatchCount(normalized)
         updateState { it.copy(dailyBatchCount = normalized) }
+        scheduleFolderAutoSync()
     }
 
     fun saveApiSettings(apiKey: String, modelName: String) {
         val trimmedKey = apiKey.trim()
         val normalizedModel = GeminiModelOptions.sanitizeModelName(modelName)
+        val prevModel = _uiState.value.modelName
         settingsStorage.saveApiConfig(trimmedKey, normalizedModel)
         if (trimmedKey.isEmpty()) {
             settingsStorage.clearCachedLiveModels()
@@ -345,6 +446,9 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
                 dailyBatchCount = nextBatchCount,
                 liveAvailableModels = nextLiveModels,
             )
+        }
+        if (prevModel != normalizedModel || nextBatchCount != currentState.dailyBatchCount) {
+            scheduleFolderAutoSync()
         }
         emitMessage(str(R.string.toast_api_config_saved, normalizedModel))
     }
@@ -400,12 +504,14 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
             currentPtDate = ptDate,
         )
         settingsStorage.saveQuotaLedger(updatedLedger)
+        settingsStorage.touchSettingsUpdatedAt()
         updateState {
             it.copy(
                 aiQuotaLedger = updatedLedger,
                 quotaDatePt = ptDate,
             )
         }
+        scheduleFolderAutoSync()
         val snapshot = updatedLedger.snapshotFor(normalizedModel, ptDate)
         val shortName = GeminiModelOptions.shortDisplayName(normalizedModel)
         if (dailyLimit == null || dailyLimit <= 0) {
@@ -538,7 +644,17 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
                             prefetchQueueCount = updatedQueue.size,
                             isGeneratorExpanded = if (split.immediateCards.isNotEmpty()) false else prev.isGeneratorExpanded,
                             reviewingHistoryCardId = if (split.immediateCards.isNotEmpty()) null else prev.reviewingHistoryCardId,
-                            pagerTargetCardId = if (split.immediateCards.isNotEmpty()) null else prev.pagerTargetCardId,
+                            pagerTargetCardId = if (split.immediateCards.isNotEmpty()) {
+                                split.immediateCards.first().id
+                            } else {
+                                prev.pagerTargetCardId
+                            },
+                            todayActiveCardId = if (split.immediateCards.isNotEmpty()) {
+                                split.immediateCards.first().id
+                            } else {
+                                prev.todayActiveCardId
+                            },
+                            todayActivePageFallback = if (split.immediateCards.isNotEmpty()) 0 else prev.todayActivePageFallback,
                             pagerJumpVersion = if (split.immediateCards.isNotEmpty()) {
                                 prev.pagerJumpVersion + 1
                             } else {
@@ -547,9 +663,13 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
                         ).withComputedWeeklyStats(resolvedAppLanguage(prev.appLanguage))
                     }
                     if (split.immediateCards.isNotEmpty()) {
+                        settingsStorage.clearCardDeletionTombstones(split.immediateCards.map { it.targetTerm })
                         runCatching { cardStorage.saveAllCards(committed.allCards) }
                             .onFailure { emitMessage(str(R.string.error_local_save_failed, it.message.orEmpty())) }
                     }
+                }
+                if (splitResult.immediateCards.isNotEmpty() || splitResult.overflowPrefetchCards.isNotEmpty()) {
+                    scheduleFolderAutoSync()
                 }
                 DailyStudyWidgetProvider.requestWidgetUpdate(getApplication())
                 refreshOfflineMetricsAndCatalog(
@@ -589,6 +709,7 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun setAutoFavoritePastedCards(enabled: Boolean) {
+        settingsStorage.saveAutoFavoritePastedCards(enabled)
         updateState { it.copy(autoFavoritePastedCards = enabled) }
     }
 
@@ -743,6 +864,7 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
                 wrongCount = 0,
                 nextReviewDate = "",
                 lastReviewedDate = "",
+                updatedAtMillis = now,
             )
         }
 
@@ -759,13 +881,17 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
                         pasteSourceText = "",
                         isGeneratorExpanded = false,
                         reviewingHistoryCardId = null,
-                        pagerTargetCardId = null,
+                        pagerTargetCardId = stamped.firstOrNull()?.id,
+                        todayActiveCardId = stamped.firstOrNull()?.id,
+                        todayActivePageFallback = 0,
                         pagerJumpVersion = prev.pagerJumpVersion + 1,
                     ).withComputedWeeklyStats(resolvedAppLanguage(prev.appLanguage))
                 }
+                settingsStorage.clearCardDeletionTombstones(stamped.map { it.targetTerm })
                 runCatching { cardStorage.saveAllCards(committed.allCards) }
                     .onFailure { emitMessage(str(R.string.error_local_save_failed, it.message.orEmpty())) }
             }
+            scheduleFolderAutoSync()
             DailyStudyWidgetProvider.requestWidgetUpdate(getApplication())
             refreshOfflineMetricsAndCatalog(refreshOfflineCounts = true)
             val favHint = if (autoStar) str(R.string.toast_paste_suffix_favorited) else ""
@@ -796,11 +922,14 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
                             todayDate = today,
                             isGeneratorExpanded = false,
                             reviewingHistoryCardId = null,
-                            pagerTargetCardId = null,
+                            pagerTargetCardId = drawn.cards.firstOrNull()?.id,
+                            todayActiveCardId = drawn.cards.firstOrNull()?.id,
+                            todayActivePageFallback = 0,
                             pagerJumpVersion = prev.pagerJumpVersion + 1,
                             prefetchQueueCount = drawn.remainingPrefetchQueue.size,
                         ).withComputedWeeklyStats(resolvedAppLanguage(prev.appLanguage))
                     }
+                    settingsStorage.clearCardDeletionTombstones(drawn.cards.map { it.targetTerm })
                     runCatching { cardStorage.saveAllCards(committed.allCards) }
                         .onFailure { emitMessage(str(R.string.error_local_save_failed, it.message.orEmpty())) }
                 }
@@ -819,6 +948,7 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
                 return@launch
             }
 
+            scheduleFolderAutoSync()
             DailyStudyWidgetProvider.requestWidgetUpdate(getApplication())
             refreshOfflineMetricsAndCatalog(refreshOfflineCounts = true)
 
@@ -859,6 +989,7 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
                 if (_uiState.value.isDeckBrowserOpen) {
                     reloadDeckCatalog()
                 }
+                scheduleFolderAutoSync()
                 emitMessage(
                     str(
                         R.string.toast_deck_import_summary,
@@ -888,6 +1019,7 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
             if (_uiState.value.isDeckBrowserOpen) {
                 reloadDeckCatalog()
             }
+            scheduleFolderAutoSync()
             emitMessage(str(R.string.toast_deck_custom_cleared_simple))
         }
     }
@@ -953,6 +1085,9 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
                 if (_uiState.value.isDeckBrowserOpen) {
                     reloadDeckCatalog()
                 }
+                if (added > 0) {
+                    scheduleFolderAutoSync()
+                }
                 val baseMsg = if (added > 0) {
                     str(R.string.toast_prefetch_success, added, updatedQueue.size)
                 } else {
@@ -976,6 +1111,7 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
             if (_uiState.value.isDeckBrowserOpen) {
                 reloadDeckCatalog()
             }
+            scheduleFolderAutoSync()
             emitMessage(str(R.string.toast_prefetch_cleared))
         }
     }
@@ -1070,9 +1206,10 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
         val cleaned = rawNote.trim()
         val target = _uiState.value.allCards.firstOrNull { it.id == cardId } ?: return
         if (target.personalNote == cleaned) return
+        val now = System.currentTimeMillis()
         updateState { state ->
             val nextCards = state.allCards.map { item ->
-                if (item.id == cardId) item.copy(personalNote = cleaned) else item
+                if (item.id == cardId) item.copy(personalNote = cleaned, updatedAtMillis = now) else item
             }
             state.copy(allCards = nextCards)
         }
@@ -1083,9 +1220,10 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
     fun toggleFavorite(cardId: String, allowUndoSnackbar: Boolean = false) {
         val target = _uiState.value.allCards.firstOrNull { it.id == cardId } ?: return
         val nextFavorite = !target.isFavorite
+        val now = System.currentTimeMillis()
         updateState { state ->
             val nextCards = state.allCards.map { item ->
-                if (item.id == cardId) item.copy(isFavorite = nextFavorite) else item
+                if (item.id == cardId) item.copy(isFavorite = nextFavorite, updatedAtMillis = now) else item
             }
             state.copy(allCards = nextCards)
         }
@@ -1108,9 +1246,10 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
     fun restoreFavorite(cardId: String) {
         val target = _uiState.value.allCards.firstOrNull { it.id == cardId } ?: return
         if (target.isFavorite) return
+        val now = System.currentTimeMillis()
         updateState { state ->
             val nextCards = state.allCards.map { item ->
-                if (item.id == cardId) item.copy(isFavorite = true) else item
+                if (item.id == cardId) item.copy(isFavorite = true, updatedAtMillis = now) else item
             }
             state.copy(allCards = nextCards)
         }
@@ -1246,6 +1385,8 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
                 isGeneratorExpanded = false,
                 reviewingHistoryCardId = if (isTodayCard) null else target.id,
                 pagerTargetCardId = if (isTodayCard) target.id else null,
+                todayActiveCardId = if (isTodayCard) target.id else prev.todayActiveCardId,
+                todayActivePageFallback = if (isTodayCard) 0 else prev.todayActivePageFallback,
                 pagerJumpVersion = if (isTodayCard) prev.pagerJumpVersion + 1 else prev.pagerJumpVersion,
             )
         }
@@ -1275,10 +1416,17 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
             val nextReviewId = if (state.reviewingHistoryCardId == cardId) null else state.reviewingHistoryCardId
             val nextFavoriteReviewIds = state.favoriteReviewCardIds.filterNot { it == cardId }
             val nextHistoryDueIds = state.historyDueReviewCardIds.filterNot { it == cardId }
-            val hasTodayCards = remaining.any { it.createdDate == state.todayDate }
+            val nextTodayActiveCardId = if (state.todayActiveCardId == cardId) null else state.todayActiveCardId
+            val remainingTodayCount = remaining.count { it.createdDate == state.todayDate }
             state.copy(
                 allCards = remaining,
                 reviewingHistoryCardId = nextReviewId,
+                todayActiveCardId = nextTodayActiveCardId,
+                todayActivePageFallback = if (remainingTodayCount == 0) {
+                    0
+                } else {
+                    state.todayActivePageFallback.coerceIn(0, remainingTodayCount - 1)
+                },
                 favoriteReviewCardIds = nextFavoriteReviewIds,
                 favoriteReviewInitialIndex = if (nextFavoriteReviewIds.isEmpty()) 0 else {
                     state.favoriteReviewInitialIndex.coerceAtMost(nextFavoriteReviewIds.lastIndex)
@@ -1290,6 +1438,7 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
                 quizSelections = state.quizSelections - cardId,
             ).withComputedWeeklyStats(resolvedAppLanguage(state.appLanguage))
         }
+        settingsStorage.recordCardDeletionTombstone(target.targetTerm)
         persistCurrentCards(refreshOfflineCounts = true)
         _snackbarEvents.tryEmit(
             SnackbarNotification(
@@ -1301,11 +1450,14 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun restoreDeletedCard(card: StudyCard) {
+        val now = System.currentTimeMillis()
+        val stamped = card.copy(updatedAtMillis = now)
         updateState { state ->
             if (state.allCards.any { it.id == card.id }) return@updateState state
-            val restored = (state.allCards + card).sortedByDescending { it.createdAtMillis }
+            val restored = (state.allCards + stamped).sortedByDescending { it.createdAtMillis }
             state.copy(allCards = restored).withComputedWeeklyStats(resolvedAppLanguage(state.appLanguage))
         }
+        settingsStorage.clearCardDeletionTombstones(listOf(card.targetTerm))
         persistCurrentCards(refreshOfflineCounts = true)
     }
 
@@ -1384,12 +1536,14 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
         }
 
         val today = CardJsonCodec.todayDateString()
+        val now = System.currentTimeMillis()
         val stamped = entry.card.copy(
             id = UUID.randomUUID().toString(),
             createdDate = today,
-            createdAtMillis = System.currentTimeMillis(),
+            createdAtMillis = now,
             isMastered = false,
             isFavorite = markFavorite,
+            updatedAtMillis = now,
         )
 
         viewModelScope.launch {
@@ -1409,6 +1563,7 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
                     }
                 }
                 if (didInsert) {
+                    settingsStorage.clearCardDeletionTombstones(listOf(stamped.targetTerm))
                     runCatching { cardStorage.saveAllCards(committed.allCards) }
                         .onFailure { emitMessage(str(R.string.error_local_save_failed, it.message.orEmpty())) }
                 }
@@ -1422,6 +1577,7 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
                 offlineRepository.removeCardFromPrefetchQueue(normalizedKey)
             }
 
+            scheduleFolderAutoSync()
             DailyStudyWidgetProvider.requestWidgetUpdate(getApplication())
             refreshOfflineMetricsAndCatalog(
                 refreshOfflineCounts = true,
@@ -1465,6 +1621,7 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
                     previewingDeckKey = if (it.previewingDeckKey == normalizedKey) null else it.previewingDeckKey,
                 )
             }
+            scheduleFolderAutoSync()
             emitMessage(
                 str(R.string.toast_deck_entry_removed, str(entry.origin.labelRes()), entry.card.targetTerm),
             )
@@ -1547,11 +1704,15 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
                             isGeneratorExpanded = if (hasTodayCards) false else prev.isGeneratorExpanded,
                         ).withComputedWeeklyStats(resolvedAppLanguage(prev.appLanguage))
                     }
+                    settingsStorage.clearCardDeletionTombstones(incoming.map { it.targetTerm })
                     cardStorage.saveAllCards(committed.allCards)
                 }
                 summary
             }
             result.onSuccess { summary ->
+                if (summary.addedCount > 0) {
+                    scheduleFolderAutoSync()
+                }
                 DailyStudyWidgetProvider.requestWidgetUpdate(getApplication())
                 refreshOfflineMetricsAndCatalog(refreshOfflineCounts = true)
                 emitMessage(
@@ -1595,6 +1756,8 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
                             isGeneratorExpanded = if (todayCount > 0) false else prev.isGeneratorExpanded,
                             reviewingHistoryCardId = null,
                             pagerTargetCardId = null,
+                            todayActiveCardId = null,
+                            todayActivePageFallback = 0,
                             pagerJumpVersion = prev.pagerJumpVersion + 1,
                             dailySummary = null,
                             dailySummaryFingerprint = "",
@@ -1602,6 +1765,7 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
                     }
                 }
                 if (addedCount > 0) {
+                    settingsStorage.clearCardDeletionTombstones(sampleCards.map { it.targetTerm })
                     runCatching { cardStorage.saveAllCards(committed.allCards) }
                         .onFailure { emitMessage(str(R.string.error_local_save_failed, it.message.orEmpty())) }
                 }
@@ -1611,6 +1775,7 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
                 return@launch
             }
             settingsStorage.markDemoDataSeeded()
+            scheduleFolderAutoSync()
             DailyStudyWidgetProvider.requestWidgetUpdate(getApplication())
             refreshOfflineMetricsAndCatalog(refreshOfflineCounts = true)
             emitMessage(str(R.string.toast_sample_loaded_detail, addedCount, todayCount, totalAfter))
@@ -1619,11 +1784,16 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
 
     fun clearAllCards() {
         viewModelScope.launch {
+            val clearedTerms = _uiState.value.allCards.map { it.targetTerm }
+            val now = System.currentTimeMillis()
             cardPersistMutex.withLock {
                 updateStateAndGet { state ->
                     state.copy(
                         allCards = emptyList(),
                         reviewingHistoryCardId = null,
+                        pagerTargetCardId = null,
+                        todayActiveCardId = null,
+                        todayActivePageFallback = 0,
                         favoriteReviewCardIds = emptyList(),
                         favoriteReviewInitialIndex = 0,
                         historyDueReviewCardIds = emptyList(),
@@ -1635,9 +1805,23 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
                         dailySummaryFingerprint = "",
                     ).withComputedWeeklyStats(resolvedAppLanguage(state.appLanguage))
                 }
+                if (clearedTerms.isNotEmpty()) {
+                    val existingTombstones = LocalFolderSyncCodec.pruneExpiredTombstones(
+                        settingsStorage.loadDeletedCardTombstones(),
+                        now,
+                    ).toMutableMap()
+                    clearedTerms.forEach { term ->
+                        val key = CardJsonCodec.normalizeTermKey(term)
+                        if (key.isNotEmpty()) {
+                            existingTombstones[key] = maxOf(existingTombstones[key] ?: 0L, now)
+                        }
+                    }
+                    settingsStorage.saveDeletedCardTombstones(existingTombstones)
+                }
                 runCatching { cardStorage.saveAllCards(emptyList()) }
                     .onFailure { emitMessage(str(R.string.error_local_clear_failed, it.message.orEmpty())) }
             }
+            scheduleFolderAutoSync()
             DailyStudyWidgetProvider.requestWidgetUpdate(getApplication())
             refreshOfflineMetricsAndCatalog(refreshOfflineCounts = true)
             emitMessage(str(R.string.toast_all_cards_cleared))
@@ -1730,6 +1914,7 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
         val state = _uiState.value
         settingsStorage.saveReminderEnabled(enabled)
         updateState { it.copy(reminderEnabled = enabled) }
+        scheduleFolderAutoSync()
 
         if (enabled) {
             DailyReminderScheduler.scheduleDailyReminder(
@@ -1755,6 +1940,7 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
                 reminderMinute = safeMinute,
             )
         }
+        scheduleFolderAutoSync()
 
         val timeText = DailyReminderScheduler.formatTime(safeHour, safeMinute)
         if (_uiState.value.reminderEnabled) {
@@ -1816,6 +2002,9 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
                     quotaDatePt = currentPtDate,
                     aiQuotaLedger = nextLedger,
                     isGeneratorExpanded = false,
+                    pagerTargetCardId = null,
+                    todayActiveCardId = null,
+                    todayActivePageFallback = 0,
                     dailySummary = null,
                     dailySummaryError = null,
                     dailySummaryFingerprint = "",
@@ -1907,6 +2096,456 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun bindSyncFolder(treeUri: Uri) {
+        val previousUri = _uiState.value.folderSyncTreeUri
+        val takeResult = folderSyncStorage.takeFolderPermission(treeUri)
+        takeResult.onSuccess { displayName ->
+            val uriString = treeUri.toString()
+            if (previousUri.isNotBlank() && previousUri != uriString) {
+                runCatching { folderSyncStorage.releaseFolderPermission(Uri.parse(previousUri)) }
+            }
+            settingsStorage.saveFolderSyncBinding(uriString, displayName)
+            updateState {
+                it.copy(
+                    folderSyncTreeUri = uriString,
+                    folderSyncDisplayName = displayName,
+                    folderSyncStatus = FolderSyncStatus.IDLE,
+                    folderSyncErrorMessage = null,
+                )
+            }
+            viewModelScope.launch {
+                syncWithBoundFolder(isManual = true, isInitialBind = true)
+            }
+        }.onFailure {
+            emitMessage(str(R.string.toast_folder_sync_bind_failed))
+        }
+    }
+
+    fun unbindSyncFolder() {
+        folderAutoSyncJob?.cancel()
+        val prevUri = _uiState.value.folderSyncTreeUri
+        if (prevUri.isNotBlank()) {
+            runCatching { folderSyncStorage.releaseFolderPermission(Uri.parse(prevUri)) }
+        }
+        settingsStorage.clearFolderSyncBinding()
+        updateState {
+            it.copy(
+                folderSyncTreeUri = "",
+                folderSyncDisplayName = "",
+                folderSyncStatus = FolderSyncStatus.UNBOUND,
+                folderSyncLastSyncedAtMillis = 0L,
+                folderSyncErrorMessage = null,
+            )
+        }
+        emitMessage(str(R.string.toast_folder_sync_unbound))
+    }
+
+    fun setFolderAutoSyncEnabled(enabled: Boolean) {
+        settingsStorage.saveFolderSyncAutoEnabled(enabled)
+        updateState { it.copy(folderSyncAutoEnabled = enabled) }
+        if (enabled && _uiState.value.isFolderSyncBound) {
+            scheduleFolderAutoSync(delayMs = 500L)
+            emitMessage(str(R.string.toast_folder_sync_auto_enabled))
+        } else {
+            folderAutoSyncJob?.cancel()
+            emitMessage(str(R.string.toast_folder_sync_auto_disabled))
+        }
+    }
+
+    fun syncFolderNow() {
+        if (!_uiState.value.isFolderSyncBound) return
+        viewModelScope.launch {
+            syncWithBoundFolder(isManual = true, isInitialBind = false)
+        }
+    }
+
+    /**
+     * 切回前台时低开销检测同步目录中是否出现外部更新（例如 DriveSync / FolderSync 拉取了其他设备备份）。
+     */
+    fun checkFolderSyncOnResume() {
+        val state = _uiState.value
+        if (state.isLoadingInitial || !state.isFolderSyncBound || !state.folderSyncAutoEnabled) return
+        if (state.folderSyncStatus == FolderSyncStatus.SYNCING) return
+        val now = System.currentTimeMillis()
+        if (now - lastResumeSyncCheckMillis < RESUME_SYNC_COOLDOWN_MS) return
+        lastResumeSyncCheckMillis = now
+
+        val treeUri = runCatching { Uri.parse(state.folderSyncTreeUri) }.getOrNull() ?: return
+        viewModelScope.launch {
+            val peekResult = folderSyncStorage.peekLatestModifiedMillis(treeUri)
+            peekResult.onSuccess { remoteMod ->
+                val lastKnownMod = settingsStorage.loadFolderSyncLastRemoteModifiedMillis()
+                if (remoteMod == null || remoteMod != lastKnownMod) {
+                    syncWithBoundFolder(isManual = false, isInitialBind = false)
+                }
+            }.onFailure { err ->
+                if (err is SecurityException) {
+                    updateState {
+                        it.copy(
+                            folderSyncStatus = FolderSyncStatus.PERMISSION_LOST,
+                            folderSyncErrorMessage = null,
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    private fun scheduleFolderAutoSync(delayMs: Long = AUTO_SYNC_DEBOUNCE_MS) {
+        val state = _uiState.value
+        if (state.isLoadingInitial || !state.isFolderSyncBound || !state.folderSyncAutoEnabled) return
+        folderAutoSyncJob?.cancel()
+        folderAutoSyncJob = viewModelScope.launch {
+            delay(delayMs)
+            syncWithBoundFolder(isManual = false, isInitialBind = false)
+        }
+    }
+
+    private suspend fun syncWithBoundFolder(
+        isManual: Boolean,
+        isInitialBind: Boolean,
+    ) {
+        val initialState = _uiState.value
+        val uriStr = initialState.folderSyncTreeUri
+        if (uriStr.isBlank()) return
+        val treeUri = runCatching { Uri.parse(uriStr) }.getOrNull() ?: return
+
+        folderSyncMutex.withLock {
+            if (_uiState.value.folderSyncTreeUri != uriStr) return@withLock
+
+            updateState {
+                it.copy(
+                    folderSyncStatus = FolderSyncStatus.SYNCING,
+                    folderSyncErrorMessage = null,
+                )
+            }
+
+            when (val readResult = folderSyncStorage.readLatestSnapshot(treeUri)) {
+                FolderReadResult.PermissionLost -> {
+                    updateState {
+                        it.copy(
+                            folderSyncStatus = FolderSyncStatus.PERMISSION_LOST,
+                            folderSyncErrorMessage = null,
+                        )
+                    }
+                    if (isManual || isInitialBind) {
+                        emitMessage(str(R.string.toast_folder_sync_permission_lost))
+                    }
+                    return@withLock
+                }
+
+                is FolderReadResult.Corrupt -> {
+                    updateState {
+                        it.copy(
+                            folderSyncStatus = FolderSyncStatus.ERROR,
+                            folderSyncErrorMessage = readResult.reason,
+                        )
+                    }
+                    if (isManual || isInitialBind) {
+                        emitMessage(str(R.string.toast_folder_sync_corrupt))
+                    }
+                    return@withLock
+                }
+
+                FolderReadResult.NotFound -> {
+                    val now = System.currentTimeMillis()
+                    val localSnapshot = buildLocalSyncSnapshot(nowMillis = now)
+                    val encoded = LocalFolderSyncCodec.encodeSnapshot(localSnapshot)
+                    val writeResult = folderSyncStorage.writeSnapshotWithBackup(treeUri, encoded)
+                    writeResult.onSuccess { remoteModMillis ->
+                        settingsStorage.saveFolderSyncTimestamps(
+                            syncedAtMillis = now,
+                            remoteLastModifiedMillis = remoteModMillis,
+                        )
+                        updateState {
+                            it.copy(
+                                folderSyncStatus = FolderSyncStatus.SYNCED,
+                                folderSyncLastSyncedAtMillis = now,
+                                folderSyncErrorMessage = null,
+                            )
+                        }
+                        if (isInitialBind) {
+                            emitMessage(
+                                str(
+                                    R.string.toast_folder_sync_bound_initial,
+                                    _uiState.value.folderSyncDisplayName.ifBlank { "IT_JP_Cards" },
+                                    localSnapshot.cards.size,
+                                ),
+                            )
+                        } else if (isManual) {
+                            emitMessage(str(R.string.toast_folder_sync_up_to_date, localSnapshot.cards.size))
+                        }
+                    }.onFailure { err ->
+                        val lost = err is SecurityException
+                        updateState {
+                            it.copy(
+                                folderSyncStatus = if (lost) FolderSyncStatus.PERMISSION_LOST else FolderSyncStatus.ERROR,
+                                folderSyncErrorMessage = if (lost) null else err.message,
+                            )
+                        }
+                        if (isManual || isInitialBind) {
+                            emitMessage(
+                                if (lost) {
+                                    str(R.string.toast_folder_sync_permission_lost)
+                                } else {
+                                    str(R.string.toast_folder_sync_failed, err.message ?: str(R.string.error_unknown))
+                                },
+                            )
+                        }
+                    }
+                    return@withLock
+                }
+
+                is FolderReadResult.Loaded -> {
+                    val now = System.currentTimeMillis()
+                    var mergeResult: com.example.data.FolderSyncMergeResult
+                    cardPersistMutex.withLock {
+                        val localSnapshot = buildLocalSyncSnapshot(nowMillis = now)
+                        mergeResult = LocalFolderSyncCodec.mergeSnapshots(
+                            local = localSnapshot,
+                            remote = readResult.snapshot,
+                            nowMillis = now,
+                        )
+                        val merged = mergeResult.mergedSnapshot
+
+                        if (mergeResult.localCardsChanged) {
+                            cardStorage.saveAllCards(merged.cards)
+                        }
+                        if (mergeResult.localCustomDeckChanged) {
+                            offlineRepository.replaceCustomOfflineDeck(merged.customOfflineDeck)
+                        }
+                        if (mergeResult.localPrefetchQueueChanged) {
+                            offlineRepository.savePrefetchQueue(merged.prefetchQueue)
+                        }
+                        if (mergeResult.localTombstonesChanged) {
+                            settingsStorage.saveDeletedCardTombstones(merged.deletedCardTombstones)
+                        }
+
+                        var updatedQuotaLedger = _uiState.value.aiQuotaLedger
+                        if (mergeResult.localSettingsChanged) {
+                            settingsStorage.applySyncedSettings(
+                                synced = merged.settings,
+                                updatedAtMillis = merged.settingsUpdatedAtMillis,
+                            )
+                            val ptDate = AiQuotaTracker.currentPacificDateString()
+                            if (merged.settings.customDailyQuotaLimits != updatedQuotaLedger.customDailyLimits) {
+                                updatedQuotaLedger = updatedQuotaLedger
+                                    .normalizedForDate(ptDate)
+                                    .copy(customDailyLimits = merged.settings.customDailyQuotaLimits)
+                                settingsStorage.saveQuotaLedger(updatedQuotaLedger)
+                            }
+                            if (merged.settings.reminderEnabled) {
+                                if (ReminderNotificationHelper.hasNotificationPermission(getApplication())) {
+                                    DailyReminderScheduler.scheduleDailyReminder(
+                                        context = getApplication(),
+                                        hour = merged.settings.reminderHour,
+                                        minute = merged.settings.reminderMinute,
+                                    )
+                                }
+                            } else {
+                                DailyReminderScheduler.cancelDailyReminder(getApplication())
+                            }
+                        }
+
+                        if (mergeResult.anyLocalChange) {
+                            val today = CardJsonCodec.todayDateString()
+                            val nextLang = if (mergeResult.localSettingsChanged) {
+                                merged.settings.appLanguage
+                            } else {
+                                _uiState.value.appLanguage
+                            }
+                            val resolvedLang = resolvedAppLanguage(nextLang)
+                            updateState { prev ->
+                                val base = if (mergeResult.localSettingsChanged) {
+                                    val s = merged.settings
+                                    val profile = GeminiModelOptions.resolveBatchProfile(
+                                        s.modelName,
+                                        prev.liveAvailableModels,
+                                    )
+                                    prev.copy(
+                                        modelName = s.modelName,
+                                        dailyBatchCount = GeminiModelOptions.normalizeBatchCount(s.dailyBatchCount, profile),
+                                        selectedScenario = s.selectedScenario,
+                                        showKana = s.showKana,
+                                        isRecallMaskEnabled = s.isRecallMaskEnabled,
+                                        appLanguage = s.appLanguage,
+                                        themeMode = s.themeMode,
+                                        fontScale = s.fontScale,
+                                        ttsSpeechSpeed = s.ttsSpeechSpeed,
+                                        ttsPlaybackMode = s.ttsPlaybackMode,
+                                        geminiTtsVoice = s.geminiTtsVoice,
+                                        reminderEnabled = s.reminderEnabled,
+                                        reminderHour = s.reminderHour,
+                                        reminderMinute = s.reminderMinute,
+                                        aiQuotaLedger = updatedQuotaLedger,
+                                    )
+                                } else {
+                                    prev
+                                }
+                                base.copy(
+                                    todayDate = today,
+                                    allCards = if (mergeResult.localCardsChanged) merged.cards else prev.allCards,
+                                    totalCustomDeckCount = merged.customOfflineDeck.size,
+                                    prefetchQueueCount = merged.prefetchQueue.size,
+                                    dailySummary = if (mergeResult.localCardsChanged) null else prev.dailySummary,
+                                    dailySummaryFingerprint = if (mergeResult.localCardsChanged) "" else prev.dailySummaryFingerprint,
+                                ).withComputedWeeklyStats(resolvedLang)
+                            }
+                        }
+                    }
+
+                    if (mergeResult.anyLocalChange) {
+                        if (mergeResult.localSettingsChanged) {
+                            ReminderNotificationHelper.ensureChannel(getApplication())
+                        }
+                        DailyStudyWidgetProvider.requestWidgetUpdate(getApplication())
+                        refreshOfflineMetricsAndCatalog(
+                            refreshOfflineCounts = mergeResult.localCardsChanged || mergeResult.localCustomDeckChanged,
+                            refreshQueueCount = mergeResult.localPrefetchQueueChanged,
+                        )
+                    }
+
+                    val shouldWriteRemote = mergeResult.remoteNeedsWrite || readResult.recoveredFromBackup
+                    if (shouldWriteRemote) {
+                        val encoded = LocalFolderSyncCodec.encodeSnapshot(mergeResult.mergedSnapshot)
+                        val writeResult = folderSyncStorage.writeSnapshotWithBackup(treeUri, encoded)
+                        writeResult.onSuccess { remoteModMillis ->
+                            settingsStorage.saveFolderSyncTimestamps(
+                                syncedAtMillis = now,
+                                remoteLastModifiedMillis = remoteModMillis,
+                            )
+                            updateState {
+                                it.copy(
+                                    folderSyncStatus = FolderSyncStatus.SYNCED,
+                                    folderSyncLastSyncedAtMillis = now,
+                                    folderSyncErrorMessage = null,
+                                )
+                            }
+                            emitPostMergeFeedback(
+                                mergeResult = mergeResult,
+                                recoveredFromBackup = readResult.recoveredFromBackup,
+                                isManual = isManual,
+                                isInitialBind = isInitialBind,
+                            )
+                        }.onFailure { err ->
+                            val lost = err is SecurityException
+                            updateState {
+                                it.copy(
+                                    folderSyncStatus = if (lost) FolderSyncStatus.PERMISSION_LOST else FolderSyncStatus.ERROR,
+                                    folderSyncErrorMessage = if (lost) null else err.message,
+                                )
+                            }
+                            if (isManual || isInitialBind) {
+                                emitMessage(
+                                    if (lost) {
+                                        str(R.string.toast_folder_sync_permission_lost)
+                                    } else {
+                                        str(R.string.toast_folder_sync_failed, err.message ?: str(R.string.error_unknown))
+                                    },
+                                )
+                            }
+                        }
+                    } else {
+                        settingsStorage.saveFolderSyncTimestamps(
+                            syncedAtMillis = now,
+                            remoteLastModifiedMillis = readResult.lastModifiedMillis,
+                        )
+                        updateState {
+                            it.copy(
+                                folderSyncStatus = FolderSyncStatus.SYNCED,
+                                folderSyncLastSyncedAtMillis = now,
+                                folderSyncErrorMessage = null,
+                            )
+                        }
+                        emitPostMergeFeedback(
+                            mergeResult = mergeResult,
+                            recoveredFromBackup = readResult.recoveredFromBackup,
+                            isManual = isManual,
+                            isInitialBind = isInitialBind,
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    private fun emitPostMergeFeedback(
+        mergeResult: com.example.data.FolderSyncMergeResult,
+        recoveredFromBackup: Boolean,
+        isManual: Boolean,
+        isInitialBind: Boolean,
+    ) {
+        if (recoveredFromBackup) {
+            emitMessage(str(R.string.toast_folder_sync_recovered_prev))
+            return
+        }
+        val hasVisiblePull = mergeResult.addedCardsCount > 0 ||
+            mergeResult.updatedCardsCount > 0 ||
+            mergeResult.settingsRestored
+        if (hasVisiblePull) {
+            val settingsSuffix = if (mergeResult.settingsRestored) {
+                str(R.string.toast_folder_sync_settings_restored_suffix)
+            } else {
+                ""
+            }
+            emitMessage(
+                str(
+                    R.string.toast_folder_sync_merged_changes,
+                    mergeResult.addedCardsCount,
+                    mergeResult.updatedCardsCount,
+                    settingsSuffix,
+                ),
+            )
+        } else if (isInitialBind) {
+            emitMessage(
+                str(
+                    R.string.toast_folder_sync_bound_initial,
+                    _uiState.value.folderSyncDisplayName.ifBlank { "IT_JP_Cards" },
+                    mergeResult.mergedSnapshot.cards.size,
+                ),
+            )
+        } else if (isManual) {
+            emitMessage(str(R.string.toast_folder_sync_up_to_date, mergeResult.mergedSnapshot.cards.size))
+        }
+    }
+
+    private suspend fun buildLocalSyncSnapshot(nowMillis: Long): FolderSyncSnapshot {
+        val state = _uiState.value
+        val customDeck = offlineRepository.loadCustomOfflineDeck()
+        val prefetchQueue = offlineRepository.loadPrefetchQueue()
+        val tombstones = LocalFolderSyncCodec.pruneExpiredTombstones(
+            settingsStorage.loadDeletedCardTombstones(),
+            nowMillis,
+        )
+        val settingsUpdatedAt = settingsStorage.loadSettingsUpdatedAtMillis()
+        return FolderSyncSnapshot(
+            schemaVersion = LocalFolderSyncCodec.SCHEMA_VERSION,
+            syncedAtMillis = nowMillis,
+            settingsUpdatedAtMillis = settingsUpdatedAt,
+            settings = SyncableSettings(
+                modelName = state.modelName,
+                dailyBatchCount = state.dailyBatchCount,
+                selectedScenario = state.selectedScenario,
+                showKana = state.showKana,
+                isRecallMaskEnabled = state.isRecallMaskEnabled,
+                appLanguage = state.appLanguage,
+                themeMode = state.themeMode,
+                fontScale = state.fontScale,
+                ttsSpeechSpeed = state.ttsSpeechSpeed,
+                ttsPlaybackMode = state.ttsPlaybackMode,
+                geminiTtsVoice = state.geminiTtsVoice,
+                reminderEnabled = state.reminderEnabled,
+                reminderHour = state.reminderHour,
+                reminderMinute = state.reminderMinute,
+                customDailyQuotaLimits = state.aiQuotaLedger.customDailyLimits,
+            ),
+            cards = state.allCards,
+            deletedCardTombstones = tombstones,
+            customOfflineDeck = customDeck,
+            prefetchQueue = prefetchQueue,
+        )
+    }
+
     /**
      * 在互斥锁内串行化持久化当前最新卡片列表，避免并发修改造成旧快照覆写新数据。
      *
@@ -1919,6 +2558,7 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
                 runCatching { cardStorage.saveAllCards(latest) }
                     .onFailure { emitMessage(str(R.string.error_local_save_failed, it.message.orEmpty())) }
             }
+            scheduleFolderAutoSync()
             DailyStudyWidgetProvider.requestWidgetUpdate(getApplication())
             refreshOfflineMetricsAndCatalog(refreshOfflineCounts = refreshOfflineCounts)
         }
@@ -1963,5 +2603,10 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
 
     private fun emitMessage(message: String) {
         _snackbarEvents.tryEmit(SnackbarNotification(message = message))
+    }
+
+    private companion object {
+        const val AUTO_SYNC_DEBOUNCE_MS = 4_000L
+        const val RESUME_SYNC_COOLDOWN_MS = 15_000L
     }
 }

@@ -264,7 +264,10 @@ fun ItJapaneseCardsApp(
     DisposableEffect(lifecycleOwner, ttsManager, viewModel) {
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
-                Lifecycle.Event.ON_RESUME -> viewModel.refreshTodayDateIfNeeded()
+                Lifecycle.Event.ON_RESUME -> {
+                    viewModel.refreshTodayDateIfNeeded()
+                    viewModel.checkFolderSyncOnResume()
+                }
                 Lifecycle.Event.ON_STOP -> ttsManager.stop()
                 else -> Unit
             }
@@ -532,6 +535,8 @@ fun ItJapaneseCardsApp(
                         onClearAllParsedCardSelections = viewModel::clearAllParsedCardSelections,
                         onConfirmImportParsedCards = viewModel::confirmImportParsedCards,
                         onDismissParsedCardReview = viewModel::dismissParsedCardReview,
+                        onTodayPagerPositionChanged = viewModel::updateTodayPagerPosition,
+                        onConsumeTodayPagerJump = viewModel::consumeTodayPagerJump,
                         modifier = Modifier.fillMaxSize(),
                     )
                 }
@@ -561,6 +566,7 @@ fun ItJapaneseCardsApp(
                         },
                         onSavePersonalNote = viewModel::updateCardPersonalNote,
                         onGoToToday = { viewModel.selectTab(AppTab.TODAY) },
+                        onReviewPageChanged = viewModel::updateFavoriteReviewPage,
                         modifier = Modifier.fillMaxSize(),
                     )
                 }
@@ -593,6 +599,7 @@ fun ItJapaneseCardsApp(
                                 initialQuery = query,
                             )
                         },
+                        onDueReviewPageChanged = viewModel::updateHistoryDueReviewPage,
                         modifier = Modifier.fillMaxSize(),
                     )
                 }
@@ -642,6 +649,10 @@ fun ItJapaneseCardsApp(
                         onImportBackupUri = { uri ->
                             viewModel.importBackupFromUri(context.contentResolver, uri)
                         },
+                        onBindSyncFolderUri = viewModel::bindSyncFolder,
+                        onUnbindSyncFolder = viewModel::unbindSyncFolder,
+                        onSetFolderAutoSyncEnabled = viewModel::setFolderAutoSyncEnabled,
+                        onSyncFolderNow = viewModel::syncFolderNow,
                         onLoadSampleTestData = viewModel::loadSampleTestData,
                         onClearAllCards = viewModel::clearAllCards,
                         modifier = Modifier.fillMaxSize(),

@@ -81,6 +81,7 @@ fun HistoryScreen(
     onSavePersonalNote: (cardId: String, note: String) -> Unit,
     onDeleteCard: (cardId: String) -> Unit,
     onOpenDeckBrowserWithQuery: (String) -> Unit,
+    onDueReviewPageChanged: (Int) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val dueReviewDeck = uiState.activeHistoryDueReviewCards
@@ -138,6 +139,7 @@ fun HistoryScreen(
                         isRecallMaskEnabled = uiState.isRecallMaskEnabled,
                         onToggleRecallMask = onToggleRecallMask,
                         onSavePersonalNote = onSavePersonalNote,
+                        onCurrentPageChanged = onDueReviewPageChanged,
                         bannerTitle = stringResource(R.string.history_due_review_banner_title),
                         bannerTestTag = "history_due_review_mode_banner",
                     )

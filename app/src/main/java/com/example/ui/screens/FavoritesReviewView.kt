@@ -36,12 +36,15 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -74,6 +77,7 @@ import com.example.ui.theme.AppMotion
 import com.example.ui.theme.JetBrainsMonoFontFamily
 import com.example.ui.theme.LocalReducedMotion
 import com.example.ui.theme.MonoCounterStyle
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import kotlin.math.absoluteValue
 
@@ -98,6 +102,7 @@ internal fun FavoritesDeckReviewView(
     isRecallMaskEnabled: Boolean = false,
     onToggleRecallMask: () -> Unit = {},
     onSavePersonalNote: ((cardId: String, note: String) -> Unit)? = null,
+    onCurrentPageChanged: (Int) -> Unit = {},
     bannerTitle: String = stringResource(R.string.favorites_review_banner_title),
     bannerTestTag: String = "favorites_review_banner",
 ) {
@@ -110,6 +115,24 @@ internal fun FavoritesDeckReviewView(
         initialPage = safeInitialPage,
         pageCount = { reviewCards.size },
     )
+    val latestOnPageChanged by rememberUpdatedState(onCurrentPageChanged)
+    val latestReviewSize by rememberUpdatedState(reviewCards.size)
+    LaunchedEffect(pagerState) {
+        snapshotFlow { pagerState.currentPage }
+            .distinctUntilChanged()
+            .collect { page ->
+                if (latestReviewSize > 0) {
+                    latestOnPageChanged(page.coerceIn(0, latestReviewSize - 1))
+                }
+            }
+    }
+    DisposableEffect(pagerState) {
+        onDispose {
+            if (latestReviewSize > 0) {
+                latestOnPageChanged(pagerState.targetPage.coerceIn(0, latestReviewSize - 1))
+            }
+        }
+    }
     val flingBehavior = PagerDefaults.flingBehavior(
         state = pagerState,
         pagerSnapDistance = PagerSnapDistance.atMost(1),

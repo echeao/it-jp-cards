@@ -128,6 +128,7 @@ fun FavoritesScreen(
     onToggleFavoriteInReview: (cardId: String) -> Unit,
     onSavePersonalNote: (cardId: String, note: String) -> Unit,
     onGoToToday: () -> Unit,
+    onReviewPageChanged: (Int) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val reviewDeck = uiState.activeFavoriteReviewCards
@@ -182,6 +183,7 @@ fun FavoritesScreen(
                         isRecallMaskEnabled = uiState.isRecallMaskEnabled,
                         onToggleRecallMask = onToggleRecallMask,
                         onSavePersonalNote = onSavePersonalNote,
+                        onCurrentPageChanged = onReviewPageChanged,
                     )
                 } else {
                     FavoritesListView(

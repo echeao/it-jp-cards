@@ -24,7 +24,7 @@
   ```bash
   gradle :app:assembleDebug
   ```
-- **运行本地 JVM 单元测试与 Robolectric 测试**（含 `ExampleUnitTest`、`LocalizationUnitTest`、`GeminiModelAndQuotaUnitTest`、`BuiltInDeckIntegrityUnitTest`、`ExampleRobolectricTest`、`OfflineCardRepositoryTest`、`CloudTtsAndCodecTest`、`StudyViewModelTest`、`SettingsAndMotionUiTest`）：
+- **运行本地 JVM 单元测试与 Robolectric 测试**（含 `ExampleUnitTest`、`LocalizationUnitTest`、`GeminiModelAndQuotaUnitTest`、`BuiltInDeckIntegrityUnitTest`、`LocalFolderSyncUnitTest`、`ExampleRobolectricTest`、`OfflineCardRepositoryTest`、`CloudTtsAndCodecTest`、`StudyViewModelTest`、`SettingsAndMotionUiTest`）：
   ```bash
   gradle :app:testDebugUnitTest
   # 离线容器下可单独运行零网络依赖的纯 JVM 单测：
@@ -177,19 +177,19 @@ python3 scripts/generate_bundled_audio.py --engine edge --edge-voice ja-JP-Nanam
 - `deck_browser_empty_state`、`deck_browser_list`、`deck_item_<hash>`、`speak_deck_item_<hash>`、`add_deck_item_<hash>`、`favorite_deck_item_<hash>`、`remove_deck_item_<hash>`
 - `deck_preview_banner`、`deck_preview_back_button`、`deck_preview_add_today_button`、`deck_preview_add_favorite_button`、`deck_preview_remove_button`、`remove_deck_entry_dialog`、`confirm_remove_deck_entry_button`
 
-### 设置与备份页 & 统一危险操作弹窗（`SettingsScreen.kt` & `SettingsTtsAndApiSections.kt` & `SettingsDataAndReminderSections.kt` & `SettingsComponents.kt` & `DangerousActionDialog.kt`）
+### 设置与备份页 & 统一危险操作弹窗（`SettingsScreen.kt` & `SettingsAiConfigSheet.kt` & `SettingsBackupSheet.kt` & `SettingsTtsAndApiSections.kt` & `SettingsDataAndReminderSections.kt` & `SettingsComponents.kt` & `DangerousActionDialog.kt`）
 
 - **设置首页**：`settings_overview_header`（单行品牌状态栏）、`appearance_settings_card`、`appearance_settings_row`、`tts_settings_card`、`test_tts_voice_button`、`daily_reminder_card`、`reminder_time_row`、`reminder_time_text`、`daily_reminder_switch`、`api_config_expand_row`、`open_deck_browser_button`、`backup_sheet_row`、`advanced_maintenance_row`
 - **底部弹窗（ModalBottomSheet）**：
   - 显示与语言（原外观与字号）：`appearance_sheet_content`、`app_language_segmented`、`app_language_system/zh/ja`、`theme_mode_segmented`、`theme_mode_system/light/dark`、`font_scale_segmented`、`font_scale_standard/large`
   - 日语语音：`voice_sheet_content`、`sheet_test_tts_voice_button`、`bundled_audio_pack_status`、`active_fallback_tts_status`、`tts_speed_segmented`、`tts_speed_slow/natural/native`、`tts_mode_segmented`、`tts_mode_auto/cloud_free/system_only`、`gemini_tts_voice_dropdown`、`tts_voice_dropdown`、`sheet_clear_tts_cache_button`、`open_tts_system_settings_button`
   - Gemini AI（`SettingsAiConfigSheet.kt`）：`ai_config_sheet_content`、`api_key_input`、`toggle_api_key_visibility_button`、`live_models_synced_badge`、`fetch_live_models_button`、`model_dropdown`、`model_option_<modelId>`、`model_option_custom`、`custom_model_input`、`ai_quota_summary_card`、`ai_quota_remaining_text`、`ai_quota_edit_toggle_button`、`ai_quota_editor_panel`、`ai_quota_preset_<20|50|100|250>`、`ai_quota_custom_limit_input`、`ai_quota_apply_limit_button`、`ai_quota_reset_used_button`、`ai_quota_restore_default_button`、`save_settings_button`
-  - 备份与恢复：`backup_sheet_content`、`export_json_button`、`import_json_button`
+  - 备份与同步（`SettingsBackupSheet.kt`）：`backup_sheet_content`、`folder_sync_section_card`、`folder_sync_status_badge`、`folder_sync_status_text`、`bind_sync_folder_button`、`folder_sync_path_text`、`folder_sync_last_time_text`、`folder_sync_warning_banner`、`folder_auto_sync_switch`、`rebind_sync_folder_button`、`sync_folder_now_button`、`change_sync_folder_button`、`unbind_sync_folder_button`、`export_json_button`、`import_json_button`
 - **二级页「高级与数据维护」（`SettingsMaintenanceScreen`）**：
   - `settings_maintenance_screen`、`maintenance_back_button`、`offline_prefetch_card`、`builtin_inventory_tile`、`custom_inventory_tile`、`prefetch_inventory_tile`、`builtin_remaining_count_text`、`custom_deck_remaining_count_text`、`prefetch_queue_count_text`、`prefetch_offline_button`、`import_offline_deck_button`
   - `sample_data_card`、`load_sample_data_button`、`test_reminder_button`
   - `maintenance_danger_zone_card`、`clear_prefetch_queue_button`、`clear_tts_cache_button`、`clear_custom_deck_button`、`clear_all_cards_button`
-- **选时弹窗与统一危险操作弹窗**：`reminder_time_picker_dialog`、`confirm_reminder_time_button`、`clear_api_key_dialog`、`confirm_clear_api_key_button`、`clear_tts_cache_dialog`、`confirm_clear_tts_cache_button`、`clear_custom_deck_dialog`、`confirm_clear_custom_deck_button`、`clear_prefetch_queue_dialog`、`confirm_clear_prefetch_queue_button`、`clear_all_cards_dialog`、`confirm_clear_all_cards_button`、`danger_dialog_cancel_button`、`danger_dialog_acknowledge_checkbox`
+- **选时弹窗与统一危险操作弹窗**：`reminder_time_picker_dialog`、`confirm_reminder_time_button`、`clear_api_key_dialog`、`confirm_clear_api_key_button`、`unbind_sync_folder_dialog`、`confirm_unbind_sync_folder_button`、`clear_tts_cache_dialog`、`confirm_clear_tts_cache_button`、`clear_custom_deck_dialog`、`confirm_clear_custom_deck_button`、`clear_prefetch_queue_dialog`、`confirm_clear_prefetch_queue_button`、`clear_all_cards_dialog`、`confirm_clear_all_cards_button`、`danger_dialog_cancel_button`、`danger_dialog_acknowledge_checkbox`
 
 ---
 
