@@ -8,7 +8,7 @@
 
 - **主题气质**：**Tokyo Tech Stationery（东京科技文具风）** + **Xiaomi HyperOS 4 精致磨砂层次**。
 - **核心原则**：克制、高信噪比、低饱和度语义色、极细描边与柔和大气光晕；**严禁使用廉价高饱和纯色粗顶条、粗左竖条、过度阴影、厚重堆叠卡片或花哨渐变**。
-- **应用图标**：使用 `res/drawable/app_icon_hyperos4_1795830861200.jpg` 及对应生成的全分辨率 `mipmap-*/ic_launcher*.png`（HyperOS 4 玻璃拟物圆角矩形，在应用内优雅收纳于设置页顶部 `SettingsOverviewHeader` 36dp 圆角品牌标）。
+- **应用图标**：使用 `res/drawable/ic_launcher_foreground_layer.png`（按 Android `108dp` 标准画布严格预留安全区，主体双层卡落在 `72dp` 可视区中心约 `67%`，确保在小米 HyperOS 圆角方形/超椭圆、圆形及纯方形遮罩下均完整无裁切）、零接缝深午夜蓝底 `ic_launcher_background.xml`（`#101B36`）、Android 13+ / HyperOS 单色主题图标 `ic_launcher_monochrome.xml` 及全分辨率 `mipmap-*/ic_launcher*.png`（HyperOS 4 绸缎磨砂玻璃双层叠卡 + 暖珊瑚日式书签扣 + 浮雕 `< あ >` 标志；应用内复用同比例 `app_icon_hyperos4_pro.png` 收纳于设置页顶部 `SettingsOverviewHeader` 36dp 细描边圆角方形品牌标）。
 
 ---
 
@@ -103,7 +103,7 @@
 
 ### 设置页极简值回显与分层规范（`SettingsComponents.kt` & `SettingsScreen.kt` & `SettingsTtsAndApiSections.kt` & `SettingsDataAndReminderSections.kt`）
 
-- **单行品牌状态栏（`SettingsOverviewHeader`）**：瘦身为约 60dp 单行圆角细描边卡片（`RoundedCornerShape(20.dp)` + `0.85.dp` 描边 + 克制右上微光与单圈细弧），左侧展示 34dp HyperOS 4 品牌图标、应用名与单行等宽统计 `已学 N · 掌握 M`，右侧展示 `AI 就绪/未配 Key`（可点击直达 AI 配置弹窗）与 `在线/离线` 轻量状态圆点胶囊，彻底消除与词库数字的重复。
+- **单行品牌状态栏（`SettingsOverviewHeader`）**：瘦身为约 60dp 单行圆角细描边卡片（`RoundedCornerShape(20.dp)` + `0.85.dp` 描边 + 克制右上微光与单圈细弧），左侧展示 36dp 细描边 HyperOS 4 品牌图标、应用名与单行等宽统计 `已学 N · 掌握 M`，右侧展示 `AI 就绪/未配 Key`（可点击直达 AI 配置弹窗）与 `在线/离线` 轻量状态圆点胶囊，彻底消除与词库数字的重复。
 - **首页 3 大极简值回显分组（`SettingsSectionHeader` + `SettingsGroupCard` + `SettingsValueRow`）**：
   - 移除分组标题右侧冗余的英文全大写装饰尾标，取消首页五颜六色的彩色图标盒，统一采用克制的低饱和单色 30dp 圆角图标徽章（`SettingsIconBadge`），仅状态圆点与危险区保留语义色。
   - 所有设置行采用「单行标题 + 右侧当前状态值回显（Value-Echo）+ 轻箭头」，彻底删除说明书式副标题与跨区块重复提示：

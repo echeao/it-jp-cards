@@ -130,14 +130,26 @@ fun SettingsOverviewHeader(
             horizontalArrangement = Arrangement.spacedBy(10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Image(
-                painter = painterResource(id = R.drawable.app_icon_hyperos4_1795830861200),
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier
-                    .size(34.dp)
-                    .clip(RoundedCornerShape(10.dp)),
-            )
+            Surface(
+                modifier = Modifier.size(36.dp),
+                shape = RoundedCornerShape(10.dp),
+                color = Color.Transparent,
+                border = BorderStroke(
+                    width = 0.65.dp,
+                    color = if (isDarkSurface) {
+                        primaryColor.copy(alpha = 0.28f)
+                    } else {
+                        outlineVariant.copy(alpha = 0.65f)
+                    },
+                ),
+            ) {
+                Image(
+                    painter = painterResource(id = R.drawable.app_icon_hyperos4_pro),
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.clip(RoundedCornerShape(10.dp)),
+                )
+            }
 
             Column(
                 modifier = Modifier.weight(1f),

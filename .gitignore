@@ -26,6 +26,9 @@ local.properties
 .env.local
 .env.*.local
 !.env.example
+firebase-applet-config.json
+google-services.json
+firebase_applet_config.xml
 
 # Signing keystores (keep debug.keystore.base64 tracked for reproducible debug builds)
 debug.keystore
