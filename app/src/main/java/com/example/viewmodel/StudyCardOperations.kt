@@ -7,6 +7,7 @@ import com.example.model.DeckCatalogEntry
 import com.example.model.DeckOrigin
 import com.example.model.DeckSourceFilter
 import com.example.model.DeckStudyStatusFilter
+import com.example.model.GeminiModelOptions
 import com.example.model.HistoryFilter
 import com.example.model.ImportSummary
 import com.example.model.ReadingFontScale
@@ -16,6 +17,12 @@ import com.example.model.StudyScenario
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Locale
+
+internal data class BatchSplitResult(
+    val immediateCards: List<StudyCard>,
+    val overflowPrefetchCards: List<StudyCard>,
+    val skippedDuplicateCount: Int,
+)
 
 internal data class WeeklyStatsSnapshot(
     val lastSevenDaysStats: List<DailyLearningStat>,
@@ -41,7 +48,7 @@ internal data class HistorySrsBadgeInfo(
 )
 
 /**
- * 纯函数集合：负责词卡去重合并、过滤检索、7 日趋势统计与摘要指纹计算。
+ * 纯函数集合：负责词卡去重合并、批量分流、过滤检索、7 日趋势统计与摘要指纹计算。
  * 与 Android/协程解耦，便于单元测试和 ViewModel/UiState 复用。
  */
 internal object StudyCardOperations {
@@ -67,6 +74,51 @@ internal object StudyCardOperations {
     )
 
     fun normalizeTermKey(term: String): String = CardJsonCodec.normalizeTermKey(term)
+
+    /**
+     * 对单次 AI 批量生成的词卡做组内 + 跨池（已学主库 + AI 缓冲池）去重，
+     * 并按 [immediateLimit]（默认 5 张）拆分为：首批直接加入今日学习 + 其余自动沉淀进 AI 缓冲池。
+     */
+    fun deduplicateBatchAndSplit(
+        generatedCards: List<StudyCard>,
+        existingAllCards: List<StudyCard>,
+        existingPrefetchQueue: List<StudyCard>,
+        immediateLimit: Int = GeminiModelOptions.TODAY_AI_IMMEDIATE_LIMIT,
+    ): BatchSplitResult {
+        val seenTerms = HashSet<String>(existingAllCards.size + existingPrefetchQueue.size + generatedCards.size)
+        for (card in existingAllCards) {
+            val key = normalizeTermKey(card.targetTerm)
+            if (key.isNotEmpty()) seenTerms.add(key)
+        }
+        for (card in existingPrefetchQueue) {
+            val key = normalizeTermKey(card.targetTerm)
+            if (key.isNotEmpty()) seenTerms.add(key)
+        }
+
+        val uniqueFresh = ArrayList<StudyCard>(generatedCards.size)
+        var skipped = 0
+        for (card in generatedCards) {
+            val key = normalizeTermKey(card.targetTerm)
+            if (key.isEmpty() || !seenTerms.add(key)) {
+                skipped++
+            } else {
+                uniqueFresh.add(card)
+            }
+        }
+
+        val safeLimit = immediateLimit.coerceAtLeast(1)
+        val immediate = uniqueFresh.take(safeLimit)
+        val overflow = if (uniqueFresh.size > safeLimit) {
+            uniqueFresh.drop(safeLimit)
+        } else {
+            emptyList()
+        }
+        return BatchSplitResult(
+            immediateCards = immediate,
+            overflowPrefetchCards = overflow,
+            skippedDuplicateCount = skipped,
+        )
+    }
 
     fun mergeCardsWithoutDuplicates(
         existing: List<StudyCard>,

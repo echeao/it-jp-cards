@@ -18,7 +18,7 @@ data class AppSettings(
     val apiKey: String = "",
     val modelName: String = GeminiModelOptions.DEFAULT_MODEL,
     val showKana: Boolean = true,
-    val dailyBatchCount: Int = 3,
+    val dailyBatchCount: Int = GeminiModelOptions.DEFAULT_BATCH_COUNT,
     val selectedScenario: StudyScenario = StudyScenario.MIXED,
     val reminderEnabled: Boolean = false,
     val reminderHour: Int = 20,
@@ -67,9 +67,14 @@ class SettingsStorage(context: Context) {
         if (!storedModel.isNullOrBlank() && storedModel != rawModel) {
             prefs.edit().putString(KEY_MODEL_NAME, rawModel).apply()
         }
-        val rawBatch = prefs.getInt(KEY_BATCH_COUNT, 3)
-            .takeIf { it in GeminiModelOptions.batchCounts }
-            ?: 3
+        val storedBatch = prefs.getInt(KEY_BATCH_COUNT, GeminiModelOptions.DEFAULT_BATCH_COUNT)
+        val rawBatch = storedBatch.coerceIn(
+            GeminiModelOptions.DEFAULT_BATCH_COUNT,
+            GeminiModelOptions.MAX_BATCH_COUNT,
+        )
+        if (prefs.contains(KEY_BATCH_COUNT) && storedBatch != rawBatch) {
+            prefs.edit().putInt(KEY_BATCH_COUNT, rawBatch).apply()
+        }
         val hour = prefs.getInt(KEY_REMINDER_HOUR, 20).coerceIn(0, 23)
         val minute = prefs.getInt(KEY_REMINDER_MINUTE, 0).coerceIn(0, 59)
         return AppSettings(
@@ -132,6 +137,8 @@ class SettingsStorage(context: Context) {
                                 id = id,
                                 displayName = obj.optString("display_name").trim(),
                                 isFromLiveApi = true,
+                                outputTokenLimit = obj.optInt("output_token_limit", 0).coerceAtLeast(0),
+                                inputTokenLimit = obj.optInt("input_token_limit", 0).coerceAtLeast(0),
                             ),
                         )
                     }
@@ -148,6 +155,8 @@ class SettingsStorage(context: Context) {
                     JSONObject().apply {
                         put("id", item.id)
                         put("display_name", item.displayName)
+                        if (item.outputTokenLimit > 0) put("output_token_limit", item.outputTokenLimit)
+                        if (item.inputTokenLimit > 0) put("input_token_limit", item.inputTokenLimit)
                     },
                 )
             }
@@ -170,7 +179,7 @@ class SettingsStorage(context: Context) {
     }
 
     fun saveBatchCount(count: Int) {
-        if (count in GeminiModelOptions.batchCounts) {
+        if (count in GeminiModelOptions.DEFAULT_BATCH_COUNT..GeminiModelOptions.MAX_BATCH_COUNT) {
             prefs.edit().putInt(KEY_BATCH_COUNT, count).apply()
         }
     }

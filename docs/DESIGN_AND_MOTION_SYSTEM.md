@@ -57,7 +57,8 @@
 - **极简无框顶行 + 3dp 进度发丝线**：左侧展示 `今日 x/y` 进度文字与 `WeeklyTrendChip`（点击弹出七日趋势底部弹窗），右侧仅保留两个低频会话入口——`小结` 轻胶囊（有卡时展示）与强调态 `抽卡` 主胶囊（全员满足 `>= 48dp` 触控高度），下方紧贴 `3.dp` 极细圆角进度发丝线，彻底解决 360dp 窄屏拥挤。
 - **单槽位智能状态微条（杜绝多横幅叠压）**：同一时刻最多展示 1 条轻量单行微条——存在到期 SRS 卡片时优先展示 `today_due_review_banner`（「待复习 N 张 · 错题 M · 去复习 →」，离线时仅在同行附 `· 离线`）；无到期且离线时才展示 `offline_status_banner`。
 - **双底部弹窗承载（永不挤压主闪卡）**：
-  - **「抽取今日卡片」底部弹窗（`GeneratorBottomSheet`）**：`RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)` + `SettingsSheetContainer`（右上「查词库 →」快捷胶囊）；模式切换（「离线抽卡 / 粘贴原文」）与张数选择（1 / 3 / 5 张）均统一使用 `StationerySegmentedControl` 轻胶囊分段器，淘汰厚重原生描边分段按钮，库存数字合并单处展示，默认收起且不因空态自动弹出；在线且已配置 API Key 时，在两种模式下均就近展示可点击的免费额度内联微条（`generator_ai_quota_strip`，含语义状态圆点、当前短模型名与 `JetBrains Mono` 剩余次数，点击直达设置页调整模型或额度）。
+  - **「抽取今日卡片」底部弹窗（`GeneratorBottomSheet`）**：`RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)` + `SettingsSheetContainer`（右上「查词库 →」快捷胶囊）；模式切换（「离线抽卡 / 粘贴原文」）与张数选择均统一使用 `StationerySegmentedControl` 轻胶囊分段器——已移除 1/3 张选项，张数档位随当前所选 Gemini 模型自动适配（`5/8/10`、`5/8/12`、`5/10/15`、`5/10/20`），下方展示单行模型档位说明（`generator_batch_tier_hint`），当批量大于 5 张时 AI 按钮文案自动切换为「AI 生成 N 张（5 张学 + 余下缓冲）」；切换至「粘贴原文」后不再显示手动张数选择器，改为轻量「AI 自动提取（最多 N 张）」提示行（`paste_auto_mode_hint`），生成前先审后存；在线且已配置 API Key 时，在两种模式下均就近展示可点击的免费额度内联微条（`generator_ai_quota_strip`，含语义状态圆点、当前短模型名与 `JetBrains Mono` 剩余次数，点击直达设置页调整模型或额度）。
+  - **「原文解析先审后存」底部弹窗（`ParsedCardsReviewSheet`）**：`RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)` 全双语（简体中文 / 日本語）模态列表，顶栏展示共解析张数、带 `RollingCounterText` 与语义合并的已选计数胶囊（`parsed_review_selected_count`，注意 `.testTag(...)` 必须置于 `.clearAndSetSemantics` 之前）及全选/清空按钮；候选词卡延续 `0.85dp` 细描边和纸风格（未勾选淡化至 `0.60f` 透明度），分类胶囊采用 `weight(1f, fill = false)` 防截断确保「库中已有 / 登録済」重复徽标在 `320dp` 窄屏始终单行完整可见，点击卡片原地 `AnimatedVisibility` 展开完整例句/高亮、暖珊瑚逻辑剖析与精简自测题预览并支持一键 TTS 试听；底部吸底固定「自动加入收藏夹」开关与「放弃（保留原文草稿）/ 加入今日学习（N 张）」双键操作栏。
   - **「近七日学习趋势」底部弹窗（`WeeklyTrendBottomSheet`）**：内置 3 列等宽统计条（连续学习 / 本周掌握 / 日均掌握）+ 64dp 高平滑曲线图 + 7 日进度环，点按任意日期实时更新右上角明细胶囊。
 - **悬浮式学习底坞（`TodayFloatingStudyDock`）**：取消紧贴全局 `NavigationBar` 的实心全宽底栏，改为左右内缩 `14.dp`、底部留白 `10.dp` 的 `RoundedCornerShape(22.dp)` 极细描边悬浮药丸坞；左侧 `< 1/5 >` 滚动页码导航，中部 `0.75dp` 竖向发丝分割线，右侧统一排列 `假名`、`遮罩`、`划卡/滑页` 三枚同构轻开关。
 - **空状态主次规范（`EmptyTodayState`）**：取消底部反直觉全宽小结栏，主视觉聚焦「抽取今日 N 张」主按钮，下方仅保留「自定义 / 粘贴原文」与「今日小结」两个轻文字入口。
@@ -111,11 +112,11 @@
 - **高频底部弹窗（`ModalBottomSheet` + `SettingsSheetContainer`）**：
   - **显示与语言弹窗（原「外观与字号」）**：顶部附带迷你日文词条实时字号预览条（`切り分け · 故障定位` 随 `ReadingFontScale.multiplier` 实时缩放，中文释义保持不变以契合双语学习边界），下方依次承接「界面语言（`跟随系统 / 中文 / 日本語`）」「主题外观」「卡片字号」三组 `StationerySegmentedControl`，切换语言即刻热刷新全应用 UI 且不重建 Activity、不中断当前学习进度。
   - **日语语音弹窗**：顶部单行紧凑状态条（`内置离线 · N 条` + `新词补充 · 引擎`）与右上试听按钮，下方提供语速与补充引擎分段选择器（自动隐藏不可用的本机系统引擎）、渐进披露的 Gemini/本机音色下拉框（未配 Key 时提供单行可点击跳转 AI 配置条）及条件缓存清理行。
-  - **Gemini AI 配置弹窗（`SettingsAiConfigSheet.kt`）**：支持 `imePadding()` 自动避让软键盘，内置 API Key 输入框（含显隐切换）、标题行「联网拉取」一键同步账号可用模型胶囊（带加载指示与实时同步角标）、现役 Flash/4 预设与实时模型下拉 + 自定义模型 ID 展开项、独立 `AiQuotaSummaryCard` 免费额度仪表卡（`0.85dp` 细描边、`JetBrains Mono` 剩余/已用计数、`3dp` 语义进度发丝线、太平洋时间重置说明与可折叠的 20/50/100/250 预设+自定义上限/归零校准面板），以及保存按钮（置空已有 Key 时弹出 `CLEAR_API_KEY` 确认弹窗）。
+  - **Gemini AI 配置弹窗（`SettingsAiConfigSheet.kt`）**：支持 `imePadding()` 自动避让软键盘，内置 API Key 输入框（含显隐切换）、标题行「联网拉取」一键同步账号可用模型胶囊（带加载指示与实时同步角标）、现役 Flash/4 预设与实时模型下拉（副行合并展示能力标签、单次批量上限如「单次上限 15 张」、实测输出 Token 如 `64K out` 与参考 RPD）+ 自定义模型 ID 展开项、独立 `AiQuotaSummaryCard` 免费额度仪表卡（`0.85dp` 细描边、`JetBrains Mono` 剩余/已用计数、`3dp` 语义进度发丝线、太平洋时间重置说明与可折叠的 20/50/100/250 预设+自定义上限/归零校准面板），以及保存按钮（置空已有 Key 时弹出 `CLEAR_API_KEY` 确认弹窗）。
   - **备份与恢复弹窗**：2 行极简导出/导入 JSON 并合并入口。
 - **独立二级页「高级与数据维护」（`SettingsMaintenanceScreen`）**：
   - 通过 `AnimatedContent` + `AppMotion.stateRevealTransform()` 顺序穿透淡变 + 不透明底色层 + `clipToBounds()` 切入，并由内部 `BackHandler` 优先拦截返回键退回设置首页。
-  - 集中收纳「离线词库与缓冲（三列可点库存卡 + 预缓存 5 张 + 导入扩展词库 JSON）」、「工具与调试（载入 16 张示例词卡 + 发送测试通知）」及条件展示的「清理与重置（危险区）」，彻底隔离低频与破坏性操作。
+  - 集中收纳「离线词库与缓冲（三列可点库存卡 + 按当前模型动态上限展示的『预缓存 N 张 / N 枚先読み』+ 导入扩展词库 JSON）」、「工具与调试（载入 16 张示例词卡 + 发送测试通知）」及条件展示的「清理与重置（危险区）」，彻底隔离低频与破坏性操作。
 - **全屏二级页「词库总览与检索」（`DeckBrowserScreen.kt` & `DeckBrowserItems.kt`）**：
   - 采用不增加底栏负担的方案 A 全屏二级架构（`MainActivity` 顶层 `AppMotion.hierarchicalTransform()` 方向感知零残影穿透切入，底栏同步走 `bottomBarEnterTransition` / `bottomBarExitTransition` 平滑收起以最大化列表视口），支持由设置页、历史复习页「搜全库 / 空搜直达」及今日页抽卡面板「查词库 →」三个自然入口进入。
   - 顶部采用紧凑返回栏 + `KanaTogglePill` + `MasteryProgressHairline` 覆盖率进度发丝线，下方集成全库实时搜索框（聚焦时边框与图标平滑染色）、来源分栏 Chip（全部 / 内置 / 自建 / 缓冲 / 自主入库）与状态+场景双维筛选行；列表项已全面对齐 `0.85dp` 极细描边文具 `Surface`（淘汰 `ElevatedCard`），带 `stationeryItemEntrance` 入屏浮现、实时 `StationeryAudioWave` 朗读声波、`AnimatedFavoriteStarIcon` 与快捷加入按钮；查无结果时提供「用 AI 精解生成」闭环按钮；点击卡片进入完整 `FlashcardView` 预览与底部 `AnimatedVisibility` 双键加入底座。

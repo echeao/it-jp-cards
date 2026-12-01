@@ -819,4 +819,35 @@
     <string name="deck_preview_add_favorite">加入并收藏</string>
     <string name="deck_preview_add_today">加入今日学习</string>
     <string name="toast_system_picker_unavailable">当前设备未检测到可用的系统文件选择器。</string>
+
+    <!-- Dynamic Batch Tiers & Paste Review Strings -->
+    <string name="cd_toggle_select_card">勾选或取消勾选此词卡</string>
+    <string name="cd_expand_parsed_card">展开或收起词卡完整详情</string>
+    <string name="shimmer_analyzing_paste">正在智能解析原文并提炼词卡（%1$s）…</string>
+    <string name="batch_tier_restricted">受限输出</string>
+    <string name="batch_tier_lite">轻量高速</string>
+    <string name="batch_tier_standard_flash">标准主力</string>
+    <string name="batch_tier_flagship">旗舰精解</string>
+    <string name="generator_ai_draw_split_cta">AI 批量生成 %1$d 张（5 即学 + %2$d 缓冲）· %3$s</string>
+    <string name="generator_batch_tier_hint">当前模型 %1$s · 单次最高 %2$d 张</string>
+    <string name="generator_paste_auto_mode_hint">AI 将根据原文密度自主提取核心词条（最多 %1$d 张），生成后可逐张勾选保留</string>
+    <string name="generator_paste_extract_cta_smart">AI 智能解析原文</string>
+    <string name="settings_ai_batch_cap_hint">单次上限 %1$d 张</string>
+    <string name="settings_maint_prefetch_dynamic">预缓存 %1$d 张</string>
+    <string name="parsed_review_title">解析出 %1$d 张词卡</string>
+    <string name="parsed_review_selected_semantics">已选 %1$d/%2$d</string>
+    <string name="parsed_review_selected_prefix">已选 </string>
+    <string name="parsed_review_select_all">全选</string>
+    <string name="parsed_review_clear_all">全不选</string>
+    <string name="parsed_review_auto_favorite">入库时自动收藏</string>
+    <string name="parsed_review_discard">放弃</string>
+    <string name="parsed_review_confirm">加入今日（%1$d 张）</string>
+    <string name="parsed_review_duplicate_badge">库中已有</string>
+    <string name="parsed_review_example_label">现场例句</string>
+    <string name="parsed_review_logic_label">逻辑拆解</string>
+    <string name="parsed_review_explanation_prefix">解析：%1$s</string>
+    <string name="toast_generate_split_success">已生成 %1$d 张：首批 %2$d 张加入今日，余 %3$d 张存入 AI 缓冲池（%4$s）</string>
+    <string name="toast_generate_all_duplicate">本次 AI 生成词条与本地词库重复，暂未新增</string>
+    <string name="toast_paste_imported">已将勾选的 %1$d 张词卡加入今日学习%2$s</string>
+    <string name="toast_paste_none_selected">请至少勾选 1 张要保留的词卡</string>
 </resources>

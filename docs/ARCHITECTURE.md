@@ -32,14 +32,14 @@ app/src/main/
 └── java/com/example/
     ├── MainActivity.kt                  # 单 Activity 入口（singleTop，支持桌面小组件深链 EXTRA_WIDGET_CARD_ID）、Edge-to-Edge、主题/语言 CompositionLocalProvider 无重建热切换、无顶栏 Scaffold + 顶层 StationeryToastHost 悬浮提示、零残影底栏穿透过渡、TTS 生命周期、BackHandler
     ├── model/
-    │   └── StudyModels.kt               # 全应用不可变数据模型与枚举（StudyCard 含 SRS 与个人备注、AppLanguage/ResolvedAppLanguage、HistoryFilter 含 DUE/MISTAKES、GeminiModelOptions 官方预设与自定义清洗）
+    │   └── StudyModels.kt               # 全应用不可变数据模型与枚举（StudyCard 含 SRS 与个人备注、AppLanguage/ResolvedAppLanguage、HistoryFilter 含 DUE/MISTAKES、GeminiModelOptions 官方预设/自定义清洗与四档动态批量配置 GeminiModelBatchProfile）
     ├── viewmodel/
-    │   ├── StudyViewModel.kt            # 核心状态容器（cardPersistMutex 原子合并落盘 + 多语言 localizedContext 文案解析 + 桌面小组件同步刷新 + Snackbar SharedFlow），驱动全部业务流
-    │   ├── StudyUiState.kt              # 不可变状态定义与 8 桶键值校验衍生缓存 StudyDerivedMemo（含 HistoryDueReviewBucket）
-    │   └── StudyCardOperations.kt       # SRS 排期计算、到期/错题/场景多维过滤、卡片合并去重、专注复习快照与中/日双语日期/SRS/7 日趋势纯函数
+    │   ├── StudyViewModel.kt            # 核心状态容器（cardPersistMutex 原子合并落盘 + 5+溢流缓冲路由 + 原文解析待审状态机 + 多语言 localizedContext 文案解析 + 桌面小组件同步刷新 + Snackbar SharedFlow），驱动全部业务流
+    │   ├── StudyUiState.kt              # 不可变状态定义、模型动态档位/预缓存派生属性、原文待审暂存状态与 8 桶键值校验衍生缓存 StudyDerivedMemo
+    │   └── StudyCardOperations.kt       # SRS 排期计算、到期/错题/场景多维过滤、卡片合并去重、大批量去重与 5+溢流拆分（deduplicateBatchAndSplit）、专注复习快照与中/日双语日期/SRS/7 日趋势纯函数
     ├── data/
-    │   ├── AppLocaleManager.kt          # 中/日多语言解析（SYSTEM/ZH/JA）、LocalAppLanguage CompositionLocal、非 Compose localizedContext 构造与全量枚举 @StringRes 映射
-    │   ├── CardJsonCodec.kt             # StudyCard 与 JSON 的双向编解码及 Gemini 响应容错解析
+    │   ├── AppLocaleManager.kt          # 中/日多语言解析（SYSTEM/ZH/JA）、LocalAppLanguage CompositionLocal、非 Compose localizedContext 构造与全量枚举/批量档位 @StringRes 映射
+    │   ├── CardJsonCodec.kt             # StudyCard 与 JSON 的双向编解码、Gemini 响应容错解析及中/日双语 MAX_TOKENS 截断检测
     │   ├── CardStorage.kt               # 主卡片库持久化（filesDir/study_cards.json 原子写）与导入去重合并
     │   ├── OfflineCardRepository.kt     # 三层离线词库引擎：AI 缓冲池（offline_queue.json）→ 自建离线词库（custom_offline_deck.json）→ 内置 1,000 张词库（assets/ 自动发现）
     │   ├── SampleTestDataProvider.kt    # 16 张跨 7 日内置测试词卡工厂（首次启动静默注入一次，抽取离线库时自动按词条去重）
@@ -89,7 +89,8 @@ app/src/main/
             ├── StationeryToastHost.kt   # 顶部居中悬浮微光磨砂提示胶囊（StationeryToastState 即时顶替控制器、6 态语义色分类、轻滑关闭与紧凑撤销）
             ├── WeeklyTrendChart.kt      # 顶栏七日趋势胶囊 WeeklyTrendChip + 七日学习趋势底部弹窗 WeeklyTrendBottomSheet（3 列统计 + 64dp 曲线图 + 7 日达成环）
             ├── DailySummaryDialog.kt    # 今日小结弹窗（AI 点评 + 离线降级重点清单 + 日语金句实时声波朗读）
-            └── ShimmerFlashcard.kt      # 生成卡片时的 24dp 极细描边文具 Shimmer 骨架加载卡片
+            ├── ParsedCardsReviewSheet.kt# 原文自主精解「先审后存」全双语底部弹窗（默认全选、原地展开详情、重复徽标、TTS 试听与吸底收藏/入库控制）
+            └── ShimmerFlashcard.kt      # 生成卡片/解析原文时的 24dp 极细描边文具 Shimmer 骨架加载卡片（区分 isPasteAnalysis 提示）
 
 scripts/
 ├── generate_offline_deck.py             # 零三方依赖 Python 3 批量造库与全库质量门禁脚本（支持 --validate-all-builtin、--rebalance-quizzes、断点续跑与自动去重）
@@ -110,7 +111,7 @@ scripts/
   - `reviewingHistoryCard` 与 `pagerTargetCardId`：定位在今日页「历史复习模式」展示的历史卡片，以及从桌面小组件深链点击直达今日卡片时的精确 Pager 跳转目标。
   - `favoriteCards`、`filteredFavoriteCards`、`activeFavoriteReviewCards`、`isReviewingFavorites` 与 `activeHistoryDueReviewCards`、`isReviewingHistoryDue`：分别驱动收藏夹专享复习与历史到期 SRS 专享复习的稳定 ID 快照队列（复习途中切换掌握/收藏状态不会导致 Pager 异常跳页）。
   - `totalOfflineAvailableCount`：聚合 `prefetchQueueCount + availableCustomDeckCount + availableBuiltInCount`，实时反映当前可直接离线抽取的未学词卡总余量。
-  - `pasteSourceText`、`autoFavoritePastedCards`、`isRecallMaskEnabled`：驱动「粘贴原文精解」模式与全局主动回忆遮罩状态。
+  - `pasteSourceText`、`autoFavoritePastedCards`、`isGeneratingFromPaste`、`pendingParsedCards`、`selectedParsedCardIds`、`parsedDuplicateTermKeys`、`isRecallMaskEnabled`：驱动「粘贴原文自主精解 → 先审后存」暂存流转与全局主动回忆遮罩状态；`activeModelProfile`、`effectiveBatchOptions`、`effectiveBatchCount`、`effectivePrefetchCount` 实时随所选模型与联网拉取的 `outputTokenLimit` 动态适配。
   - `lastSevenDaysStats`、`weeklyMasteredCount`、`weeklyStreakDays`：动态按本地日历近 7 天聚合，驱动 `WeeklyTrendChart`。
   - `filteredHistoryCards`：综合 `historyFilter`（全部 / 到期复习 / 错题本 / 待复习 / 已掌握）、`historyScenarioFilter`（全部及四大职场场景）与 `historySearchQuery`（匹配词条、假名、中文释义、逻辑剖析、例句、分类与个人备注）实时过滤。
   - `deckCatalogEntries`、`filteredDeckEntries`、`previewingDeckEntry`：聚合四源去重全库目录，支持即时筛选、预览与查无结果一键带入 AI 精解。
@@ -152,8 +153,14 @@ data class StudyCard(
 
 - `GeminiModelOptions.DEFAULT_MODEL = "gemini-3.8-flash"`
 - `GeminiModelOptions.supportedModels`：当前有效预设 `gemini-3.8-flash`（推荐 · 主力，参考 RPD 20）、`gemini-3.5-flash-lite`（极速 · 高额度，参考 RPD 100）、`gemini-3.6-flash`（稳定 Flash，参考 RPD 50）、`gemini-4-hydrogen`（新一代高速，参考 RPD 20）、`gemini-4-neon`（深度精解，参考 RPD 20）；通过 `GeminiModelOptions.sanitizeModelName()` 支持任意合法现役自定义模型 ID（自动去除 `models/` 前缀，并将已停服/弃用的 `gemini-1.*` / `gemini-2.0-*` / `gemini-2.5-*` 自动平滑迁移至默认主力模型）。
-- `GeminiModelDescriptor` / `AiModelQuotaSnapshot` / `AiQuotaStatusLevel`（`HEALTHY` / `LOW` / `EXHAUSTED`）：描述联网拉取的模型元信息及单模型按太平洋时间（`America/Los_Angeles`）统计的当日已用/上限/剩余/限流快照。
-- `GeminiModelOptions.batchCounts`：`listOf(1, 3, 5)`
+- `GeminiModelDescriptor`（含 `outputTokenLimit` / `inputTokenLimit`）/ `AiModelQuotaSnapshot` / `AiQuotaStatusLevel`（`HEALTHY` / `LOW` / `EXHAUSTED`）：描述联网拉取的模型元信息及单模型按太平洋时间（`America/Los_Angeles`）统计的当日已用/上限/剩余/限流快照。
+- `GeminiModelOptions` 动态批量档位体系（已移除 1 张 / 3 张）：
+  - `DEFAULT_BATCH_COUNT = 5`、`TODAY_AI_IMMEDIATE_LIMIT = 5`、`MAX_BATCH_COUNT = 20`、`batchCounts = listOf(5, 10, 15)`。
+  - `GeminiBatchTier` 与 `GeminiModelBatchProfile`（通过 `resolveBatchProfile(modelId, liveModels)` 解析，结合实测 `outputTokenLimit` 与词边界正则 `Regex("(^|[-_.])(lite|nano|mini|8b)($|[-_.])")` 防止 `gemini` 误匹配 `mini`）：
+    - `RESTRICTED`（`outputTokenLimit in 1..16_384`）：`[5, 8, 10]`，上限 `10`，原文自主提取上限 `8`，读取超时 `60s`。
+    - `LITE`（轻量模型如 `gemini-3.5-flash-lite`）：`[5, 8, 12]`，上限 `12`，原文自主提取上限 `10`，读取超时 `75s`。
+    - `STANDARD_FLASH`（默认主力如 `gemini-3.8-flash`、`3.6-flash`、`4-hydrogen`）：`[5, 10, 15]`，上限 `15`，原文自主提取上限 `12`，读取超时 `95s`。
+    - `FLAGSHIP`（旗舰非 Flash 如 `gemini-4-neon`）：`[5, 10, 20]`，上限 `20`，原文自主提取上限 `15`，读取超时 `120s`。
 - `StudyScenario`：`MIXED`、`SPEC_READING`、`CODE_COMMENT`、`INCIDENT_REPORT`、`TEAMS_CONFIRM`
 - `HistoryFilter`：`ALL`、`DUE`（到期复习）、`MISTAKES`（错题本）、`PENDING`、`MASTERED`
 - `AppLanguage` / `ResolvedAppLanguage`：`SYSTEM`（系统为 `ja` 时解析为 `JA`，其余默认 `ZH`）、`ZH`（简体中文）、`JA`（日本語）；`AppLocaleManager.localizedContext()` 通过 `LocalizedContextWrapper`（继承 `ContextWrapper(rawBase)` 仅覆写 `getResources()` 与 `getAssets()`，并内置 `unwrapBaseContext()` 防嵌套）保留 `MainActivity` 宿主链路，且 `MainActivity` 顶层 `CompositionLocalProvider` 显式透传 `LocalConfiguration`、`LocalContext`、`LocalAppLanguage`、`LocalActivityResultRegistryOwner` 与 `LocalOnBackPressedDispatcherOwner`，确保无重建即时切换语言时不破坏 `rememberLauncherForActivityResult`、`BackHandler` 与各类弹窗；非 Compose 层（ViewModel、TTS、每日提醒通知、桌面小组件）统一通过 `AppLocaleManager.localizedContext(context, appLanguage)` 取资源字符串。学习内容本身（闪卡释义、逻辑剖析、例句翻译、自测解析与 AI 制卡/小结）保持中文不变。
@@ -186,10 +193,10 @@ data class StudyCard(
 | `it_jp_cards_secrets` | `gemini_api_key` | String | `""` | 用户自行配置的 Gemini API Key（旧版自动从 `it_jp_cards_prefs` 无感迁移；已在 `backup_rules.xml` 与 `data_extraction_rules.xml` 显式排除云备份和设备迁移，同时两份规则均保留 `study_cards.json` 备份包含） |
 | `it_jp_cards_prefs` | `gemini_model_name` | String | `gemini-3.8-flash` | 当前所选或自定义输入的 Gemini 模型 ID（已停服的 `1.x / 2.0 / 2.5` 旧模型自动迁移并写回默认主力模型） |
 | `it_jp_cards_prefs` | `ai_quota_ledger_json` | String | `""` | 按模型维度隔离的每日免费额度本地账本 JSON（记录 `quota_date_pt`、`used_by_model`、`rate_limited_models`、`custom_daily_limits`，跨太平洋时间 00:00 自动归零计数并保留自定义上限） |
-| `it_jp_cards_prefs` | `gemini_live_models_json` | String | `""` | 最近一次通过 `GET /v1beta/models` 联网拉取并过滤排序后的账号可用模型列表缓存（清除 API Key 时自动清空） |
+| `it_jp_cards_prefs` | `gemini_live_models_json` | String | `""` | 最近一次通过 `GET /v1beta/models` 联网拉取并过滤排序后的账号可用模型列表缓存（含 `output_token_limit` / `input_token_limit`，清除 API Key 时自动清空） |
 | `it_jp_cards_prefs` | `show_kana` | Boolean | `true` | 全局假名显示开关 |
 | `it_jp_cards_prefs` | `recall_mask_enabled` | Boolean | `false` | 主动回忆（释义遮罩）全局开关 |
-| `it_jp_cards_prefs` | `daily_batch_count` | Int | `3` | 单次生成/抽取张数（1 / 3 / 5） |
+| `it_jp_cards_prefs` | `daily_batch_count` | Int | `5` | 单次生成/抽取张数（`5..20`，按当前模型档位动态钳制；历史遗留 `< 5` 启动时自动迁至 `5`） |
 | `it_jp_cards_prefs` | `selected_scenario` | String | `MIXED` | 当前训练场景枚举名 |
 | `it_jp_cards_prefs` | `daily_reminder_enabled` | Boolean | `false` | 每日学习提醒开关 |
 | `it_jp_cards_prefs` | `daily_reminder_hour` | Int | `20` | 提醒小时（0..23） |
@@ -211,11 +218,12 @@ data class StudyCard(
 ### Gemini REST 调用（`GeminiApiClient.kt`）
 
 - 生成端点：`https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent`（通过请求头 `x-goog-api-key` 传递 API Key，不拼接在 URL Query 中）。
-- 模型发现端点：`GET https://generativelanguage.googleapis.com/v1beta/models?pageSize=100`（`fetchAvailableModels()`，支持 `nextPageToken` 最多 3 页分页；自动过滤仅保留支持 `generateContent` 的现役 Gemini 文本模型，剔除已停服 `1.x/2.x` 及 `embedding/tts/imagen/veo/aqa/robotics` 等专用模型，按 Flash 优先排序）。
-- 超时与 429 限流识别：连接 20s / 读取 60s（统一经由 `executeGenerateContent()` 执行与错误映射）；遇到 `HTTP 429` 抛出专用 `GeminiRateLimitException`，由 `StudyViewModel` 自动将该模型当日剩余免费额度校准为 `0` 并弹出顶部警示提示。
-- **结构化输出保证**：随机出题（`generateCards`）与粘贴原文精解（`generateCardsFromSourceText`）共用 `buildCardsResponseSchema()`，均设置 `generationConfig.responseMimeType = "application/json"` 及严格 `responseSchema`，并在解析层额外兼容 Markdown 代码块包裹剥离。
-- **粘贴原文精准解析（`generateCardsFromSourceText`）**：使用较低温度（`0.45`）确保忠实还原用户粘贴的真实式样书/PR/障害报告/Teams 聊天或单个生词，按设定张数（1/3/5）提炼核心词条、读音、工程语境例句、逻辑易错剖析与随堂自测，生成后直接并入主卡片库 `study_cards.json`（若勾选「自动加入收藏夹」，入库时直接标记 `isFavorite = true`）。
-- **自动避重与本地额度记账**：每次随机生成、原文精解、预缓存或今日小结调用成功后，自动累计对应模型的当日已用次数，并在剩余偏低（`<= 3` 或 `<= 20%`）或归零时触发 `StationeryToastHost` 顶部警示胶囊；同时每次制卡均提取最近已学词条传入 Prompt 避重名单。
+- 模型发现端点：`GET https://generativelanguage.googleapis.com/v1beta/models?pageSize=100`（`fetchAvailableModels()`，支持 `nextPageToken` 最多 3 页分页；解析 `outputTokenLimit` / `inputTokenLimit`，自动过滤仅保留支持 `generateContent` 的现役 Gemini 文本模型，剔除已停服 `1.x/2.x` 及 `embedding/tts/imagen/veo/aqa/robotics` 等专用模型，按 Flash 优先排序）。
+- 动态超时、`MAX_TOKENS` 截断检测与 429 限流识别：连接 20s / 读取按模型档位动态设为 `60s / 75s / 95s / 120s`（统一经由 `executeGenerateContent()` 执行与错误映射）；`CardJsonCodec.parseGeminiResponseBody` 在 `finishReason == "MAX_TOKENS"` 时返回中/日双语截断提示；遇到 `HTTP 429` 抛出专用 `GeminiRateLimitException`，由 `StudyViewModel` 自动将该模型当日剩余免费额度校准为 `0` 并弹出顶部警示提示。
+- **结构化输出与大批量防注水保证**：随机出题（`generateCards`）与粘贴原文精解（`generateCardsFromSourceText`）共用 `buildCardsResponseSchema()`，均设置 `generationConfig.responseMimeType = "application/json"` 及严格 `responseSchema`；当单次请求 `>= 10` 张时，Prompt 自动附加去重防注水约束，避重窗口扩至 `MAX_AVOID_TERMS = 120`。
+- **今日大批量 5+溢流路由 & 动态预缓存**：今日页点击 AI 联网生成超过 `5` 张（如 10 / 15 / 20 张）时，仅消耗 **1 次 API 调用**，由 `StudyCardOperations.deduplicateBatchAndSplit` 全量去重并将前 `5` 张（`TODAY_AI_IMMEDIATE_LIMIT`）直接并入今日学习、余下新卡自动追加至 `offline_queue.json` 供后续离线免费抽卡；设置页「高级与数据维护」一键预缓存默认采用当前模型的 `effectivePrefetchCount`（10 / 12 / 15 / 20 张）。
+- **粘贴原文自主解析与先审后存（`generateCardsFromSourceText`）**：使用较低温度（`0.45`）与 `MAX_PASTE_SOURCE_CHARS = 3_500` 上限，不再要求用户手选生成张数，而是由模型按原文实际知识密度自主决定提取数量（上限受模型 `maxPasteExtractCards` 约束：8 / 10 / 12 / 15 张）；结果先暂存至 `pendingParsedCards`（默认全选，自动比对本地已学库标出 `parsedDuplicateTermKeys`）并拉起 `ParsedCardsReviewSheet`，用户勾选确认后再由 `confirmImportParsedCards` 写入 `study_cards.json`（支持自动收藏开关；点击放弃不丢弃原粘贴草稿）。
+- **自动避重与本地额度记账**：每次随机生成、原文精解、预缓存或今日小结调用成功后，自动累计对应模型的当日已用次数，并在剩余偏低（`<= 3` 或 `<= 20%`）或归零时触发 `StationeryToastHost` 顶部警示胶囊；同时每次制卡均提取最近最多 120 条已学词条传入 Prompt 避重名单。
 - **今日小结缓存指纹**：`StudyViewModel.buildSummaryFingerprint(todayCards)` 基于 `"${card.id}:${card.isMastered}"` 拼接；若今日卡片列表与掌握状态未变化，再次打开弹窗直接复用缓存，不重复消耗 API；若处于离线模式，则自动降级展示本地重点词条清单。
 
 ### 三层离线优先抽卡优先级（`OfflineCardRepository.drawOfflineCards`）

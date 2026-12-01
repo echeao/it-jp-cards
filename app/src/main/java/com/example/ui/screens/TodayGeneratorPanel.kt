@@ -99,6 +99,9 @@ private enum class GeneratorPanelMode(@StringRes val labelRes: Int) {
 internal fun GeneratorBottomSheet(
     selectedScenario: StudyScenario,
     batchCount: Int,
+    batchOptions: List<Int> = GeminiModelOptions.batchCounts,
+    modelTierLabel: String = "",
+    maxPasteExtractCards: Int = 12,
     isGenerating: Boolean,
     isOnline: Boolean,
     hasApiKey: Boolean,
@@ -291,14 +294,30 @@ internal fun GeneratorBottomSheet(
                                         )
                                     }
 
+                                    val resolvedBatchOptions = batchOptions.ifEmpty { GeminiModelOptions.batchCounts }
                                     StationerySegmentedControl(
-                                        options = GeminiModelOptions.batchCounts,
+                                        options = resolvedBatchOptions,
                                         selectedOption = batchCount,
                                         labelFor = { context.getString(R.string.unit_cards, it) },
                                         tagFor = { "batch_count_$it" },
                                         onSelect = { if (!isGenerating) onSelectBatchCount(it) },
                                         modifier = Modifier.testTag("batch_count_segmented"),
                                     )
+                                    if (hasApiKey && modelTierLabel.isNotBlank()) {
+                                        val maxCap = resolvedBatchOptions.maxOrNull() ?: batchCount
+                                        Text(
+                                            text = stringResource(
+                                                R.string.generator_batch_tier_hint,
+                                                modelTierLabel,
+                                                maxCap,
+                                            ),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.testTag("generator_batch_tier_hint"),
+                                        )
+                                    }
                                 }
 
                                 val offlineDrawInteraction = remember { MutableInteractionSource() }
@@ -377,11 +396,22 @@ internal fun GeneratorBottomSheet(
                                                 modifier = Modifier.size(16.dp),
                                             )
                                             Spacer(modifier = Modifier.width(6.dp))
+                                            val overflowCount = (batchCount - GeminiModelOptions.TODAY_AI_IMMEDIATE_LIMIT)
+                                                .coerceAtLeast(0)
                                             Text(
-                                                text = if (hasApiKey) {
-                                                    stringResource(R.string.generator_ai_draw_cta, batchCount, shortModel)
-                                                } else {
-                                                    stringResource(R.string.generator_config_api_cta)
+                                                text = when {
+                                                    !hasApiKey -> stringResource(R.string.generator_config_api_cta)
+                                                    overflowCount > 0 -> stringResource(
+                                                        R.string.generator_ai_draw_split_cta,
+                                                        batchCount,
+                                                        overflowCount,
+                                                        shortModel,
+                                                    )
+                                                    else -> stringResource(
+                                                        R.string.generator_ai_draw_cta,
+                                                        batchCount,
+                                                        shortModel,
+                                                    )
                                                 },
                                                 style = MaterialTheme.typography.labelLarge,
                                                 maxLines = 1,
@@ -433,20 +463,39 @@ internal fun GeneratorBottomSheet(
                                         .testTag("paste_source_input"),
                                 )
 
-                                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    Text(
-                                        text = stringResource(R.string.generator_paste_max_extract),
-                                        style = MaterialTheme.typography.labelLarge,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                    StationerySegmentedControl(
-                                        options = GeminiModelOptions.batchCounts,
-                                        selectedOption = batchCount,
-                                        labelFor = { context.getString(R.string.unit_cards, it) },
-                                        tagFor = { "paste_extract_count_$it" },
-                                        onSelect = { if (!isGenerating) onSelectBatchCount(it) },
-                                        modifier = Modifier.testTag("paste_extract_count_segmented"),
-                                    )
+                                Surface(
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.36f),
+                                    border = BorderStroke(
+                                        width = 0.6.dp,
+                                        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.20f),
+                                    ),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("paste_auto_mode_hint"),
+                                ) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 12.dp, vertical = 9.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.AutoAwesome,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.size(15.dp),
+                                        )
+                                        Text(
+                                            text = stringResource(
+                                                R.string.generator_paste_auto_mode_hint,
+                                                maxPasteExtractCards,
+                                            ),
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
                                 }
 
                                 Surface(
@@ -568,7 +617,7 @@ internal fun GeneratorBottomSheet(
                                             modifier = Modifier.size(18.dp),
                                         )
                                         Spacer(modifier = Modifier.width(8.dp))
-                                        Text(stringResource(R.string.generator_paste_extract_cta))
+                                        Text(stringResource(R.string.generator_paste_extract_cta_smart))
                                     }
                                 }
                             }

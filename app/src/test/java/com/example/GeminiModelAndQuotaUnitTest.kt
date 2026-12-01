@@ -115,4 +115,57 @@ class GeminiModelAndQuotaUnitTest {
             resolveToastTone("触发 429 频率或每日额度限制，已自动将剩余次数校准为 0"),
         )
     }
+
+    @Test
+    fun `resolveBatchProfile adapts tiers by model capability and outputTokenLimit without false mini match`() {
+        assertEquals(5, GeminiModelOptions.DEFAULT_BATCH_COUNT)
+        assertEquals(listOf(5, 10, 15), GeminiModelOptions.batchCounts)
+
+        // 标准主力模型不应因名称 "gemini" 包含 "mini" 而误判为轻量档
+        val flashProfile = GeminiModelOptions.resolveBatchProfile("gemini-3.8-flash")
+        assertEquals(com.example.model.GeminiBatchTier.STANDARD_FLASH, flashProfile.tier)
+        assertEquals(listOf(5, 10, 15), flashProfile.batchOptions)
+        assertEquals(15, flashProfile.maxBatchCount)
+        assertEquals(12, flashProfile.maxPasteExtractCards)
+        assertEquals(60_000, flashProfile.readTimeoutMs(5))
+        assertEquals(75_000, flashProfile.readTimeoutMs(10))
+        assertEquals(95_000, flashProfile.readTimeoutMs(15))
+
+        // 轻量高速模型
+        val liteProfile = GeminiModelOptions.resolveBatchProfile("gemini-3.5-flash-lite")
+        assertEquals(com.example.model.GeminiBatchTier.LITE, liteProfile.tier)
+        assertEquals(listOf(5, 8, 12), liteProfile.batchOptions)
+        assertEquals(12, liteProfile.maxBatchCount)
+        assertEquals(10, liteProfile.maxPasteExtractCards)
+
+        // 旗舰精解模型
+        val flagshipProfile = GeminiModelOptions.resolveBatchProfile("gemini-4-neon")
+        assertEquals(com.example.model.GeminiBatchTier.FLAGSHIP, flagshipProfile.tier)
+        assertEquals(listOf(5, 10, 20), flagshipProfile.batchOptions)
+        assertEquals(20, flagshipProfile.maxBatchCount)
+        assertEquals(15, flagshipProfile.maxPasteExtractCards)
+        assertEquals(120_000, flagshipProfile.readTimeoutMs(20))
+
+        // 实时探测到低输出上限（<= 16K）时自动收紧至受限档
+        val liveDescriptors = listOf(
+            com.example.model.GeminiModelDescriptor(
+                id = "gemini-3.8-flash",
+                displayName = "Gemini 3.8 Flash",
+                isFromLiveApi = true,
+                outputTokenLimit = 8192,
+            ),
+        )
+        val restrictedProfile = GeminiModelOptions.resolveBatchProfile("gemini-3.8-flash", liveDescriptors)
+        assertEquals(com.example.model.GeminiBatchTier.RESTRICTED, restrictedProfile.tier)
+        assertEquals(listOf(5, 8, 10), restrictedProfile.batchOptions)
+        assertEquals(10, restrictedProfile.maxBatchCount)
+        assertEquals("8K out", GeminiModelOptions.formatOutputTokenBadge(8192))
+
+        // 档位切换与旧值迁移归一化
+        assertEquals(5, GeminiModelOptions.normalizeBatchCount(1, flashProfile))
+        assertEquals(5, GeminiModelOptions.normalizeBatchCount(3, flashProfile))
+        assertEquals(15, GeminiModelOptions.normalizeBatchCount(20, flashProfile))
+        assertEquals(12, GeminiModelOptions.normalizeBatchCount(15, liteProfile))
+        assertEquals(8, GeminiModelOptions.normalizeBatchCount(10, liteProfile))
+    }
 }

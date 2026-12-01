@@ -819,4 +819,35 @@
     <string name="deck_preview_add_favorite">追加してお気に入り</string>
     <string name="deck_preview_add_today">今日の学習に追加</string>
     <string name="toast_system_picker_unavailable">この端末ではファイル選択画面を開けませんでした。</string>
+
+    <!-- Dynamic Batch Tiers & Paste Review Strings -->
+    <string name="cd_toggle_select_card">このカードの選択を切り替え</string>
+    <string name="cd_expand_parsed_card">カードの詳細を開閉</string>
+    <string name="shimmer_analyzing_paste">原文を解析してカードを作成中（%1$s）…</string>
+    <string name="batch_tier_restricted">出力制限</string>
+    <string name="batch_tier_lite">軽量高速</string>
+    <string name="batch_tier_standard_flash">標準主力</string>
+    <string name="batch_tier_flagship">上位精解</string>
+    <string name="generator_ai_draw_split_cta">AI で %1$d 枚生成（5 学習 + %2$d 先読み）· %3$s</string>
+    <string name="generator_batch_tier_hint">モデル %1$s · 1回最大 %2$d 枚</string>
+    <string name="generator_paste_auto_mode_hint">原文の情報密度から重要語彙を自動抽出（最大 %1$d 枚）。生成後に保存カードを選択できます</string>
+    <string name="generator_paste_extract_cta_smart">AI で原文を自動解析</string>
+    <string name="settings_ai_batch_cap_hint">1回最大 %1$d 枚</string>
+    <string name="settings_maint_prefetch_dynamic">%1$d 枚先読み</string>
+    <string name="parsed_review_title">%1$d 枚のカードを抽出</string>
+    <string name="parsed_review_selected_semantics">選択 %1$d/%2$d</string>
+    <string name="parsed_review_selected_prefix">選択 </string>
+    <string name="parsed_review_select_all">すべて選択</string>
+    <string name="parsed_review_clear_all">すべて解除</string>
+    <string name="parsed_review_auto_favorite">追加時にお気に入り登録</string>
+    <string name="parsed_review_discard">破棄</string>
+    <string name="parsed_review_confirm">今日に追加（%1$d 枚）</string>
+    <string name="parsed_review_duplicate_badge">登録済</string>
+    <string name="parsed_review_example_label">現場例文</string>
+    <string name="parsed_review_logic_label">ロジック解説</string>
+    <string name="parsed_review_explanation_prefix">解説：%1$s</string>
+    <string name="toast_generate_split_success">%1$d 枚生成：先頭 %2$d 枚を今日に追加、残り %3$d 枚を AI 先読みへ保存（%4$s）</string>
+    <string name="toast_generate_all_duplicate">生成された語彙はすべて既存と重複していたため追加されませんでした</string>
+    <string name="toast_paste_imported">選択した %1$d 枚を今日の学習に追加しました%2$s</string>
+    <string name="toast_paste_none_selected">保存するカードを 1 枚以上選択してください</string>
 </resources>

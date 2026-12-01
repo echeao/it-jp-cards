@@ -1,6 +1,7 @@
 package com.example.data
 
 import com.example.model.CardQuiz
+import com.example.model.ResolvedAppLanguage
 import com.example.model.StudyCard
 import org.json.JSONArray
 import org.json.JSONObject
@@ -72,21 +73,48 @@ object CardJsonCodec {
         responseBody: String,
         defaultCategory: String,
         nowMillis: Long = System.currentTimeMillis(),
+        language: ResolvedAppLanguage = ResolvedAppLanguage.ZH,
     ): List<StudyCard> {
+        val isJa = language == ResolvedAppLanguage.JA
         val outer = JSONObject(responseBody)
         val candidates = outer.optJSONArray("candidates")
-            ?: throw IllegalStateException("模型未返回有效候选内容（candidates 为空）")
+            ?: throw IllegalStateException(
+                if (isJa) "モデルから有効な候補が返されませんでした（candidates が空）"
+                else "模型未返回有效候选内容（candidates 为空）",
+            )
         if (candidates.length() == 0) {
             val blockReason = outer.optJSONObject("promptFeedback")?.optString("blockReason").orEmpty()
-            val detail = if (blockReason.isNotBlank()) "（原因：$blockReason）" else ""
-            throw IllegalStateException("模型未生成任何卡片内容$detail")
+            val detail = if (blockReason.isNotBlank()) {
+                if (isJa) "（理由：$blockReason）" else "（原因：$blockReason）"
+            } else {
+                ""
+            }
+            throw IllegalStateException(
+                if (isJa) "カードが生成されませんでした$detail" else "模型未生成任何卡片内容$detail",
+            )
         }
 
         val firstCandidate = candidates.optJSONObject(0)
-            ?: throw IllegalStateException("候选响应格式异常")
+            ?: throw IllegalStateException(
+                if (isJa) "候補レスポンス形式が不正です" else "候选响应格式异常",
+            )
+        val finishReason = firstCandidate.optString("finishReason").trim()
+        val maxTokensMessage = if (isJa) {
+            "出力が上限に達し JSON が途中で切れました（MAX_TOKENS）。1回の生成枚数を減らすか、出力上限の高いモデルへ切り替えて再試行してください"
+        } else {
+            "本次输出过长导致 JSON 被截断（MAX_TOKENS），请调低单次生成张数或切换更高输出上限的模型后重试"
+        }
         val content = firstCandidate.optJSONObject("content")
         val parts = content?.optJSONArray("parts")
-            ?: throw IllegalStateException("模型响应缺少文本内容（parts 为空）")
+            ?: run {
+                if (finishReason.equals("MAX_TOKENS", ignoreCase = true)) {
+                    throw IllegalStateException(maxTokensMessage)
+                }
+                throw IllegalStateException(
+                    if (isJa) "モデル応答にテキストが含まれていません（parts が空）"
+                    else "模型响应缺少文本内容（parts 为空）",
+                )
+            }
 
         val textBuilder = StringBuilder()
         for (i in 0 until parts.length()) {
@@ -99,22 +127,45 @@ object CardJsonCodec {
 
         val rawModelText = stripMarkdownFences(textBuilder.toString())
         if (rawModelText.isBlank()) {
-            throw IllegalStateException("模型返回文本为空，请稍后重试")
+            if (finishReason.equals("MAX_TOKENS", ignoreCase = true)) {
+                throw IllegalStateException(maxTokensMessage)
+            }
+            throw IllegalStateException(
+                if (isJa) "モデルから空のテキストが返されました。再試行してください"
+                else "模型返回文本为空，请稍后重试",
+            )
         }
 
         val parsedPayload = runCatching { JSONTokener(rawModelText).nextValue() }
             .getOrElse {
                 val recovered = extractFirstJsonBlock(rawModelText)
                 if (recovered != null) {
-                    JSONTokener(recovered).nextValue()
+                    runCatching { JSONTokener(recovered).nextValue() }.getOrElse { innerErr ->
+                        if (finishReason.equals("MAX_TOKENS", ignoreCase = true)) {
+                            throw IllegalStateException(maxTokensMessage)
+                        }
+                        throw IllegalStateException(
+                            if (isJa) "有効な JSON 形式ではありません：${innerErr.message}"
+                            else "返回内容不是有效 JSON：${innerErr.message}",
+                        )
+                    }
                 } else {
-                    throw IllegalStateException("返回内容不是有效 JSON：${it.message}")
+                    if (finishReason.equals("MAX_TOKENS", ignoreCase = true)) {
+                        throw IllegalStateException(maxTokensMessage)
+                    }
+                    throw IllegalStateException(
+                        if (isJa) "有効な JSON 形式ではありません：${it.message}"
+                        else "返回内容不是有效 JSON：${it.message}",
+                    )
                 }
             }
 
         val cardObjects = extractCardObjects(parsedPayload)
         if (cardObjects.isEmpty()) {
-            throw IllegalStateException("未能从返回 JSON 中解析出任何有效卡片")
+            throw IllegalStateException(
+                if (isJa) "返された JSON から有効なカードを解析できませんでした"
+                else "未能从返回 JSON 中解析出任何有效卡片",
+            )
         }
 
         val today = todayDateString(nowMillis)
@@ -127,7 +178,10 @@ object CardJsonCodec {
             )
         }
         if (result.isEmpty()) {
-            throw IllegalStateException("解析出的卡片缺少核心词条，请重试")
+            throw IllegalStateException(
+                if (isJa) "解析したカードに主要語彙が不足しています。再試行してください"
+                else "解析出的卡片缺少核心词条，请重试",
+            )
         }
         return result
     }

@@ -122,6 +122,11 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
         val ptDate = AiQuotaTracker.currentPacificDateString()
         val quotaLedger = settingsStorage.loadQuotaLedger(ptDate)
         val cachedLiveModels = settingsStorage.loadCachedLiveModels()
+        val initialProfile = GeminiModelOptions.resolveBatchProfile(settings.modelName, cachedLiveModels)
+        val normalizedBatch = GeminiModelOptions.normalizeBatchCount(settings.dailyBatchCount, initialProfile)
+        if (normalizedBatch != settings.dailyBatchCount) {
+            settingsStorage.saveBatchCount(normalizedBatch)
+        }
         val resolvedLang = resolvedAppLanguage(settings.appLanguage)
         updateState {
             it.copy(
@@ -129,7 +134,7 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
                 showKana = settings.showKana,
                 isRecallMaskEnabled = settings.isRecallMaskEnabled,
                 selectedScenario = settings.selectedScenario,
-                dailyBatchCount = settings.dailyBatchCount,
+                dailyBatchCount = normalizedBatch,
                 apiKey = settings.apiKey,
                 modelName = settings.modelName,
                 liveAvailableModels = cachedLiveModels,
@@ -314,8 +319,9 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun selectBatchCount(count: Int) {
-        settingsStorage.saveBatchCount(count)
-        updateState { it.copy(dailyBatchCount = count) }
+        val normalized = GeminiModelOptions.normalizeBatchCount(count, _uiState.value.activeModelProfile)
+        settingsStorage.saveBatchCount(normalized)
+        updateState { it.copy(dailyBatchCount = normalized) }
     }
 
     fun saveApiSettings(apiKey: String, modelName: String) {
@@ -325,11 +331,19 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
         if (trimmedKey.isEmpty()) {
             settingsStorage.clearCachedLiveModels()
         }
+        val currentState = _uiState.value
+        val nextLiveModels = if (trimmedKey.isEmpty()) emptyList() else currentState.liveAvailableModels
+        val nextProfile = GeminiModelOptions.resolveBatchProfile(normalizedModel, nextLiveModels)
+        val nextBatchCount = GeminiModelOptions.normalizeBatchCount(currentState.dailyBatchCount, nextProfile)
+        if (nextBatchCount != currentState.dailyBatchCount) {
+            settingsStorage.saveBatchCount(nextBatchCount)
+        }
         updateState {
             it.copy(
                 apiKey = trimmedKey,
                 modelName = normalizedModel,
-                liveAvailableModels = if (trimmedKey.isEmpty()) emptyList() else it.liveAvailableModels,
+                dailyBatchCount = nextBatchCount,
+                liveAvailableModels = nextLiveModels,
             )
         }
         emitMessage(str(R.string.toast_api_config_saved, normalizedModel))
@@ -354,10 +368,17 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
             val result = geminiApiClient.fetchAvailableModels(keyToUse, language = lang)
             result.onSuccess { models ->
                 settingsStorage.saveCachedLiveModels(models)
+                val latest = _uiState.value
+                val nextProfile = GeminiModelOptions.resolveBatchProfile(latest.modelName, models)
+                val nextBatchCount = GeminiModelOptions.normalizeBatchCount(latest.dailyBatchCount, nextProfile)
+                if (nextBatchCount != latest.dailyBatchCount) {
+                    settingsStorage.saveBatchCount(nextBatchCount)
+                }
                 updateState {
                     it.copy(
                         isFetchingModels = false,
                         liveAvailableModels = models,
+                        dailyBatchCount = nextBatchCount,
                     )
                 }
                 emitMessage(str(R.string.toast_models_fetched, models.size))
@@ -444,58 +465,118 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
         }
 
         val today = CardJsonCodec.todayDateString()
-        val recentTerms = state.allCards
-            .take(30)
-            .map { it.targetTerm }
-            .distinct()
-
-        updateState { it.copy(isGenerating = true, todayDate = today) }
-
+        val targetCount = state.effectiveBatchCount
+        val profile = state.activeModelProfile
         val usedModel = state.modelName
         val lang = resolvedAppLanguage(state.appLanguage)
+
+        updateState {
+            it.copy(
+                isGenerating = true,
+                isGeneratingFromPaste = false,
+                todayDate = today,
+            )
+        }
+
         viewModelScope.launch {
+            val initialQueue = offlineRepository.loadPrefetchQueue()
+            val recentTerms = (initialQueue.map { it.targetTerm } + _uiState.value.allCards.map { it.targetTerm })
+                .distinct()
+                .take(GeminiApiClient.MAX_AVOID_TERMS)
+
             val result = geminiApiClient.generateCards(
                 apiKey = trimmedKey,
                 modelName = usedModel,
                 scenario = state.selectedScenario,
-                batchCount = state.dailyBatchCount,
+                batchCount = targetCount,
                 recentLearnedTerms = recentTerms,
                 language = lang,
+                readTimeoutMs = profile.readTimeoutMs(targetCount),
             )
 
             result.onSuccess { generatedCards ->
                 val quotaSnapshot = recordAiRequestSuccess(usedModel)
+                var splitResult = BatchSplitResult(
+                    immediateCards = emptyList(),
+                    overflowPrefetchCards = emptyList(),
+                    skippedDuplicateCount = 0,
+                )
                 cardPersistMutex.withLock {
+                    val latestQueue = offlineRepository.loadPrefetchQueue()
+                    val split = StudyCardOperations.deduplicateBatchAndSplit(
+                        generatedCards = generatedCards,
+                        existingAllCards = _uiState.value.allCards,
+                        existingPrefetchQueue = latestQueue,
+                        immediateLimit = GeminiModelOptions.TODAY_AI_IMMEDIATE_LIMIT,
+                    )
+                    splitResult = split
+
+                    val updatedQueue = if (split.overflowPrefetchCards.isNotEmpty()) {
+                        val learnedKeys = (_uiState.value.allCards + split.immediateCards)
+                            .map { CardJsonCodec.normalizeTermKey(it.targetTerm) }
+                            .toSet()
+                        offlineRepository.appendToPrefetchQueue(
+                            existingQueue = latestQueue,
+                            newCards = split.overflowPrefetchCards,
+                            learnedTerms = learnedKeys,
+                        )
+                    } else {
+                        latestQueue
+                    }
+
                     val committed = updateStateAndGet { prev ->
-                        val nextList = (generatedCards + prev.allCards).sortedByDescending { it.createdAtMillis }
+                        val nextList = if (split.immediateCards.isNotEmpty()) {
+                            (split.immediateCards + prev.allCards).sortedByDescending { it.createdAtMillis }
+                        } else {
+                            prev.allCards
+                        }
                         prev.copy(
                             isGenerating = false,
+                            isGeneratingFromPaste = false,
                             allCards = nextList,
                             todayDate = today,
-                            isGeneratorExpanded = false,
-                            reviewingHistoryCardId = null,
-                            pagerTargetCardId = null,
-                            pagerJumpVersion = prev.pagerJumpVersion + 1,
+                            prefetchQueueCount = updatedQueue.size,
+                            isGeneratorExpanded = if (split.immediateCards.isNotEmpty()) false else prev.isGeneratorExpanded,
+                            reviewingHistoryCardId = if (split.immediateCards.isNotEmpty()) null else prev.reviewingHistoryCardId,
+                            pagerTargetCardId = if (split.immediateCards.isNotEmpty()) null else prev.pagerTargetCardId,
+                            pagerJumpVersion = if (split.immediateCards.isNotEmpty()) {
+                                prev.pagerJumpVersion + 1
+                            } else {
+                                prev.pagerJumpVersion
+                            },
                         ).withComputedWeeklyStats(resolvedAppLanguage(prev.appLanguage))
                     }
-                    runCatching { cardStorage.saveAllCards(committed.allCards) }
-                        .onFailure { emitMessage(str(R.string.error_local_save_failed, it.message.orEmpty())) }
+                    if (split.immediateCards.isNotEmpty()) {
+                        runCatching { cardStorage.saveAllCards(committed.allCards) }
+                            .onFailure { emitMessage(str(R.string.error_local_save_failed, it.message.orEmpty())) }
+                    }
                 }
                 DailyStudyWidgetProvider.requestWidgetUpdate(getApplication())
-                refreshOfflineMetricsAndCatalog(refreshOfflineCounts = true)
-                emitMessage(
-                    formatSuccessWithQuotaHint(
-                        str(
-                            R.string.toast_generate_success,
-                            generatedCards.size,
-                            GeminiModelOptions.shortDisplayName(usedModel),
-                        ),
-                        quotaSnapshot,
-                    ),
+                refreshOfflineMetricsAndCatalog(
+                    refreshOfflineCounts = true,
+                    refreshQueueCount = true,
                 )
+                val shortModel = GeminiModelOptions.shortDisplayName(usedModel)
+                val totalFresh = splitResult.immediateCards.size + splitResult.overflowPrefetchCards.size
+                val baseMsg = when {
+                    totalFresh == 0 -> str(R.string.toast_generate_all_duplicate)
+                    splitResult.overflowPrefetchCards.isNotEmpty() -> str(
+                        R.string.toast_generate_split_success,
+                        totalFresh,
+                        splitResult.immediateCards.size,
+                        splitResult.overflowPrefetchCards.size,
+                        shortModel,
+                    )
+                    else -> str(
+                        R.string.toast_generate_success,
+                        splitResult.immediateCards.size,
+                        shortModel,
+                    )
+                }
+                emitMessage(formatSuccessWithQuotaHint(baseMsg, quotaSnapshot))
             }.onFailure { error ->
                 recordAiRequestFailureIfRateLimited(usedModel, error)
-                updateState { it.copy(isGenerating = false) }
+                updateState { it.copy(isGenerating = false, isGeneratingFromPaste = false) }
                 emitMessage(
                     error.message ?: str(R.string.toast_generate_failed, str(R.string.error_network_or_key)),
                 )
@@ -531,74 +612,164 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
         }
 
         val today = CardJsonCodec.todayDateString()
-        val recentTerms = state.allCards.take(30).map { it.targetTerm }.distinct()
-        val autoStar = state.autoFavoritePastedCards
-
-        updateState { it.copy(isGenerating = true, todayDate = today) }
-
+        val recentTerms = state.allCards
+            .take(GeminiApiClient.MAX_AVOID_TERMS)
+            .map { it.targetTerm }
+            .distinct()
+        val profile = state.activeModelProfile
+        val maxExtract = profile.maxPasteExtractCards
         val usedModel = state.modelName
         val lang = resolvedAppLanguage(state.appLanguage)
+
+        updateState {
+            it.copy(
+                isGenerating = true,
+                isGeneratingFromPaste = true,
+                todayDate = today,
+            )
+        }
+
         viewModelScope.launch {
             val result = geminiApiClient.generateCardsFromSourceText(
                 apiKey = trimmedKey,
                 modelName = usedModel,
                 sourceText = sourceText,
                 scenario = state.selectedScenario,
-                maxCards = state.dailyBatchCount,
+                maxCards = maxExtract,
                 recentLearnedTerms = recentTerms,
                 language = lang,
+                readTimeoutMs = profile.readTimeoutMs(maxExtract),
             )
 
             result.onSuccess { extractedCards ->
                 val quotaSnapshot = recordAiRequestSuccess(usedModel)
-                val stamped = extractedCards.map { card ->
-                    if (autoStar) card.copy(isFavorite = true) else card
-                }
-                var addedCount = 0
-                cardPersistMutex.withLock {
-                    val committed = updateStateAndGet { prev ->
-                        val (merged, added) = StudyCardOperations.mergeCardsWithoutDuplicates(
-                            existing = prev.allCards,
-                            incoming = stamped,
-                        )
-                        addedCount = added
-                        val resolved = if (added > 0) {
-                            merged
-                        } else {
-                            // 若用户粘贴已学过的词条，仍允许额外入库本次语境定制卡片
-                            (stamped + prev.allCards).sortedByDescending { it.createdAtMillis }
-                        }
-                        prev.copy(
-                            isGenerating = false,
-                            allCards = resolved,
-                            todayDate = today,
-                            isGeneratorExpanded = false,
-                            pasteSourceText = "",
-                            reviewingHistoryCardId = null,
-                            pagerTargetCardId = null,
-                            pagerJumpVersion = prev.pagerJumpVersion + 1,
-                        ).withComputedWeeklyStats(resolvedAppLanguage(prev.appLanguage))
-                    }
-                    runCatching { cardStorage.saveAllCards(committed.allCards) }
-                        .onFailure { emitMessage(str(R.string.error_local_save_failed, it.message.orEmpty())) }
-                }
-                DailyStudyWidgetProvider.requestWidgetUpdate(getApplication())
-                refreshOfflineMetricsAndCatalog(refreshOfflineCounts = true)
-                val effectiveCount = if (addedCount > 0) addedCount else stamped.size
-                val favHint = if (autoStar) str(R.string.toast_paste_suffix_favorited) else ""
-                emitMessage(
-                    formatSuccessWithQuotaHint(
-                        str(R.string.toast_paste_success, effectiveCount, favHint, ""),
-                        quotaSnapshot,
-                    ),
-                )
+                stageParsedCardsForReview(extractedCards)
+                emitLowQuotaWarningIfNeeded(quotaSnapshot)
             }.onFailure { error ->
                 recordAiRequestFailureIfRateLimited(usedModel, error)
-                updateState { it.copy(isGenerating = false) }
+                updateState { it.copy(isGenerating = false, isGeneratingFromPaste = false) }
                 emitMessage(
                     error.message ?: str(R.string.toast_paste_failed, str(R.string.error_network_or_key)),
                 )
             }
+        }
+    }
+
+    internal fun stageParsedCardsForReview(extractedCards: List<StudyCard>) {
+        val seenKeys = HashSet<String>()
+        val uniqueBatch = buildList {
+            for (card in extractedCards) {
+                val key = CardJsonCodec.normalizeTermKey(card.targetTerm)
+                if (key.isNotEmpty() && seenKeys.add(key)) {
+                    add(
+                        if (card.id.isBlank()) card.copy(id = UUID.randomUUID().toString()) else card,
+                    )
+                }
+            }
+        }
+        updateState { prev ->
+            val existingTermKeys = prev.allCards
+                .map { CardJsonCodec.normalizeTermKey(it.targetTerm) }
+                .filter { it.isNotEmpty() }
+                .toSet()
+            val duplicateKeys = uniqueBatch
+                .map { CardJsonCodec.normalizeTermKey(it.targetTerm) }
+                .filter { it in existingTermKeys }
+                .toSet()
+            prev.copy(
+                isGenerating = false,
+                isGeneratingFromPaste = false,
+                isGeneratorExpanded = false,
+                pendingParsedCards = uniqueBatch,
+                selectedParsedCardIds = uniqueBatch.map { it.id }.toSet(),
+                parsedDuplicateTermKeys = duplicateKeys,
+            )
+        }
+    }
+
+    fun toggleParsedCardSelection(cardId: String) {
+        updateState { prev ->
+            if (prev.pendingParsedCards.none { it.id == cardId }) return@updateState prev
+            val nextSelected = if (cardId in prev.selectedParsedCardIds) {
+                prev.selectedParsedCardIds - cardId
+            } else {
+                prev.selectedParsedCardIds + cardId
+            }
+            prev.copy(selectedParsedCardIds = nextSelected)
+        }
+    }
+
+    fun selectAllParsedCards() {
+        updateState { prev ->
+            prev.copy(selectedParsedCardIds = prev.pendingParsedCards.map { it.id }.toSet())
+        }
+    }
+
+    fun clearAllParsedCardSelections() {
+        updateState { prev ->
+            prev.copy(selectedParsedCardIds = emptySet())
+        }
+    }
+
+    fun dismissParsedCardReview() {
+        updateState { prev ->
+            prev.copy(
+                pendingParsedCards = emptyList(),
+                selectedParsedCardIds = emptySet(),
+                parsedDuplicateTermKeys = emptySet(),
+            )
+        }
+    }
+
+    fun confirmImportParsedCards() {
+        val state = _uiState.value
+        val selectedCards = state.pendingParsedCards.filter { it.id in state.selectedParsedCardIds }
+        if (selectedCards.isEmpty()) {
+            emitMessage(str(R.string.toast_paste_none_selected))
+            return
+        }
+
+        val today = CardJsonCodec.todayDateString()
+        val now = System.currentTimeMillis()
+        val autoStar = state.autoFavoritePastedCards
+        val stamped = selectedCards.mapIndexed { idx, card ->
+            card.copy(
+                id = UUID.randomUUID().toString(),
+                createdDate = today,
+                createdAtMillis = now + (selectedCards.size - idx),
+                isFavorite = autoStar,
+                isMastered = false,
+                reviewCount = 0,
+                wrongCount = 0,
+                nextReviewDate = "",
+                lastReviewedDate = "",
+            )
+        }
+
+        viewModelScope.launch {
+            cardPersistMutex.withLock {
+                val committed = updateStateAndGet { prev ->
+                    val nextList = (stamped + prev.allCards).sortedByDescending { it.createdAtMillis }
+                    prev.copy(
+                        allCards = nextList,
+                        todayDate = today,
+                        pendingParsedCards = emptyList(),
+                        selectedParsedCardIds = emptySet(),
+                        parsedDuplicateTermKeys = emptySet(),
+                        pasteSourceText = "",
+                        isGeneratorExpanded = false,
+                        reviewingHistoryCardId = null,
+                        pagerTargetCardId = null,
+                        pagerJumpVersion = prev.pagerJumpVersion + 1,
+                    ).withComputedWeeklyStats(resolvedAppLanguage(prev.appLanguage))
+                }
+                runCatching { cardStorage.saveAllCards(committed.allCards) }
+                    .onFailure { emitMessage(str(R.string.error_local_save_failed, it.message.orEmpty())) }
+            }
+            DailyStudyWidgetProvider.requestWidgetUpdate(getApplication())
+            refreshOfflineMetricsAndCatalog(refreshOfflineCounts = true)
+            val favHint = if (autoStar) str(R.string.toast_paste_suffix_favorited) else ""
+            emitMessage(str(R.string.toast_paste_imported, stamped.size, favHint))
         }
     }
 
@@ -612,7 +783,7 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
                 val currentQueue = offlineRepository.loadPrefetchQueue()
                 val drawn = offlineRepository.drawOfflineCards(
                     scenario = state.selectedScenario,
-                    batchCount = state.dailyBatchCount,
+                    batchCount = state.effectiveBatchCount,
                     existingCards = _uiState.value.allCards,
                     currentQueue = currentQueue,
                     todayDate = today,
@@ -721,7 +892,7 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun prefetchOfflineCards(count: Int = 5) {
+    fun prefetchOfflineCards(count: Int? = null) {
         val state = _uiState.value
         if (state.isPrefetchingOffline) return
 
@@ -736,24 +907,33 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
             return
         }
 
+        val profile = state.activeModelProfile
+        val targetCount = (count ?: state.effectivePrefetchCount).coerceIn(
+            GeminiModelOptions.DEFAULT_BATCH_COUNT,
+            profile.maxBatchCount,
+        )
+
         updateState { it.copy(isPrefetchingOffline = true) }
 
         val usedModel = state.modelName
         val lang = resolvedAppLanguage(state.appLanguage)
         viewModelScope.launch {
             val currentQueue = offlineRepository.loadPrefetchQueue()
-            val learnedNormalized = _uiState.value.allCards.map { it.targetTerm.trim().lowercase() }.toSet()
+            val learnedNormalized = _uiState.value.allCards
+                .map { CardJsonCodec.normalizeTermKey(it.targetTerm) }
+                .toSet()
             val avoidTerms = (currentQueue.map { it.targetTerm } + _uiState.value.allCards.map { it.targetTerm })
                 .distinct()
-                .take(30)
+                .take(GeminiApiClient.MAX_AVOID_TERMS)
 
             val result = geminiApiClient.generateCards(
                 apiKey = trimmedKey,
                 modelName = usedModel,
                 scenario = state.selectedScenario,
-                batchCount = count,
+                batchCount = targetCount,
                 recentLearnedTerms = avoidTerms,
                 language = lang,
+                readTimeoutMs = profile.readTimeoutMs(targetCount),
             )
 
             result.onSuccess { generated ->
@@ -770,12 +950,15 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
                         prefetchQueueCount = updatedQueue.size,
                     )
                 }
-                emitMessage(
-                    formatSuccessWithQuotaHint(
-                        str(R.string.toast_prefetch_success, added, updatedQueue.size),
-                        quotaSnapshot,
-                    ),
-                )
+                if (_uiState.value.isDeckBrowserOpen) {
+                    reloadDeckCatalog()
+                }
+                val baseMsg = if (added > 0) {
+                    str(R.string.toast_prefetch_success, added, updatedQueue.size)
+                } else {
+                    str(R.string.toast_prefetch_duplicate)
+                }
+                emitMessage(formatSuccessWithQuotaHint(baseMsg, quotaSnapshot))
             }.onFailure { error ->
                 recordAiRequestFailureIfRateLimited(usedModel, error)
                 updateState { it.copy(isPrefetchingOffline = false) }

@@ -527,6 +527,11 @@ fun ItJapaneseCardsApp(
                         onOpenDailySummary = viewModel::openDailySummary,
                         onRefreshDailySummary = viewModel::refreshDailySummary,
                         onDismissDailySummary = viewModel::dismissDailySummary,
+                        onToggleParsedCardSelection = viewModel::toggleParsedCardSelection,
+                        onSelectAllParsedCards = viewModel::selectAllParsedCards,
+                        onClearAllParsedCardSelections = viewModel::clearAllParsedCardSelections,
+                        onConfirmImportParsedCards = viewModel::confirmImportParsedCards,
+                        onDismissParsedCardReview = viewModel::dismissParsedCardReview,
                         modifier = Modifier.fillMaxSize(),
                     )
                 }
@@ -624,7 +629,7 @@ fun ItJapaneseCardsApp(
                         onSystemPickerUnavailable = {
                             viewModel.notifyMessage(context.getString(R.string.toast_system_picker_unavailable))
                         },
-                        onPrefetchOfflineCards = { viewModel.prefetchOfflineCards(5) },
+                        onPrefetchOfflineCards = { viewModel.prefetchOfflineCards() },
                         onClearPrefetchQueue = viewModel::clearPrefetchQueue,
                         onOpenDeckBrowser = { source -> viewModel.openDeckBrowser(source) },
                         onImportOfflineDeckUri = { uri ->

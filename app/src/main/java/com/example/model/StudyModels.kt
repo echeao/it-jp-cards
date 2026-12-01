@@ -62,7 +62,81 @@ object GeminiModelOptions {
         "gemini-pro",
     )
 
-    val batchCounts: List<Int> = listOf(1, 3, 5)
+    const val DEFAULT_BATCH_COUNT = 5
+    const val TODAY_AI_IMMEDIATE_LIMIT = 5
+    const val MAX_BATCH_COUNT = 20
+
+    val batchCounts: List<Int> = listOf(5, 10, 15)
+
+    private val LITE_MODEL_REGEX = Regex("(^|[-_.])(lite|nano|mini|8b)($|[-_.])")
+
+    fun resolveBatchProfile(
+        modelName: String,
+        liveAvailableModels: List<GeminiModelDescriptor> = emptyList(),
+    ): GeminiModelBatchProfile {
+        val normalized = modelName.trim().removePrefix("models/").trim()
+        val lower = normalized.lowercase()
+        val matchedDescriptor = liveAvailableModels.firstOrNull {
+            it.id.equals(normalized, ignoreCase = true)
+        }
+        val outputTokens = matchedDescriptor?.outputTokenLimit ?: 0
+
+        return when {
+            outputTokens in 1..16_384 -> GeminiModelBatchProfile(
+                tier = GeminiBatchTier.RESTRICTED,
+                tierLabel = "受限输出",
+                batchOptions = listOf(5, 8, 10),
+                maxBatchCount = 10,
+                maxPasteExtractCards = 8,
+                outputTokenLimit = outputTokens,
+            )
+            LITE_MODEL_REGEX.containsMatchIn(lower) -> GeminiModelBatchProfile(
+                tier = GeminiBatchTier.LITE,
+                tierLabel = "轻量高速",
+                batchOptions = listOf(5, 8, 12),
+                maxBatchCount = 12,
+                maxPasteExtractCards = 10,
+                outputTokenLimit = outputTokens,
+            )
+            !lower.contains("flash") && (
+                lower.contains("neon") ||
+                    lower.contains("pro") ||
+                    lower.contains("ultra") ||
+                    lower.contains("carbon") ||
+                    lower.contains("argon")
+                ) -> GeminiModelBatchProfile(
+                tier = GeminiBatchTier.FLAGSHIP,
+                tierLabel = "旗舰精解",
+                batchOptions = listOf(5, 10, 20),
+                maxBatchCount = 20,
+                maxPasteExtractCards = 15,
+                outputTokenLimit = outputTokens,
+            )
+            else -> GeminiModelBatchProfile(
+                tier = GeminiBatchTier.STANDARD_FLASH,
+                tierLabel = "标准主力",
+                batchOptions = listOf(5, 10, 15),
+                maxBatchCount = 15,
+                maxPasteExtractCards = 12,
+                outputTokenLimit = outputTokens,
+            )
+        }
+    }
+
+    fun normalizeBatchCount(
+        rawCount: Int,
+        profile: GeminiModelBatchProfile,
+    ): Int {
+        val options = profile.batchOptions.ifEmpty { batchCounts }
+        if (rawCount in options) return rawCount
+        if (rawCount < DEFAULT_BATCH_COUNT) return options.first()
+        return options.lastOrNull { it <= rawCount } ?: options.first()
+    }
+
+    fun formatOutputTokenBadge(outputTokenLimit: Int): String {
+        if (outputTokenLimit < 1024) return ""
+        return "${outputTokenLimit / 1024}K out"
+    }
 
     fun isPresetModel(modelName: String): Boolean = modelName in supportedModels
 
@@ -131,10 +205,35 @@ object GeminiModelOptions {
     }
 }
 
+enum class GeminiBatchTier {
+    RESTRICTED,
+    LITE,
+    STANDARD_FLASH,
+    FLAGSHIP,
+}
+
+data class GeminiModelBatchProfile(
+    val tier: GeminiBatchTier,
+    val tierLabel: String,
+    val batchOptions: List<Int>,
+    val maxBatchCount: Int,
+    val maxPasteExtractCards: Int,
+    val outputTokenLimit: Int = 0,
+) {
+    fun readTimeoutMs(targetCardCount: Int): Int = when {
+        targetCardCount <= 5 -> 60_000
+        targetCardCount <= 10 -> 75_000
+        targetCardCount <= 15 -> 95_000
+        else -> 120_000
+    }
+}
+
 data class GeminiModelDescriptor(
     val id: String,
     val displayName: String = "",
     val isFromLiveApi: Boolean = false,
+    val outputTokenLimit: Int = 0,
+    val inputTokenLimit: Int = 0,
 )
 
 enum class AiQuotaStatusLevel {

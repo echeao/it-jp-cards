@@ -244,7 +244,10 @@ internal fun SettingsMaintenanceScreen(
                                     )
                                     Spacer(modifier = Modifier.width(5.dp))
                                     Text(
-                                        text = stringResource(R.string.settings_maint_prefetch_5),
+                                        text = stringResource(
+                                            R.string.settings_maint_prefetch_dynamic,
+                                            uiState.effectivePrefetchCount,
+                                        ),
                                         style = MaterialTheme.typography.labelMedium,
                                         maxLines = 1,
                                         softWrap = false,

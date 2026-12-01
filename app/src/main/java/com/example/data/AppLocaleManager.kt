@@ -13,6 +13,7 @@ import com.example.model.AppThemeMode
 import com.example.model.DeckOrigin
 import com.example.model.DeckSourceFilter
 import com.example.model.DeckStudyStatusFilter
+import com.example.model.GeminiBatchTier
 import com.example.model.GeminiTtsVoice
 import com.example.model.HistoryFilter
 import com.example.model.ReadingFontScale
@@ -125,6 +126,14 @@ object AppLocaleManager {
                 else -> R.string.model_badge_custom
             }
         }
+    }
+
+    @StringRes
+    fun batchTierLabelRes(tier: GeminiBatchTier): Int = when (tier) {
+        GeminiBatchTier.RESTRICTED -> R.string.batch_tier_restricted
+        GeminiBatchTier.LITE -> R.string.batch_tier_lite
+        GeminiBatchTier.STANDARD_FLASH -> R.string.batch_tier_standard_flash
+        GeminiBatchTier.FLAGSHIP -> R.string.batch_tier_flagship
     }
 }
 

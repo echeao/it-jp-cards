@@ -239,6 +239,8 @@ class CloudTtsAndCodecTest {
                 id = "gemini-3.8-flash",
                 displayName = "Gemini 3.8 Flash",
                 isFromLiveApi = true,
+                outputTokenLimit = 65_536,
+                inputTokenLimit = 1_048_576,
             ),
         )
         storage.saveCachedLiveModels(liveModels)
@@ -246,6 +248,89 @@ class CloudTtsAndCodecTest {
         assertEquals(1, loadedLive.size)
         assertEquals("gemini-3.8-flash", loadedLive.first().id)
         assertEquals("Gemini 3.8 Flash", loadedLive.first().displayName)
+        assertEquals(65_536, loadedLive.first().outputTokenLimit)
+        assertEquals(1_048_576, loadedLive.first().inputTokenLimit)
         assertTrue(loadedLive.first().isFromLiveApi)
+    }
+
+    @Test
+    fun `settingsStorage migrates legacy 1 and 3 batch counts to 5 while preserving dynamic tiers`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val prefs = context.getSharedPreferences("it_jp_cards_prefs", Context.MODE_PRIVATE)
+        prefs.edit().clear().putInt("daily_batch_count", 3).apply()
+
+        val storage = SettingsStorage(context)
+        assertEquals(5, storage.load().dailyBatchCount)
+        assertEquals(5, prefs.getInt("daily_batch_count", -1))
+
+        storage.saveBatchCount(15)
+        assertEquals(15, storage.load().dailyBatchCount)
+        storage.saveBatchCount(20)
+        assertEquals(20, storage.load().dailyBatchCount)
+    }
+
+    @Test
+    fun `cardJsonCodec detects MAX_TOKENS truncation in both ZH and JA`() {
+        val truncatedResponse = """
+            {
+              "candidates": [
+                {
+                  "finishReason": "MAX_TOKENS",
+                  "content": {
+                    "parts": [{ "text": "{\"cards\": [{\"target_term\": \"排他制御\"" }]
+                  }
+                }
+              ]
+            }
+        """.trimIndent()
+
+        val zhErr = runCatching {
+            CardJsonCodec.parseGeminiResponseBody(
+                responseBody = truncatedResponse,
+                defaultCategory = "仕様書読解",
+                language = com.example.model.ResolvedAppLanguage.ZH,
+            )
+        }.exceptionOrNull()
+        assertTrue("中文错误提示应明确包含 MAX_TOKENS", zhErr?.message?.contains("MAX_TOKENS") == true)
+
+        val jaErr = runCatching {
+            CardJsonCodec.parseGeminiResponseBody(
+                responseBody = truncatedResponse,
+                defaultCategory = "仕様書読解",
+                language = com.example.model.ResolvedAppLanguage.JA,
+            )
+        }.exceptionOrNull()
+        assertTrue("日文错误提示应明确包含 MAX_TOKENS", jaErr?.message?.contains("MAX_TOKENS") == true)
+    }
+
+    @Test
+    fun `geminiApiClient adds anti-dilution rules for large batches and autonomous guidance for paste`() {
+        val client = com.example.data.GeminiApiClient()
+        val batchPayload = client.buildRequestPayload(
+            scenario = com.example.model.StudyScenario.SPEC_READING,
+            batchCount = 15,
+            recentLearnedTerms = listOf("排他制御", "整合性チェック"),
+        )
+        val batchPrompt = batchPayload.getJSONArray("contents")
+            .getJSONObject(0)
+            .getJSONArray("parts")
+            .getJSONObject(0)
+            .getString("text")
+        assertTrue(batchPrompt.contains("大批量生成防稀释红线"))
+        assertTrue(batchPrompt.contains("15"))
+
+        val pastePayload = client.buildSourceTextRequestPayload(
+            sourceText = "障害発生時は暫定対処を実施の上、恒久対策を検討する。",
+            scenario = com.example.model.StudyScenario.INCIDENT_REPORT,
+            maxCards = 12,
+            recentLearnedTerms = listOf("一次回答"),
+        )
+        val pastePrompt = pastePayload.getJSONArray("contents")
+            .getJSONObject(0)
+            .getJSONArray("parts")
+            .getJSONObject(0)
+            .getString("text")
+        assertTrue(pastePrompt.contains("数量由你自主判断"))
+        assertTrue(pastePrompt.contains("上限不超过 12 张"))
     }
 }

@@ -71,11 +71,13 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.lerp
 import com.example.R
+import com.example.data.AppLocaleManager
 import com.example.model.StudyScenario
 import com.example.ui.components.DailySummaryDialog
 import com.example.ui.components.FlashcardView
 import com.example.ui.components.KanaTogglePill
 import com.example.ui.components.MasteryProgressHairline
+import com.example.ui.components.ParsedCardsReviewSheet
 import com.example.ui.components.QuickSwipeTogglePill
 import com.example.ui.components.RecallMaskTogglePill
 import com.example.ui.components.RollingCounterText
@@ -128,6 +130,11 @@ fun TodayCardsScreen(
     onOpenDailySummary: () -> Unit,
     onRefreshDailySummary: () -> Unit,
     onDismissDailySummary: () -> Unit,
+    onToggleParsedCardSelection: (String) -> Unit = {},
+    onSelectAllParsedCards: () -> Unit = {},
+    onClearAllParsedCardSelections: () -> Unit = {},
+    onConfirmImportParsedCards: () -> Unit = {},
+    onDismissParsedCardReview: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val scope = rememberCoroutineScope()
@@ -529,8 +536,9 @@ fun TodayCardsScreen(
                                             .padding(horizontal = 16.dp, vertical = 12.dp),
                                     ) {
                                         ShimmerFlashcardSkeleton(
-                                            batchCount = uiState.dailyBatchCount,
+                                            batchCount = uiState.effectiveBatchCount,
                                             modelName = uiState.modelName,
+                                            isPasteAnalysis = uiState.isGeneratingFromPaste,
                                         )
                                     }
                                 }
@@ -540,7 +548,7 @@ fun TodayCardsScreen(
                                         hasApiKey = uiState.apiKey.isNotBlank(),
                                         isOnline = uiState.isOnline,
                                         offlineTotalAvailable = uiState.totalOfflineAvailableCount,
-                                        batchCount = uiState.dailyBatchCount,
+                                        batchCount = uiState.effectiveBatchCount,
                                         onDrawOffline = onDrawOfflineCards,
                                         onOpenGeneratorSheet = onToggleGeneratorPanel,
                                         onOpenDailySummary = onOpenDailySummary,
@@ -670,7 +678,12 @@ fun TodayCardsScreen(
         if (uiState.isGeneratorExpanded && !uiState.isLoadingInitial && !uiState.isGenerating && reviewingCard == null) {
             GeneratorBottomSheet(
                 selectedScenario = uiState.selectedScenario,
-                batchCount = uiState.dailyBatchCount,
+                batchCount = uiState.effectiveBatchCount,
+                batchOptions = uiState.effectiveBatchOptions,
+                modelTierLabel = stringResource(
+                    AppLocaleManager.batchTierLabelRes(uiState.activeModelProfile.tier),
+                ),
+                maxPasteExtractCards = uiState.activeModelProfile.maxPasteExtractCards,
                 isGenerating = uiState.isGenerating,
                 isOnline = uiState.isOnline,
                 hasApiKey = uiState.apiKey.isNotBlank(),
@@ -692,6 +705,24 @@ fun TodayCardsScreen(
                 onOpenDeckBrowser = onOpenDeckBrowser,
                 onGoToSettings = onGoToSettings,
                 onDismiss = onToggleGeneratorPanel,
+            )
+        }
+
+        if (uiState.hasPendingParsedReview && reviewingCard == null) {
+            ParsedCardsReviewSheet(
+                cards = uiState.pendingParsedCards,
+                selectedCardIds = uiState.selectedParsedCardIds,
+                duplicateTermKeys = uiState.parsedDuplicateTermKeys,
+                showKana = uiState.showKana,
+                autoFavoritePastedCards = uiState.autoFavoritePastedCards,
+                speakingText = speakingText,
+                onToggleSelectCard = onToggleParsedCardSelection,
+                onSelectAll = onSelectAllParsedCards,
+                onClearAll = onClearAllParsedCardSelections,
+                onSetAutoFavorite = onSetAutoFavoritePastedCards,
+                onSpeakJapanese = onSpeakJapanese,
+                onConfirmImport = onConfirmImportParsedCards,
+                onDismiss = onDismissParsedCardReview,
             )
         }
 

@@ -13,6 +13,7 @@ import com.example.model.DeckCatalogEntry
 import com.example.model.DeckOrigin
 import com.example.model.DeckSourceFilter
 import com.example.model.DeckStudyStatusFilter
+import com.example.model.GeminiModelBatchProfile
 import com.example.model.GeminiModelDescriptor
 import com.example.model.GeminiModelOptions
 import com.example.model.GeminiTtsVoice
@@ -164,7 +165,7 @@ data class StudyUiState(
     val showKana: Boolean = true,
     val isRecallMaskEnabled: Boolean = false,
     val selectedScenario: StudyScenario = StudyScenario.MIXED,
-    val dailyBatchCount: Int = 3,
+    val dailyBatchCount: Int = GeminiModelOptions.DEFAULT_BATCH_COUNT,
     val apiKey: String = "",
     val modelName: String = GeminiModelOptions.DEFAULT_MODEL,
     val liveAvailableModels: List<GeminiModelDescriptor> = emptyList(),
@@ -173,6 +174,7 @@ data class StudyUiState(
     val quotaDatePt: String = AiQuotaTracker.currentPacificDateString(),
     val isGeneratorExpanded: Boolean = false,
     val isGenerating: Boolean = false,
+    val isGeneratingFromPaste: Boolean = false,
     val reviewingHistoryCardId: String? = null,
     val quizSelections: Map<String, Int> = emptyMap(),
     val historySearchQuery: String = "",
@@ -213,6 +215,9 @@ data class StudyUiState(
     val pasteSourceText: String = "",
     val autoFavoritePastedCards: Boolean = true,
     val pasteModeRequestVersion: Int = 0,
+    val pendingParsedCards: List<StudyCard> = emptyList(),
+    val selectedParsedCardIds: Set<String> = emptySet(),
+    val parsedDuplicateTermKeys: Set<String> = emptySet(),
     val isDeckBrowserOpen: Boolean = false,
     val isDeckCatalogLoading: Boolean = false,
     val deckCatalogEntries: List<DeckCatalogEntry> = emptyList(),
@@ -227,6 +232,24 @@ data class StudyUiState(
     val weeklyStreakDays: Int = 0,
     val derivedMemo: StudyDerivedMemo = StudyDerivedMemo.EMPTY,
 ) {
+    val activeModelProfile: GeminiModelBatchProfile
+        get() = GeminiModelOptions.resolveBatchProfile(modelName, liveAvailableModels)
+
+    val effectiveBatchOptions: List<Int>
+        get() = activeModelProfile.batchOptions
+
+    val effectiveBatchCount: Int
+        get() = GeminiModelOptions.normalizeBatchCount(dailyBatchCount, activeModelProfile)
+
+    val effectivePrefetchCount: Int
+        get() = activeModelProfile.maxBatchCount
+
+    val hasPendingParsedReview: Boolean
+        get() = pendingParsedCards.isNotEmpty()
+
+    val selectedParsedCount: Int
+        get() = pendingParsedCards.count { it.id in selectedParsedCardIds }
+
     val totalOfflineAvailableCount: Int
         get() = prefetchQueueCount + availableCustomDeckCount + availableBuiltInCount
 

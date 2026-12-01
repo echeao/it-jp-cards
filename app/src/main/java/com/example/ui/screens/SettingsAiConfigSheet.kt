@@ -342,12 +342,30 @@ internal fun SettingsAiConfigSheetContent(
                     mergedModels.forEach { descriptor ->
                         val badge = stringResource(AppLocaleManager.modelBadgeRes(descriptor.id))
                         val rpdHint = GeminiModelOptions.defaultFreeTierRpd(descriptor.id)
+                        val profile = GeminiModelOptions.resolveBatchProfile(descriptor.id, mergedModels)
+                        val batchCapText = stringResource(
+                            R.string.settings_ai_batch_cap_hint,
+                            profile.maxBatchCount,
+                        )
+                        val tokenBadge = GeminiModelOptions.formatOutputTokenBadge(descriptor.outputTokenLimit)
                         val livePrefix = if (descriptor.isFromLiveApi) {
                             stringResource(R.string.settings_ai_live_prefix)
                         } else {
                             ""
                         }
                         val rpdText = stringResource(R.string.settings_ai_rpd_hint, rpdHint)
+                        val metaLine = buildString {
+                            append(livePrefix)
+                            append(badge)
+                            append(" · ")
+                            append(batchCapText)
+                            if (tokenBadge.isNotEmpty()) {
+                                append(" · ")
+                                append(tokenBadge)
+                            }
+                            append(" · ")
+                            append(rpdText)
+                        }
                         DropdownMenuItem(
                             text = {
                                 Row(
@@ -375,7 +393,7 @@ internal fun SettingsAiConfigSheetContent(
                                             overflow = TextOverflow.Ellipsis,
                                         )
                                         Text(
-                                            text = "$livePrefix$badge · $rpdText",
+                                            text = metaLine,
                                             style = MaterialTheme.typography.labelSmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                                             maxLines = 1,

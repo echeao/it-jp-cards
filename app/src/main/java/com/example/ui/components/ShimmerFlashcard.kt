@@ -42,6 +42,7 @@ import com.example.ui.theme.LocalReducedMotion
 fun ShimmerFlashcardSkeleton(
     batchCount: Int,
     modelName: String,
+    isPasteAnalysis: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     val reducedMotion = LocalReducedMotion.current
@@ -105,7 +106,11 @@ fun ShimmerFlashcardSkeleton(
                         .background(shimmerBrush),
                 )
                 Text(
-                    text = stringResource(R.string.shimmer_generating, batchCount, modelName),
+                    text = if (isPasteAnalysis) {
+                        stringResource(R.string.shimmer_analyzing_paste, modelName)
+                    } else {
+                        stringResource(R.string.shimmer_generating, batchCount, modelName)
+                    },
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.primary,
                 )

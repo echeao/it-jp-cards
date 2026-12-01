@@ -151,12 +151,16 @@ class GeminiApiClient {
                 continue
             }
             val displayName = obj.optString("displayName", "").trim()
+            val outputTokenLimit = obj.optInt("outputTokenLimit", 0).coerceAtLeast(0)
+            val inputTokenLimit = obj.optInt("inputTokenLimit", 0).coerceAtLeast(0)
             seen.putIfAbsent(
                 modelId,
                 GeminiModelDescriptor(
                     id = modelId,
                     displayName = displayName,
                     isFromLiveApi = true,
+                    outputTokenLimit = outputTokenLimit,
+                    inputTokenLimit = inputTokenLimit,
                 ),
             )
         }
@@ -206,6 +210,7 @@ class GeminiApiClient {
         batchCount: Int,
         recentLearnedTerms: List<String>,
         language: ResolvedAppLanguage = ResolvedAppLanguage.ZH,
+        readTimeoutMs: Int = GeminiModelOptions.resolveBatchProfile(modelName).readTimeoutMs(batchCount),
     ): Result<List<StudyCard>> = withContext(Dispatchers.IO) {
         val isJa = language == ResolvedAppLanguage.JA
         val trimmedKey = apiKey.trim()
@@ -218,10 +223,14 @@ class GeminiApiClient {
             )
         }
 
+        val safeBatchCount = batchCount.coerceIn(
+            GeminiModelOptions.DEFAULT_BATCH_COUNT,
+            GeminiModelOptions.MAX_BATCH_COUNT,
+        )
         val payload = buildRequestPayload(
             scenario = scenario,
-            batchCount = batchCount,
-            recentLearnedTerms = recentLearnedTerms.take(30),
+            batchCount = safeBatchCount,
+            recentLearnedTerms = recentLearnedTerms.take(MAX_AVOID_TERMS),
         )
 
         executeGenerateContent(
@@ -229,6 +238,7 @@ class GeminiApiClient {
             modelName = modelName,
             payload = payload,
             language = language,
+            readTimeoutMs = readTimeoutMs,
             networkErrorMsg = if (isJa) "ネットワークに接続できません。接続状態を確認してください" else "无法连接网络，请检查当前网络连接",
             timeoutErrorMsg = if (isJa) "タイムアウトしました。枚数を減らすか、しばらくして再試行してください" else "请求超时，请检查网络或减少单次生成张数后重试",
             httpFallbackPrefix = if (isJa) "リクエスト失敗" else "请求失败",
@@ -237,22 +247,24 @@ class GeminiApiClient {
             CardJsonCodec.parseGeminiResponseBody(
                 responseBody = responseText,
                 defaultCategory = scenario.shortLabel,
+                language = language,
             )
         }
     }
 
     /**
      * Precision analysis of user-pasted real workplace Japanese text (仕様書, PR comments,
-     * incident reports, Teams/Slack messages, or raw terms) to extract structured flashcards.
+     * incident reports, Teams/Slack messages, or raw terms) to autonomously extract structured flashcards.
      */
     suspend fun generateCardsFromSourceText(
         apiKey: String,
         modelName: String,
         sourceText: String,
         scenario: StudyScenario,
-        maxCards: Int,
+        maxCards: Int = GeminiModelOptions.resolveBatchProfile(modelName).maxPasteExtractCards,
         recentLearnedTerms: List<String>,
         language: ResolvedAppLanguage = ResolvedAppLanguage.ZH,
+        readTimeoutMs: Int = GeminiModelOptions.resolveBatchProfile(modelName).readTimeoutMs(maxCards),
     ): Result<List<StudyCard>> = withContext(Dispatchers.IO) {
         val isJa = language == ResolvedAppLanguage.JA
         val trimmedKey = apiKey.trim()
@@ -274,11 +286,12 @@ class GeminiApiClient {
             )
         }
 
+        val safeMaxCards = maxCards.coerceIn(1, GeminiModelOptions.MAX_BATCH_COUNT)
         val payload = buildSourceTextRequestPayload(
-            sourceText = cleanedSource.take(2_500),
+            sourceText = cleanedSource.take(MAX_PASTE_SOURCE_CHARS),
             scenario = scenario,
-            maxCards = maxCards.coerceIn(1, 5),
-            recentLearnedTerms = recentLearnedTerms.take(30),
+            maxCards = safeMaxCards,
+            recentLearnedTerms = recentLearnedTerms.take(MAX_AVOID_TERMS),
         )
 
         executeGenerateContent(
@@ -286,6 +299,7 @@ class GeminiApiClient {
             modelName = modelName,
             payload = payload,
             language = language,
+            readTimeoutMs = readTimeoutMs,
             networkErrorMsg = if (isJa) "ネットワークに接続できません。オンライン接続後に解析してください" else "无法连接网络，请检查网络连接后再解析原文",
             timeoutErrorMsg = if (isJa) "解析がタイムアウトしました。テキストを短くして再試行してください" else "解析超时，请缩短粘贴文本或稍后重试",
             httpFallbackPrefix = if (isJa) "解析失敗" else "解析失败",
@@ -294,6 +308,7 @@ class GeminiApiClient {
             CardJsonCodec.parseGeminiResponseBody(
                 responseBody = responseText,
                 defaultCategory = if (scenario == StudyScenario.MIXED) "仕様書読解" else scenario.shortLabel,
+                language = language,
             )
         }
     }
@@ -309,13 +324,23 @@ class GeminiApiClient {
             recentLearnedTerms.joinToString(separator = "、")
         }
 
+        val largeBatchQualityRule = if (batchCount >= 10) {
+            """
+            4. 大批量生成防稀释红线（本批 $batchCount 张）：
+               - 批内所有 target_term 必须完全互异、覆盖不同知识点与表达维度，严禁为了凑齐数量而重复近义词、拆分同一词组或塞入基础入门词。
+               - 即使生成到最后几张，也必须保持与第 1 张同等的信息密度：每张的 logic_breakdown 须写满 60~140 字干货剖析，example_sentence 须贴近真实日本 IT 现场，quiz 选项须具备真实干扰性且 correct_index 均匀随机分布在 0/1/2。
+            """.trimIndent()
+        } else {
+            ""
+        }
+
         val prompt = """
             你是一位深耕日本 IT 现场（SIer / Web 后端 / 系统开发）的资深双语技术导师，正在为在日华人软件工程师制作高质量的「IT 日语随身学习卡」。
 
             请严格按照以下要求生成 $batchCount 张全新的职场 IT 日语学习卡片：
             1. 侧重场景：${scenario.displayName}
                场景说明：${scenario.promptGuidance}
-            2. 避重名单（最近 30 条已学词条，严禁重复或仅做微小词形变化）：
+            2. 避重名单（近期已覆盖 ${recentLearnedTerms.size} 条词条，严禁重复或仅做微小词形变化）：
                $avoidListText
             3. 每张卡片的内容标准：
                - category：简洁的场景标签（例如：仕様書読解、コードコメント、障害報告、Teams 仕様確認）。
@@ -327,7 +352,8 @@ class GeminiApiClient {
                - example_translation：example_sentence 的自然中文翻译。
                - logic_breakdown：深度剖析该词条的逻辑边界（例如「〜以上 / 〜を超える」「〜に限り」「〜を踏まえ」）、自动词/他动词区别、或华人工程师常见踩坑盲点（60~140字，干货密集）。
                - quiz：1 道紧扣该词条实战理解的随堂选择题，包含 question、3 个互斥的中文或日语 options、correct_index（0~2 整数，请随机分布正确答案位置，不要总是 0）以及简明清晰的 explanation。
-            4. 严格输出符合 responseSchema 的合法 JSON 对象，顶层键为 "cards"，数组长度必须精确为 $batchCount。
+            $largeBatchQualityRule
+            5. 严格输出符合 responseSchema 的合法 JSON 对象，顶层键为 "cards"，数组长度必须精确为 $batchCount。
         """.trimIndent()
 
         val generationConfig = JSONObject().apply {
@@ -367,16 +393,17 @@ class GeminiApiClient {
         }
 
         val prompt = """
-            你是一位深耕日本 IT 现场的资深双语技术导师。用户从实际工作中粘贴了一段日语文本（可能是仕様書条款、代码注释、PR 评审、障害报告、Teams/Slack 沟通消息，或 1~3 个生词），请你做精准的实战拆解并生成学习卡片。
+            你是一位深耕日本 IT 现场的资深双语技术导师。用户从实际工作中粘贴了一段日语文本（可能是仕様書条款、代码注释、PR 评审、障害报告、Teams/Slack 沟通消息，或若干生词），请你自主判断这段原文的信息密度，挑出真正值得收入个人词库的核心词条/句型并制卡（生成后将由用户逐张勾选保留）。
 
             【用户粘贴的原文】
             $sourceText
 
-            【精准解析与制卡要求】
-            1. 提取数量：最多提取 $maxCards 张最具实战学习价值的新词条/句型卡片。
-               - 如果原文只是单个词条或极短词组，请聚焦精准生成 1 张高深度卡片，切勿凑数编造无关词条。
-               - 如果原文是较长段落，请优先挑出华人工程师最容易误判逻辑边界、自他动词、技术术语或职场委婉表达的 1~$maxCards 个核心点。
-            2. 避重参考（除非用户原文明确只查该词，否则尽量避开近期已学词条）：$avoidListText
+            【智能抽取与制卡要求】
+            1. 数量由你自主判断（严禁凑数，上限不超过 $maxCards 张）：
+               - 短词条或单句（仅 1~2 个核心知识点）：精准生成 1~2 张深度卡片，绝不强行拆词或编造原文未出现的词条。
+               - 中长段落 / 完整仕様書条款 / 故障排查记录：自主覆盖文中所有高价值表达（逻辑边界词、易错自他动词、技术惯用搭配、委婉商务措辞），按重要度排序，宁缺毋滥，上限 $maxCards 张。
+               - 批内所有 target_term 必须完全互异。
+            2. 避重参考（原文中明确出现的关键核心词可照常提取供用户自行决定是否保留，不必强行跳过）：$avoidListText
             3. 场景分类：$categoryHint
             4. 每张卡片的精细标准：
                - target_term：从原文精准提取的核心日语词条、技术术语或句型结构。
@@ -537,6 +564,7 @@ class GeminiApiClient {
         timeoutErrorMsg: String,
         httpFallbackPrefix: String,
         genericFallbackMsg: String,
+        readTimeoutMs: Int = READ_TIMEOUT_MS,
     ): Result<String> {
         val isJa = language == ResolvedAppLanguage.JA
         val encodedModel = Uri.encode(modelName.trim())
@@ -549,7 +577,7 @@ class GeminiApiClient {
             connection = (url.openConnection() as HttpURLConnection).apply {
                 requestMethod = "POST"
                 connectTimeout = CONNECT_TIMEOUT_MS
-                readTimeout = READ_TIMEOUT_MS
+                readTimeout = readTimeoutMs
                 doInput = true
                 doOutput = true
                 setRequestProperty("Content-Type", "application/json; charset=utf-8")
@@ -748,10 +776,12 @@ class GeminiApiClient {
         }.getOrElse { errorBody.take(180) }
     }
 
-    private companion object {
-        const val CONNECT_TIMEOUT_MS = 20_000
-        const val READ_TIMEOUT_MS = 60_000
-        const val MODEL_LIST_READ_TIMEOUT_MS = 20_000
+    companion object {
+        const val MAX_AVOID_TERMS = 120
+        const val MAX_PASTE_SOURCE_CHARS = 3_500
+        private const val CONNECT_TIMEOUT_MS = 20_000
+        private const val READ_TIMEOUT_MS = 60_000
+        private const val MODEL_LIST_READ_TIMEOUT_MS = 20_000
 
         val NON_TEXT_MODEL_KEYWORDS = listOf(
             "tts",

@@ -82,17 +82,17 @@ class StudyViewModelTest {
         val initialCount = vm.uiState.value.allCards.size
         val initialRemaining = vm.uiState.value.availableBuiltInCount
 
-        vm.selectBatchCount(3)
+        vm.selectBatchCount(5)
         vm.drawOfflineCards()
 
         waitUntil {
-            vm.uiState.value.allCards.size == initialCount + 3 &&
-                vm.uiState.value.availableBuiltInCount == initialRemaining - 3
+            vm.uiState.value.allCards.size == initialCount + 5 &&
+                vm.uiState.value.availableBuiltInCount == initialRemaining - 5
         }
 
         val after = vm.uiState.value
-        assertEquals(initialCount + 3, after.allCards.size)
-        assertEquals(initialRemaining - 3, after.availableBuiltInCount)
+        assertEquals(initialCount + 5, after.allCards.size)
+        assertEquals(initialRemaining - 5, after.availableBuiltInCount)
         assertEquals(AppTab.TODAY, after.currentTab)
     }
 
@@ -215,7 +215,7 @@ class StudyViewModelTest {
         val expectedMasteredB = !targetB.isMastered
         val initialCount = initialCards.size
 
-        vm.selectBatchCount(3)
+        vm.selectBatchCount(5)
         // 触发异步离线抽卡的同时，并发修改既有卡片的收藏与掌握状态
         vm.drawOfflineCards()
         vm.toggleFavorite(targetA.id)
@@ -223,8 +223,8 @@ class StudyViewModelTest {
 
         // 等待异步抽卡及落盘全部完成
         waitUntil {
-            vm.uiState.value.allCards.size == initialCount + 3 &&
-                kotlinx.coroutines.runBlocking { CardStorage(app).loadAllCards().size == initialCount + 3 }
+            vm.uiState.value.allCards.size == initialCount + 5 &&
+                kotlinx.coroutines.runBlocking { CardStorage(app).loadAllCards().size == initialCount + 5 }
         }
 
         val finalCards = vm.uiState.value.allCards
@@ -233,7 +233,7 @@ class StudyViewModelTest {
 
         // 同时校验持久化磁盘文件没有被旧快照覆盖
         val persisted = kotlinx.coroutines.runBlocking { CardStorage(app).loadAllCards() }
-        assertEquals(initialCount + 3, persisted.size)
+        assertEquals(initialCount + 5, persisted.size)
         assertEquals(expectedFavA, persisted.first { it.id == targetA.id }.isFavorite)
         assertEquals(expectedMasteredB, persisted.first { it.id == targetB.id }.isMastered)
     }
@@ -541,5 +541,104 @@ class StudyViewModelTest {
         reloadedVm.setModelDailyQuotaLimit(defaultModel, null)
         assertEquals(20, reloadedVm.uiState.value.currentModelQuota.dailyLimit)
         assertFalse(reloadedVm.uiState.value.currentModelQuota.isCustomLimit)
+    }
+
+    @Test
+    fun `deduplicateBatchAndSplit routes first 5 fresh cards to today and overflow to prefetch queue`() {
+        val base = com.example.data.SampleTestDataProvider.buildSampleCards().first()
+        val existingAll = listOf(base.copy(id = "e1", targetTerm = "既存語彙A"))
+        val existingQueue = listOf(base.copy(id = "q1", targetTerm = "既存語彙B"))
+        val generated = listOf(
+            base.copy(id = "g0", targetTerm = "既存語彙A"), // 与主库重复
+            base.copy(id = "g1", targetTerm = "既存語彙B"), // 与缓冲池重复
+            base.copy(id = "g2", targetTerm = "新規語彙1"),
+            base.copy(id = "g3", targetTerm = "新規語彙1"), // 组内重复
+            base.copy(id = "g4", targetTerm = "新規語彙2"),
+            base.copy(id = "g5", targetTerm = "新規語彙3"),
+            base.copy(id = "g6", targetTerm = "新規語彙4"),
+            base.copy(id = "g7", targetTerm = "新規語彙5"),
+            base.copy(id = "g8", targetTerm = "新規語彙6"),
+            base.copy(id = "g9", targetTerm = "新規語彙7"),
+        )
+
+        val split = com.example.viewmodel.StudyCardOperations.deduplicateBatchAndSplit(
+            generatedCards = generated,
+            existingAllCards = existingAll,
+            existingPrefetchQueue = existingQueue,
+        )
+        assertEquals(5, split.immediateCards.size)
+        assertEquals(2, split.overflowPrefetchCards.size)
+        assertEquals(3, split.skippedDuplicateCount)
+        assertEquals(listOf("新規語彙1", "新規語彙2", "新規語彙3", "新規語彙4", "新規語彙5"), split.immediateCards.map { it.targetTerm })
+        assertEquals(listOf("新規語彙6", "新規語彙7"), split.overflowPrefetchCards.map { it.targetTerm })
+    }
+
+    @Test
+    fun `switching models clamps batchCount to active model tier and updates prefetch cap`() {
+        val vm = createReadyViewModel()
+        assertEquals(listOf(5, 10, 15), vm.uiState.value.effectiveBatchOptions)
+        assertEquals(15, vm.uiState.value.effectivePrefetchCount)
+
+        // 切至旗舰模型并选定 20 张
+        vm.saveApiSettings("AIza-demo-key", "gemini-4-neon")
+        assertEquals(listOf(5, 10, 20), vm.uiState.value.effectiveBatchOptions)
+        assertEquals(20, vm.uiState.value.effectivePrefetchCount)
+        vm.selectBatchCount(20)
+        assertEquals(20, vm.uiState.value.effectiveBatchCount)
+
+        // 切至轻量模型时自动收敛至上限 12 张
+        vm.saveApiSettings("AIza-demo-key", "gemini-3.5-flash-lite")
+        assertEquals(listOf(5, 8, 12), vm.uiState.value.effectiveBatchOptions)
+        assertEquals(12, vm.uiState.value.effectiveBatchCount)
+        assertEquals(12, vm.uiState.value.effectivePrefetchCount)
+
+        // 传入旧版 1/3 张数会被强制拉回最低 5 张
+        vm.selectBatchCount(3)
+        assertEquals(5, vm.uiState.value.effectiveBatchCount)
+    }
+
+    @Test
+    fun `paste review workflow stages defaults detects duplicates preserves draft on discard and imports selected`() {
+        val vm = createReadyViewModel()
+        val existingTerm = vm.uiState.value.allCards.first().targetTerm
+        val sample = com.example.data.SampleTestDataProvider.buildSampleCards().first()
+        val initialCount = vm.uiState.value.allCards.size
+
+        vm.updatePasteSourceText("仕様書ドラフト原文テスト")
+        val extracted = listOf(
+            sample.copy(id = "p-dup", targetTerm = existingTerm),
+            sample.copy(id = "p-new-1", targetTerm = "ロールバック手順"),
+            sample.copy(id = "p-new-2", targetTerm = "冪等性チェック"),
+        )
+
+        // 1. 暂存解析结果：默认全选并识别重复词条
+        vm.stageParsedCardsForReview(extracted)
+        val staged = vm.uiState.value
+        assertTrue(staged.hasPendingParsedReview)
+        assertEquals(3, staged.pendingParsedCards.size)
+        assertEquals(3, staged.selectedParsedCount)
+        assertTrue(
+            com.example.data.CardJsonCodec.normalizeTermKey(existingTerm) in staged.parsedDuplicateTermKeys,
+        )
+
+        // 2. 放弃操作清空暂存，但保留粘贴草稿以便二次修改
+        vm.dismissParsedCardReview()
+        assertFalse(vm.uiState.value.hasPendingParsedReview)
+        assertEquals("仕様書ドラフト原文テスト", vm.uiState.value.pasteSourceText)
+
+        // 3. 重新暂存，取消勾选 1 张并开启自动收藏后确认入库
+        vm.stageParsedCardsForReview(extracted)
+        vm.toggleParsedCardSelection("p-dup")
+        assertEquals(2, vm.uiState.value.selectedParsedCount)
+        vm.setAutoFavoritePastedCards(true)
+        vm.confirmImportParsedCards()
+
+        waitUntil { vm.uiState.value.allCards.size == initialCount + 2 }
+        val afterImport = vm.uiState.value
+        assertFalse(afterImport.hasPendingParsedReview)
+        assertEquals("", afterImport.pasteSourceText)
+        val importedCard = afterImport.allCards.firstOrNull { it.targetTerm == "ロールバック手順" }
+        assertNotNull(importedCard)
+        assertTrue(importedCard!!.isFavorite)
     }
 }

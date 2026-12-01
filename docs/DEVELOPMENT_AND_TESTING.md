@@ -119,14 +119,20 @@ python3 scripts/generate_bundled_audio.py --engine edge --edge-voice ja-JP-Nanam
 - `weekly_trend_chart`、`weekly_trend_inspected_label`、`weekly_day_ring_0..6` — 七日学习趋势底部弹窗主体、明细胶囊与 7 日进度环
 - `toggle_generator_button` — 顶行 `抽卡` 主胶囊（呼出抽卡底部弹窗）
 - `generator_panel`、`generator_mode_segmented`、`generator_mode_offline_draw`、`generator_mode_paste_analyze`
-- `scenario_dropdown`、`batch_count_segmented`、`batch_count_1/3/5`
+- `scenario_dropdown`、`batch_count_segmented`、`batch_count_<5|8|10|12|15|20>`（按所选模型档位动态渲染，已移除 `1`/`3`）、`generator_batch_tier_hint`
 - `offline_draw_primary_button`、`generate_cards_button`、`generator_ai_quota_strip`、`today_open_deck_browser_button`、`goto_settings_inline_button`
-- `paste_source_input`、`clear_paste_source_button`、`paste_extract_count_segmented`、`paste_extract_count_1/3/5`、`auto_favorite_pasted_switch`、`extract_from_text_button`
+- `paste_source_input`、`clear_paste_source_button`、`paste_auto_mode_hint`（已移除手动张数选择器 `paste_extract_count_segmented`）、`auto_favorite_pasted_switch`、`extract_from_text_button`
 - `empty_draw_offline_button`、`empty_goto_settings_button` — 空状态主抽卡与配置入口按钮
 - `today_cards_pager` — `HorizontalPager` 容器
 - `swipeable_mark_container_<cardId>` — 单卡左右划卡容器
 - `today_floating_dock` — 底部悬浮学习底坞（左侧 `prev_card_button` / `pager_counter_text` / `next_card_button`，右侧 `global_kana_toggle` / `recall_mask_toggle` / `quick_swipe_mode_toggle`）
 - `daily_summary_button` — 今日小结入口（有卡时位于顶行右侧，空态时作为次要文字链接）
+
+### 原文解析先审后存弹窗（`ParsedCardsReviewSheet.kt`）
+
+- `parsed_review_sheet`、`parsed_review_selected_count`、`parsed_review_toggle_all_button`
+- `parsed_card_item_<index>`、`parsed_card_checkbox_<index>`、`parsed_card_duplicate_badge_<index>`、`parsed_card_speak_<index>`、`parsed_card_expanded_<index>`
+- `parsed_review_auto_favorite_switch`、`parsed_review_discard_button`、`parsed_review_confirm_button`
 
 ### 闪卡核心组件（`FlashcardView.kt` & `FlashcardSections.kt`）
 
@@ -198,7 +204,7 @@ python3 scripts/generate_bundled_audio.py --engine edge --edge-voice ja-JP-Nanam
    - `app/build.gradle.kts` 中注释掉的依赖（Room、Retrofit、Firebase 等）是为了控制 APK 体积和加速构建；仅当新需求确实引入对应能力时再按需取消注释。
 4. **动效与无障碍 / UI 断言注意事项**：
    - 应用通过 `LocalReducedMotion` 自动读取系统 `Settings.Global.ANIMATOR_DURATION_SCALE == 0f` 降级动画，无需在设置页新增开关；
-   - 凡使用 `RollingCounterText` 的进度徽章（如 `today_progress_text`）均通过外层 `clearAndSetSemantics { text = AnnotatedString(...) }` 保持完整文本语义，使用 `StationeryAudioWave` 的朗读按钮均显式透传 `contentDescription`，确保无障碍朗读与 UI 文本断言稳定兼容。
+   - 凡使用 `RollingCounterText` 的进度徽章（如 `today_progress_text`、`parsed_review_selected_count`）均通过外层 `Modifier.testTag(...).clearAndSetSemantics { text = AnnotatedString(...) }`（**`.testTag(...)` 必须写在 `.clearAndSetSemantics` 之前**，否则会被清除）保持完整文本语义，使用 `StationeryAudioWave` 的朗读按钮均显式透传 `contentDescription`，确保无障碍朗读与 UI 文本断言稳定兼容。
 5. **多语言热切换防闪退红线（`LocalContext` 不可替换为原始 `createConfigurationContext`）**：
    - `baseContext.createConfigurationContext(config)` 返回的底层 `ContextImpl` 不继承 `ContextWrapper` 且不包含 `MainActivity`，若直接覆写 `LocalContext` 会导致 `rememberLauncherForActivityResult`（`LocalActivityResultRegistryOwner`）与 `BackHandler`（`LocalOnBackPressedDispatcherOwner`）在进入设置页时抛出 `IllegalStateException`；
    - 必须始终经由 `AppLocaleManager.localizedContext()` 返回的 `LocalizedContextWrapper`（保留 `baseContext = MainActivity`，仅覆写 `getResources()` / `getAssets()`）并在 `MainActivity` 显式透传宿主 `Owner`，同时对所有 SAF / 权限 `.launch()` 调用做好 `runCatching` 防 `ActivityNotFoundException`。
