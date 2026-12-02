@@ -28,6 +28,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentPasteSearch
+import androidx.compose.material.icons.rounded.ImageSearch
 import androidx.compose.material.icons.rounded.OfflineBolt
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.Summarize
@@ -120,6 +121,7 @@ internal fun GeneratorBottomSheet(
     onSetAutoFavoritePastedCards: (Boolean) -> Unit,
     onGenerate: () -> Unit,
     onExtractFromPastedText: () -> Unit,
+    onPickImageForExtraction: () -> Unit = {},
     onDrawOffline: () -> Unit,
     onOpenDeckBrowser: () -> Unit,
     onGoToSettings: () -> Unit,
@@ -626,6 +628,39 @@ internal fun GeneratorBottomSheet(
                                         Spacer(modifier = Modifier.width(8.dp))
                                         Text(stringResource(R.string.generator_paste_extract_cta_smart))
                                     }
+                                }
+
+                                val imageExtractInteraction = remember { MutableInteractionSource() }
+                                val imageExtractEnabled = !isGenerating && isOnline && hasApiKey
+                                OutlinedButton(
+                                    onClick = {
+                                        StationeryHaptics.lightTap(view)
+                                        onPickImageForExtraction()
+                                    },
+                                    enabled = imageExtractEnabled,
+                                    interactionSource = imageExtractInteraction,
+                                    shape = RoundedCornerShape(14.dp),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(48.dp)
+                                        .pressScale(
+                                            imageExtractInteraction,
+                                            pressedScale = 0.97f,
+                                            enabled = imageExtractEnabled,
+                                        )
+                                        .testTag("pick_image_extract_button"),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.ImageSearch,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text(
+                                        text = stringResource(R.string.generator_pick_image_cta),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
                                 }
                             }
                         }

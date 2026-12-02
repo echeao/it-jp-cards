@@ -17,6 +17,7 @@ import com.example.data.FolderReadResult
 import com.example.data.FolderSyncSnapshot
 import com.example.data.GeminiApiClient
 import com.example.data.GeminiRateLimitException
+import com.example.data.ImagePayloadEncoder
 import com.example.data.LocalFolderSyncCodec
 import com.example.data.LocalFolderSyncStorage
 import com.example.data.NetworkMonitor
@@ -169,6 +170,7 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
                 reminderEnabled = settings.reminderEnabled,
                 reminderHour = settings.reminderHour,
                 reminderMinute = settings.reminderMinute,
+                reminderSkipWhenCompleted = settings.reminderSkipWhenCompleted,
                 themeMode = settings.themeMode,
                 fontScale = settings.fontScale,
                 appLanguage = settings.appLanguage,
@@ -842,6 +844,7 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
             it.copy(
                 isGenerating = true,
                 isGeneratingFromPaste = true,
+                isGeneratingFromImage = false,
                 todayDate = today,
             )
         }
@@ -864,7 +867,112 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
                 emitLowQuotaWarningIfNeeded(quotaSnapshot)
             }.onFailure { error ->
                 recordAiRequestFailureIfRateLimited(usedModel, error)
-                updateState { it.copy(isGenerating = false, isGeneratingFromPaste = false) }
+                updateState {
+                    it.copy(
+                        isGenerating = false,
+                        isGeneratingFromPaste = false,
+                        isGeneratingFromImage = false,
+                    )
+                }
+                emitMessage(
+                    error.message ?: str(R.string.toast_paste_failed, str(R.string.error_network_or_key)),
+                )
+            }
+        }
+    }
+
+    /**
+     * 通过 Android 系统照片选择器或外部应用分享的图片 URI，在本地安全缩放编码后
+     * 调用 Gemini 多模态 API 自动识图提词，并复审后入库。
+     */
+    fun generateCardsFromImageUri(contentResolver: ContentResolver, imageUri: Uri) {
+        val state = _uiState.value
+        if (state.isGenerating) return
+
+        if (!state.isOnline) {
+            emitMessage(str(R.string.toast_image_offline))
+            return
+        }
+        val trimmedKey = state.apiKey.trim()
+        if (trimmedKey.isEmpty()) {
+            emitMessage(str(R.string.toast_image_need_api_key))
+            return
+        }
+
+        val today = CardJsonCodec.todayDateString()
+        val recentTerms = state.allCards
+            .take(GeminiApiClient.MAX_AVOID_TERMS)
+            .map { it.targetTerm }
+            .distinct()
+        val profile = state.activeModelProfile
+        val maxExtract = profile.maxPasteExtractCards
+        val usedModel = state.modelName
+        val lang = resolvedAppLanguage(state.appLanguage)
+        val optionalHint = state.pasteSourceText.trim()
+
+        updateState {
+            it.copy(
+                isGenerating = true,
+                isGeneratingFromPaste = true,
+                isGeneratingFromImage = true,
+                isGeneratorExpanded = false,
+                todayDate = today,
+            )
+        }
+
+        viewModelScope.launch {
+            val encodedResult = withContext(Dispatchers.IO) {
+                ImagePayloadEncoder.encodeUriToJpegBase64(contentResolver, imageUri)
+            }
+            val encodedPayload = encodedResult.getOrElse {
+                updateState {
+                    it.copy(
+                        isGenerating = false,
+                        isGeneratingFromPaste = false,
+                        isGeneratingFromImage = false,
+                    )
+                }
+                emitMessage(str(R.string.toast_image_read_failed))
+                return@launch
+            }
+
+            val result = geminiApiClient.generateCardsFromImage(
+                apiKey = trimmedKey,
+                modelName = usedModel,
+                imageBase64 = encodedPayload.base64Data,
+                mimeType = encodedPayload.mimeType,
+                optionalHintText = optionalHint,
+                scenario = state.selectedScenario,
+                maxCards = maxExtract,
+                recentLearnedTerms = recentTerms,
+                language = lang,
+                readTimeoutMs = profile.readTimeoutMs(maxExtract).coerceAtLeast(35_000),
+            )
+
+            result.onSuccess { extractedCards ->
+                val quotaSnapshot = recordAiRequestSuccess(usedModel)
+                if (extractedCards.isEmpty()) {
+                    updateState {
+                        it.copy(
+                            isGenerating = false,
+                            isGeneratingFromPaste = false,
+                            isGeneratingFromImage = false,
+                        )
+                    }
+                    emitMessage(str(R.string.toast_image_no_terms_found))
+                } else {
+                    stageParsedCardsForReview(extractedCards)
+                }
+                emitLowQuotaWarningIfNeeded(quotaSnapshot)
+            }.onFailure { error ->
+                recordAiRequestFailureIfRateLimited(usedModel, error)
+                updateState {
+                    it.copy(
+                        isGenerating = false,
+                        isGeneratingFromPaste = false,
+                        isGeneratingFromImage = false,
+                    )
+                }
                 emitMessage(
                     error.message ?: str(R.string.toast_paste_failed, str(R.string.error_network_or_key)),
                 )
@@ -896,6 +1004,7 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
             prev.copy(
                 isGenerating = false,
                 isGeneratingFromPaste = false,
+                isGeneratingFromImage = false,
                 isGeneratorExpanded = false,
                 pendingParsedCards = uniqueBatch,
                 selectedParsedCardIds = uniqueBatch.map { it.id }.toSet(),
@@ -1530,6 +1639,88 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     /**
+     * 响应外部应用文本分享（ACTION_SEND）或系统划词菜单（ACTION_PROCESS_TEXT）：
+     * 直达今日页并打开底部面板（强制切换至原文提取模式），自动回填截断后的文本。
+     */
+    fun openPasteWithSharedText(rawText: String) {
+        val sanitized = rawText.trim().take(GeminiApiClient.MAX_PASTE_SOURCE_CHARS)
+        if (sanitized.isEmpty()) {
+            openPasteAnalyzeFromShortcut()
+            return
+        }
+        updateState { prev ->
+            prev.copy(
+                currentTab = AppTab.TODAY,
+                isDeckBrowserOpen = false,
+                reviewingHistoryCardId = null,
+                pasteSourceText = sanitized,
+                isGeneratorExpanded = true,
+                pasteModeRequestVersion = prev.pasteModeRequestVersion + 1,
+            )
+        }
+        emitMessage(str(R.string.toast_shared_text_loaded))
+    }
+
+    /**
+     * 响应外部应用图片/截屏分享（ACTION_SEND 图片流）：
+     * 若在线且已配置 API Key 直接触发多模态 AI 识图制卡；否则打开原文/识图面板并给出提示。
+     */
+    fun openImageAnalyzeFromShare(imageUriString: String) {
+        val parsedUri = runCatching { Uri.parse(imageUriString) }.getOrNull()
+        updateState { prev ->
+            prev.copy(
+                currentTab = AppTab.TODAY,
+                isDeckBrowserOpen = false,
+                reviewingHistoryCardId = null,
+            )
+        }
+        if (parsedUri == null || imageUriString.isBlank()) {
+            emitMessage(str(R.string.toast_image_read_failed))
+            return
+        }
+        val state = _uiState.value
+        if (!state.isOnline || state.apiKey.isBlank()) {
+            updateState { prev ->
+                prev.copy(
+                    isGeneratorExpanded = true,
+                    pasteModeRequestVersion = prev.pasteModeRequestVersion + 1,
+                )
+            }
+            emitMessage(
+                str(if (!state.isOnline) R.string.toast_image_offline else R.string.toast_image_need_api_key),
+            )
+            return
+        }
+        generateCardsFromImageUri(getApplication<Application>().contentResolver, parsedUri)
+    }
+
+    /**
+     * 响应智能提醒通知直达 SRS 到期复习：
+     * 若存在到期复习词卡则一键开启到期专享复习队列；若已清空则回落至今日页并温柔提示。
+     */
+    fun openDueReviewFromNotification() {
+        val state = _uiState.value
+        if (state.dueReviewCards.isNotEmpty()) {
+            updateState {
+                it.copy(
+                    isDeckBrowserOpen = false,
+                    reviewingHistoryCardId = null,
+                )
+            }
+            startHistoryDueReview(null)
+        } else {
+            updateState {
+                it.copy(
+                    currentTab = AppTab.TODAY,
+                    isDeckBrowserOpen = false,
+                    reviewingHistoryCardId = null,
+                )
+            }
+            emitMessage(str(R.string.toast_reminder_no_due_today))
+        }
+    }
+
+    /**
      * 响应长按桌面图标「添加小部件」：直达设置页并弹出桌面小部件配置面板（同时由宿主尝试唤起系统固定弹窗）。
      */
     fun openWidgetConfigSheetFromShortcut() {
@@ -2107,10 +2298,25 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun setReminderSkipWhenCompleted(enabled: Boolean) {
+        settingsStorage.saveReminderSkipWhenCompleted(enabled)
+        updateState { it.copy(reminderSkipWhenCompleted = enabled) }
+        scheduleFolderAutoSync()
+        emitMessage(
+            str(
+                if (enabled) R.string.toast_reminder_smart_skip_enabled
+                else R.string.toast_reminder_smart_skip_disabled,
+            ),
+        )
+    }
+
     fun sendTestReminderNotification() {
+        val state = _uiState.value
         val sent = ReminderNotificationHelper.showReminderNotification(
             context = getApplication(),
             isTest = true,
+            cards = state.allCards,
+            skipWhenCompletedOverride = state.reminderSkipWhenCompleted,
         )
         if (sent) {
             emitMessage(str(R.string.toast_reminder_test_sent))
@@ -2529,6 +2735,7 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
                                         reminderEnabled = s.reminderEnabled,
                                         reminderHour = s.reminderHour,
                                         reminderMinute = s.reminderMinute,
+                                        reminderSkipWhenCompleted = s.reminderSkipWhenCompleted,
                                         aiQuotaLedger = updatedQuotaLedger,
                                     )
                                 } else {
@@ -2693,6 +2900,7 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
                 reminderEnabled = state.reminderEnabled,
                 reminderHour = state.reminderHour,
                 reminderMinute = state.reminderMinute,
+                reminderSkipWhenCompleted = state.reminderSkipWhenCompleted,
                 customDailyQuotaLimits = state.aiQuotaLedger.customDailyLimits,
             ),
             cards = state.allCards,

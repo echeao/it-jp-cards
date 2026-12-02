@@ -336,6 +336,39 @@ data class DailyLearningStat(
         get() = if (totalCount == 0) 0f else (masteredCount.toFloat() / totalCount.toFloat()).coerceIn(0f, 1f)
 }
 
+data class ScenarioMasteryStat(
+    val scenario: StudyScenario,
+    val totalCount: Int,
+    val masteredCount: Int,
+    val dueCount: Int,
+) {
+    val masteryRatio: Float
+        get() = if (totalCount == 0) 0f else (masteredCount.toFloat() / totalCount.toFloat()).coerceIn(0f, 1f)
+}
+
+data class ForecastDueDayStat(
+    val dateKey: String,
+    val weekdayLabel: String,
+    val shortDate: String,
+    val dueCount: Int,
+    val isToday: Boolean,
+)
+
+data class LearningInsightsSnapshot(
+    val totalLearnedCount: Int = 0,
+    val totalMasteredCount: Int = 0,
+    val activeLearningDays: Int = 0,
+    val scenarioStats: List<ScenarioMasteryStat> = emptyList(),
+    val upcomingSevenDaysDue: List<ForecastDueDayStat> = emptyList(),
+    val topMistakeCards: List<StudyCard> = emptyList(),
+) {
+    val overallMasteryRatio: Float
+        get() = if (totalLearnedCount == 0) 0f else (totalMasteredCount.toFloat() / totalLearnedCount.toFloat()).coerceIn(0f, 1f)
+
+    val upcomingSevenDaysTotalDue: Int
+        get() = upcomingSevenDaysDue.sumOf { it.dueCount }
+}
+
 data class DailySummaryResult(
     val headline: String,
     val reviewAdvice: String,
@@ -491,6 +524,7 @@ data class SyncableSettings(
     val reminderEnabled: Boolean = false,
     val reminderHour: Int = 20,
     val reminderMinute: Int = 0,
+    val reminderSkipWhenCompleted: Boolean = true,
     val customDailyQuotaLimits: Map<String, Int> = emptyMap(),
 )
 

@@ -7,11 +7,14 @@ import com.example.model.DeckCatalogEntry
 import com.example.model.DeckOrigin
 import com.example.model.DeckSourceFilter
 import com.example.model.DeckStudyStatusFilter
+import com.example.model.ForecastDueDayStat
 import com.example.model.GeminiModelOptions
 import com.example.model.HistoryFilter
 import com.example.model.ImportSummary
+import com.example.model.LearningInsightsSnapshot
 import com.example.model.ReadingFontScale
 import com.example.model.ResolvedAppLanguage
+import com.example.model.ScenarioMasteryStat
 import com.example.model.StudyCard
 import com.example.model.StudyScenario
 import java.text.SimpleDateFormat
@@ -182,7 +185,26 @@ internal object StudyCardOperations {
     }
 
     /**
-     * 答错或手动打回待复习时：重置间隔至今日立即到期，并在答错场景下累计错题次数。
+     * SRS 柔和降级策略，避免已练至 14/30/60 天的熟练词卡因偶发答错或手滑退回第 0 档：
+     * - 随堂测验答错（isWrongAnswer = true）：步长折半（如 5→2 再次掌握即恢复 7 天，6→3 恢复 14 天，1→0）；
+     * - 手动标记待复习 / 左划重看（isWrongAnswer = false）：温和回退 1 档（如 5→4，1→0）。
+     */
+    fun computeSoftBackoffReviewCount(
+        currentReviewCount: Int,
+        isWrongAnswer: Boolean,
+    ): Int {
+        val current = currentReviewCount.coerceAtLeast(0)
+        if (current <= 1) return 0
+        return if (isWrongAnswer) {
+            (current / 2).coerceAtMost(current - 1).coerceAtLeast(0)
+        } else {
+            (current - 1).coerceAtLeast(0)
+        }
+    }
+
+    /**
+     * 答错或手动打回待复习时：置为今日立即到期，并采用柔和 SRS 降级保留长期记忆基底；
+     * 答错场景下同步累计错题次数。
      */
     fun scheduleOnPendingOrWrong(
         card: StudyCard,
@@ -190,9 +212,13 @@ internal object StudyCardOperations {
         incrementWrong: Boolean,
         nowMillis: Long = System.currentTimeMillis(),
     ): StudyCard {
+        val backedOffCount = computeSoftBackoffReviewCount(
+            currentReviewCount = card.reviewCount,
+            isWrongAnswer = incrementWrong,
+        )
         return card.copy(
             isMastered = false,
-            reviewCount = 0,
+            reviewCount = backedOffCount,
             wrongCount = if (incrementWrong) card.wrongCount + 1 else card.wrongCount,
             lastReviewedDate = todayDate,
             nextReviewDate = todayDate,
@@ -489,6 +515,100 @@ internal object StudyCardOperations {
             lastSevenDaysStats = stats,
             weeklyMasteredCount = masteredSum,
             weeklyStreakDays = streak,
+        )
+    }
+
+    /**
+     * 计算「学习洞察」全局快照：
+     * - 累计词卡、总掌握率、累计活跃学习天数；
+     * - 四大 IT 职场场景掌握占比与到期分布；
+     * - 未来 7 天（含今日当前到期+逾期）SRS 复习负荷预告；
+     * - 高频易错词 Top 5 排行。
+     */
+    fun computeLearningInsights(
+        allCards: List<StudyCard>,
+        todayDate: String,
+        language: ResolvedAppLanguage = ResolvedAppLanguage.ZH,
+    ): LearningInsightsSnapshot {
+        val totalLearned = allCards.size
+        val totalMastered = allCards.count { it.isMastered }
+        val activeDates = HashSet<String>(allCards.size)
+        for (card in allCards) {
+            if (card.createdDate.isNotBlank()) activeDates.add(card.createdDate)
+            if (card.lastReviewedDate.isNotBlank()) activeDates.add(card.lastReviewedDate)
+        }
+
+        val concreteScenarios = listOf(
+            StudyScenario.SPEC_READING,
+            StudyScenario.CODE_COMMENT,
+            StudyScenario.INCIDENT_REPORT,
+            StudyScenario.TEAMS_CONFIRM,
+        )
+        val scenarioStats = concreteScenarios.map { scenario ->
+            var scTotal = 0
+            var scMastered = 0
+            var scDue = 0
+            for (card in allCards) {
+                if (OfflineCardRepository.matchesScenarioCategory(card.category, scenario)) {
+                    scTotal++
+                    if (card.isMastered) scMastered++
+                    if (isDueForReview(card, todayDate)) scDue++
+                }
+            }
+            ScenarioMasteryStat(
+                scenario = scenario,
+                totalCount = scTotal,
+                masteredCount = scMastered,
+                dueCount = scDue,
+            )
+        }
+
+        val dateFormat = SimpleDateFormat("yyyy-MM-dd", Locale.US)
+        val shortDateFormat = SimpleDateFormat("MM/dd", Locale.US)
+        val weekdayMap = if (language == ResolvedAppLanguage.JA) WEEKDAY_LABELS_JA else WEEKDAY_LABELS_ZH
+        val baseCalendar = Calendar.getInstance().apply {
+            runCatching { dateFormat.parse(todayDate) }.getOrNull()?.let { time = it }
+        }
+        val todayDueCount = allCards.count { isDueForReview(it, todayDate) }
+        val futureDueByDate = HashMap<String, Int>()
+        for (card in allCards) {
+            if (card.nextReviewDate.isNotBlank() && card.nextReviewDate > todayDate) {
+                futureDueByDate[card.nextReviewDate] = (futureDueByDate[card.nextReviewDate] ?: 0) + 1
+            }
+        }
+        val upcomingDue = (0..6).map { offset ->
+            val dayCal = (baseCalendar.clone() as Calendar).apply {
+                add(Calendar.DAY_OF_YEAR, offset)
+            }
+            val dateKey = dateFormat.format(dayCal.time)
+            val isToday = offset == 0
+            ForecastDueDayStat(
+                dateKey = dateKey,
+                weekdayLabel = if (isToday) "今" else weekdayMap[dayCal.get(Calendar.DAY_OF_WEEK)].orEmpty(),
+                shortDate = shortDateFormat.format(dayCal.time),
+                dueCount = if (isToday) todayDueCount else (futureDueByDate[dateKey] ?: 0),
+                isToday = isToday,
+            )
+        }
+
+        val topMistakes = allCards
+            .asSequence()
+            .filter { it.wrongCount > 0 }
+            .sortedWith(
+                compareByDescending<StudyCard> { it.wrongCount }
+                    .thenBy { it.isMastered }
+                    .thenByDescending { it.effectiveUpdatedAtMillis },
+            )
+            .take(5)
+            .toList()
+
+        return LearningInsightsSnapshot(
+            totalLearnedCount = totalLearned,
+            totalMasteredCount = totalMastered,
+            activeLearningDays = activeDates.size,
+            scenarioStats = scenarioStats,
+            upcomingSevenDaysDue = upcomingDue,
+            topMistakeCards = topMistakes,
         )
     }
 

@@ -96,6 +96,7 @@
 | 清理冗余 Firebase 配置与 `.gitignore` 防密钥误推加固 | 移除项目未使用的根目录冗余文件 `firebase-applet-config.json`（消除 GitHub Secret Scanning 告警源头），并在 `.gitignore` 补充忽略 `firebase-applet-config.json`、`google-services.json` 与 `firebase_applet_config.xml`，全仓扫描确认无其他硬编码真实密钥 | `.gitignore`, `firebase-applet-config.json` (已删除) |
 | 桌面小部件全面升级与长按图标快捷方式（App Shortcuts） | ① **可靠添加到桌面与双通道配置入口**：升级 `daily_study_widget_info.xml` 补充 Android 12+ `previewLayout`（`widget_daily_study_preview.xml`）与三档自由缩放边界（`minResize 110×110dp`、`maxResize 500×420dp`）；`DailyStudyWidgetProvider` 支持 Android 8.0+ `requestPinAppWidget()` 一键添加至桌面及成功回调广播 `ACTION_WIDGET_PINNED`（联动 `pinSuccessEvents` 与实测活跃实例计数 `activeWidgetCount`），并内置长按桌面手动添加指引兜底，兼容 HyperOS/MIUI 等定制桌面；② **长按桌面图标 3 项快捷菜单（`res/xml/shortcuts.xml`）**：注册静态 App Shortcuts——「快捷抽卡（`shortcut_quick_draw`）」直达今日页并展开离线抽卡弹窗、「原文解析（`shortcut_paste_analyze`）」直达今日页并切入粘贴原文 AI 提取模式、「添加小部件（`shortcut_pin_widget`）」直达设置页小部件配置弹窗并同步尝试唤起系统添加弹窗；新增 `LauncherShortcutsManager.kt` 统一解析 `MainActivity` 冷启动与 `onNewIntent` 深链；③ **单组件 3 档响应式桌面卡 + 原地微交互**：API 31+ 通过 `RemoteViews(Map<SizeF, RemoteViews>)`（旧版按 `AppWidgetOptions` 自动适配）实现 `2×2` 紧凑卡、`4×2` 黄金卡与 `4×3+` 含例句/备注沉浸大卡自由拖拽无缝切换；支持桌面原地「主动回忆遮罩点按揭晓」「一键 `✓ 已掌握`（`goAsync()` 后台原子写入 SRS 曲线至 `study_cards.json`）」「`★/☆` 星标收藏」「零后台服务离线真人发音（`WidgetAudioPlayer` 复用内置 1,123 条 `.m4a` 与 Gemini 缓存 `.wav`）」与「上一词 / 换一词」轮播；④ **双端状态一致性与设置页小部件工坊**：`CardStorage` 升级进程共享 `sharedIoMutex` + `mutateCardsAtomically()`，`SettingsStorage` 新增 5 项本机专属小部件配置与 `widget_cards_mutation_seq` 变更序号，`StudyViewModel` 在 `ON_RESUME` 与深链直达时自动同步后台小部件写卡并触发本地文件夹防抖同步；新增 `SettingsWidgetSheet.kt`（实时交互式迷你桌面预览、4 档词源队列、3 种和纸/轻透磨砂/高对比外观质感、3 项桌面辅助开关、一键添加到桌面与手动指引），并在设置页「学习体验」新增单行 `widget_settings_row`；对称补齐 62 条中/日词条，新增 `DesktopWidgetAndShortcutTest.kt` 回归测试 | `StudyModels.kt`, `CardStorage.kt`, `SettingsStorage.kt`, `AppLocaleManager.kt`, `widget/LauncherShortcutsManager.kt`, `widget/WidgetStateStore.kt`, `widget/WidgetAudioPlayer.kt`, `widget/DailyStudyWidgetProvider.kt`, `StudyUiState.kt`, `StudyViewModel.kt`, `TodayGeneratorPanel.kt`, `TodayCardsScreen.kt`, `SettingsWidgetSheet.kt`, `SettingsScreen.kt`, `MainActivity.kt`, `AndroidManifest.xml`, `res/xml/shortcuts.xml`, `res/xml/daily_study_widget_info.xml`, `res/layout/widget_daily_study*.xml`, `res/drawable/bg_widget_*` & `ic_widget_*` & `ic_shortcut_*`, `values/colors.xml`, `values-night/colors.xml`, `values/strings.xml`, `values-ja/strings.xml`, `DesktopWidgetAndShortcutTest.kt` |
 | 全应用日语汉字正上方注音（振假名 / Ruby）排版引擎 | ① **零依赖汉字-假名智能对齐引擎（`JapaneseFuriganaAligner.kt`）**：基于纯 Kotlin 动态规划精准拆分汉字块、送假名、片假名、IT 英文缩写（如 `API` / `DB` / `PM`）、数字与标点，**仅在汉字正上方标注平假名**，平假名、片假名、英文缩写、数字与标点上方自然留空；内置 IT 常见英文缩写/数字读音词表与日语长音/助词同音容错，零修改现有 1,000 张词库 JSON 与历史备份数据；② **单节点高性能 Ruby 排版组件（`FuriganaText.kt`）**：基于 `TextMeasurer` + 自定义 `Layout` 与 `drawBehind`，实现精确基线对齐、日语禁则换行（Kinsoku）、英文单词/数字不拆行、目标词连续圆角高亮底色及 TalkBack 自然语义；沿用现有全局 `showKana` 开关（无冗余新设置），关闭时平滑淡出振假名并同步收紧行高（自动尊重 `LocalReducedMotion`）；③ **全应用统一替换升级**：覆盖主闪卡顶部词条与现场例句（保留 `card_target_term`、`card_kana_reading`、`card_example_sentence` 全部 `testTag`）、历史复习列表、收藏夹列表、词库浏览器列表、原文解析先审后存弹窗（词条 + 展开例句）、今日小结重点词条及设置页「显示与语言」实时字号预览（桌面小组件受 `RemoteViews` 原生限制保留独立假名行）；④ **全库对齐验证与回归测试**：新增 `FuriganaAlignerUnitTest.kt`（含全量 1,000 张内置词卡 + 16 张示例卡遍历校验）与 `FuriganaUiTest.kt`（校验收紧行高动画与 `testTag` 兼容） | `JapaneseFuriganaAligner.kt`, `FuriganaText.kt`, `FlashcardView.kt`, `FlashcardSections.kt`, `HistoryComponents.kt`, `FavoritesScreen.kt`, `DeckBrowserItems.kt`, `ParsedCardsReviewSheet.kt`, `DailySummaryDialog.kt`, `SettingsTtsAndApiSections.kt`, `FuriganaAlignerUnitTest.kt`, `FuriganaUiTest.kt` |
+| 第一批核心能力升级（外部分享/划词/识图制卡 + 智能达标免打扰提醒 + SRS 柔和降级与学习洞察） | ① **外部跨应用分享 / 系统划词 / 相册截屏多模态一键制卡（零 ML Kit · 零存储权限）**：在 `AndroidManifest.xml` 为 `MainActivity` 注册 `ACTION_SEND`（`text/plain` 与 `image/*`）及 `ACTION_PROCESS_TEXT`（系统划词菜单直出）；新增零依赖 `ImagePayloadEncoder.kt`（双通 `BitmapFactory` 等比降采样长边上限 1600px、自适应 JPEG 84→68 压缩与 Base64 编码），`GeminiApiClient` 新增 `generateCardsFromImage` 直传多模态 `inlineData` 并复用 `buildCardsResponseSchema()` 与「先审后存」弹窗闭环；今日抽卡弹窗粘贴模式新增零权限 Android Photo Picker（`PickVisualMedia`）按钮 `pick_image_extract_button`（附 `ShimmerFlashcard` 识图加载态）；② **智能每日提醒（动态读盘 + 达标静默免打扰 + 到期复习直达）**：`SyncableSettings` 与 `SettingsStorage` 新增 `daily_reminder_skip_completed`（默认 `true`，随本地文件夹同步）、选时弹窗内嵌「今日达标免打扰」开关（`reminder_smart_skip_switch`）；`DailyReminderReceiver` 改用 `goAsync()` 异步读取实时 `CardStorage`，由 `ReminderNotificationHelper.evaluateSmartReminder` 动态判断——当日已全部掌握且无 SRS 到期时静默跳过免打扰，存在 SRS 到期词卡时推送精确到期与错题文案并经 `ACTION_REMINDER_OPEN_DUE` 一键深链直达「历史 → 到期 SRS 专享复习」；③ **SRS 柔和降级曲线 & 趋势/洞察双视图弹窗**：`StudyCardOperations` 新增 `computeSoftBackoffReviewCount`（自测答错不再粗暴清零 `reviewCount`，而是阶梯减半降级；手动取消掌握仅温和回退 1 级）与 `computeLearningInsights`；新建 `LearningInsightsSection.kt` 并将 `WeeklyTrendBottomSheet` 升级为「近 7 天 / 学习洞察」双视图分段弹窗（累积掌握率/已学/活跃天数 3 列条、四大职场场景掌握率柱图、未来 7 天 SRS 到期负荷预测柱图、Top-5 高频错题直达卡片）；④ **双语对齐与回归测试**：`values/strings.xml` 与 `values-ja/strings.xml` 1:1 补齐词条，新增纯 JVM `BatchOneLogicUnitTest.kt` 与 Robolectric/UI `BatchOneEnhancementsTest.kt` | `AndroidManifest.xml`, `ImagePayloadEncoder.kt`, `GeminiApiClient.kt`, `LauncherShortcutsManager.kt`, `ReminderNotificationHelper.kt`, `DailyReminderReceiver.kt`, `StudyModels.kt`, `SettingsStorage.kt`, `LocalFolderSyncCodec.kt`, `StudyCardOperations.kt`, `StudyUiState.kt`, `StudyViewModel.kt`, `MainActivity.kt`, `ShimmerFlashcard.kt`, `TodayGeneratorPanel.kt`, `TodayCardsScreen.kt`, `LearningInsightsSection.kt`, `WeeklyTrendChart.kt`, `SettingsDataAndReminderSections.kt`, `SettingsScreen.kt`, `values/strings.xml`, `values-ja/strings.xml`, `BatchOneLogicUnitTest.kt`, `BatchOneEnhancementsTest.kt` |
 
 ---
 
@@ -107,14 +108,17 @@
 - **日语语音管线（既有 549 词开箱全量离线真人语音 + 新增 451 词按需联网播报）**：
   - 五级播放优先级：`assets/audio/b_<hash>.m4a`（**Priority #0 APK 内置离线真人语音包，已打包 1,123 条 `ja-JP-NanamiNeural` 28 kbps `.m4a`，总计 12.68 MB，覆盖原 549 张内置词卡 + 16 张示例卡 + 试听句**，零延迟离线秒播）→ `filesDir/tts_audio_cache/gm_*.wav`（**仅缓存 Gemini 大模型真人发音**，用于新增 451 词或粘贴原文生成的卡片）→ Gemini 原生真人 TTS（BYOK，5 音色）→ Google 免 Key 云端实时流（`cacheDir/tts_ephemeral_stream/` 临时播放，播完/停止即删，**绝不落盘缓存**）→ 本机系统 TTS 兜底。
   - 全闪卡覆盖：`FlashcardView`（词条 + 例句）、`FavoritesScreen` 列表项、`HistoryScreen` 列表项及 `DailySummaryDialog` 均配有一键朗读按钮；支持 `0.78× / 0.92× / 1.05×` 变速不变调与 `AudioFocus` 闪避。
-- **学习闭环与桌面触达（SRS + 主动回忆 + 个人备注 + 桌面小组件）**：
-  - 轻量艾宾浩斯 SRS 排期（`1 → 3 → 7 → 14 → 30 → 60` 天）+ 错题本计数 + 今日/历史双入口到期专注复习；
+- **学习闭环、外部采集与桌面触达（SRS 柔和降级 + 学习洞察 + 智能提醒 + 分享/识图制卡 + 桌面小组件）**：
+  - 轻量艾宾浩斯 SRS 排期（`1 → 3 → 7 → 14 → 30 → 60` 天）与**柔和阶梯降级**（答错减半、手动取消掌握退 1 级，避免长周期记忆归零）+ 错题本计数 + 今日/历史双入口到期专注复习；
+  - 趋势弹窗升级为**「近 7 天 / 学习洞察」双视图**（累计掌握率、四大 IT 场景掌握分布、未来 7 天 SRS 到期负荷预测、Top-5 高频错题一键直达复盘）；
+  - **跨应用分享 / 系统划词 / 相册截屏多模态一键制卡**：支持在其他 App（Teams / Slack / GitHub / 浏览器）选中日语文本经系统菜单直达精解、分享文本或图片（截屏/式样书拍照）及在抽卡弹窗经零权限 Photo Picker 选图调用 Gemini 多模态提取，统一接入「先审后存」弹窗；
+  - **智能每日提醒（达标免打扰 + 到期直达）**：定时触发时异步评估本地词卡快照，当日已全部掌握且无 SRS 到期时静默跳过，有到期卡片时精准播报到期/错题数并点击直达「到期 SRS 专享复习」；
   - 全局持久化主动回忆遮罩开关（`RecallMaskTogglePill`）+ 每张闪卡内联可编辑的「个人项目备注」（支持历史页模糊检索）；
   - 历史复习页支持「状态（全部/到期/错题本/待复习/已掌握）× 四大职场场景 × 关键词」三维联合筛选；
   - 零依赖原生 Android 桌面小组件与长按图标快捷方式（`DailyStudyWidgetProvider` + `res/xml/shortcuts.xml` + `SettingsWidgetSheet`）：支持 Android 8.0+ 一键添加到桌面（带成功回执与活跃实例计数）与 Android 12+ 选择器静态预览 + 手动添加指引兜底；单组件自适应 `2×2` / `4×2` / `4×3+` 三档尺寸，支持 4 档词源队列、3 种外观质感（和纸卡片 / 轻透磨砂 / 高对比），具备桌面原地主动回忆遮罩揭晓、一键 `✓ 已掌握`（原子写回 SRS 曲线）、`★/☆` 星标收藏、零后台服务离线真人发音（复用内置 `.m4a` 与 Gemini 缓存 `.wav`）、上一词/换一词轮播与点击深链直达；长按桌面图标弹出「快捷抽卡 / 原文解析 / 添加小部件」三项快捷入口。
-- **最新 Gemini Flash/4 模型清单、动态批量档位、原文先审后存与免费额度追踪**：默认 `gemini-3.8-flash`（预设含 `gemini-3.5-flash-lite`、`gemini-3.6-flash`、`gemini-4-hydrogen`、`gemini-4-neon`，旧版 `2.5 / 2.0 / 1.5` 自动平滑迁移），支持自定义模型 ID 与一键调用 `GET /v1beta/models` 实时拉取账号可用模型（含 `outputTokenLimit` 元数据）；已移除 1/3 张档位并按模型能力自动适配 `5 / 8 / 10 / 12 / 15 / 20` 张（今日 AI 生成超过 5 张时首批 5 张直入今日、余量自动入 AI 通勤缓冲池；设置页预缓存自动取当前模型上限）；粘贴原文改为模型自主智能提取并通过双语 `ParsedCardsReviewSheet` 勾选预览后再入库；内置按太平洋时间午夜重置的每日免费额度追踪器（参考 RPD + 手动调整上限/校准已用 + `429` 自动归零校准）。
+- **最新 Gemini Flash/4 模型清单、动态批量档位、原文先审后存与免费额度追踪**：默认 `gemini-3.8-flash`（预设含 `gemini-3.5-flash-lite`、`gemini-3.6-flash`、`gemini-4-hydrogen`、`gemini-4-neon`，旧版 `2.5 / 2.0 / 1.5` 自动平滑迁移），支持自定义模型 ID 与一键调用 `GET /v1beta/models` 实时拉取账号可用模型（含 `outputTokenLimit` 元数据）；已移除 1/3 张档位并按模型能力自动适配 `5 / 8 / 10 / 12 / 15 / 20` 张（今日 AI 生成超过 5 张时首批 5 张直入今日、余量自动入 AI 通勤缓冲池；设置页预缓存自动取当前模型上限）；粘贴原文与截屏识图均由模型自主智能提取并通过双语 `ParsedCardsReviewSheet` 勾选预览后再入库；内置按太平洋时间午夜重置的每日免费额度追踪器（参考 RPD + 手动调整上限/校准已用 + `429` 自动归零校准）。
 - **简体中文 / 日本語 界面多语言支持**：设置页「显示与语言」弹窗支持 `跟随系统 / 简体中文 / 日本語` 三态实时热切换（零重建闪烁），全量覆盖界面、弹窗、原文审卡浮层、提示胶囊、通知与桌面小组件，同时保留闪卡学习释义、逻辑剖析与 AI 讲解为中文。
-- **本地可见文件夹自动备份与智能同步（零 OAuth · 不含 API Key）**：通过系统 SAF `OpenDocumentTree` 绑定单个可见文件夹，支持启动/回前台智能合并、变更后 4 秒防抖自动落盘与 `it_jp_cards_sync_latest.json` / `prev.json` 两代滚动容灾备份；同步范围涵盖全部已学词卡与 90 天删除墓碑、自建离线词库、AI 缓冲池与常规设置，严格排除 `gemini_api_key` 与本机 TTS 音色 ID，用户可自由搭配 Syncthing / DriveSync / USB 跨设备迁移。
+- **本地可见文件夹自动备份与智能同步（零 OAuth · 不含 API Key）**：通过系统 SAF `OpenDocumentTree` 绑定单个可见文件夹，支持启动/回前台智能合并、变更后 4 秒防抖自动落盘与 `it_jp_cards_sync_latest.json` / `prev.json` 两代滚动容灾备份；同步范围涵盖全部已学词卡与 90 天删除墓碑、自建离线词库、AI 缓冲池与常规设置（含达标免打扰提醒偏好），严格排除 `gemini_api_key` 与本机 TTS 音色 ID，用户可自由搭配 Syncthing / DriveSync / USB 跨设备迁移。
 - **全应用危险操作确认体系（`DangerousActionDialog.kt`）**：
   - `CRITICAL`（高危红警）：清空全部本地卡片（含二次勾选确认防误触）、清空自建离线词库。
   - `CAUTION`（暖珊瑚提示）：清空大模型离线语音缓存、清空 AI 通勤缓冲池、清除已保存的 API Key、解除同步文件夹绑定（保留文件夹内备份文件）、历史列表删除单张词卡（删后仍保留顶部悬浮微光提示胶囊的「撤销」双重保险）。
@@ -123,17 +127,34 @@
 
 ## 5. 已评估保留方案与建议后续 Roadmap
 
-目前所有已实现功能均稳定可用，无阻断性 Bug。以下是已调研保留的技术方案与下一阶段高价值演进方向（按优先级建议）：
+目前所有已实现功能均稳定可用，无阻断性 Bug。以下是已完成里程碑与留待后续迭代的**第二批 / 第三批整体提升计划**：
 
+### 已完成里程碑
 1. **【已完成落地】内置 549 词库真人语音离线打包方案（`assets/audio/`）**：
-   - **已全量入包**：`app/src/main/assets/audio/` 已完整打包 **1,123 条**（100.0%，缺失 0 条）Microsoft Neural 日语真人女声（`ja-JP-NanamiNeural`）28 kbps `.m4a` 音频，总体积 **12.68 MB**，涵盖全部 549 张内置词卡 + 16 张示例词卡 + 设置页试听句，已通过 `compile_applet` 编译打包验证。
+   - `app/src/main/assets/audio/` 已完整打包 **1,123 条**（100.0%，缺失 0 条）Microsoft Neural 日语真人女声（`ja-JP-NanamiNeural`）28 kbps `.m4a` 音频，总体积 **12.68 MB**，涵盖全部 549 张内置词卡 + 16 张示例词卡 + 设置页试听句。
 2. **【已完成落地】轻量 SRS 间隔重复 + 错题本 + 主动回忆 + 个人备注 + 历史场景筛选 + 桌面小组件**：
-   - 已全量落地并通过编译与 Robolectric 回归测试，覆盖艾宾浩斯排期、错题追踪、到期专享复习、主动回忆遮罩、个人项目备注、历史场景筛选、官方 Gemini 模型核对/自定义输入与零依赖桌面小组件。
-3. **拍照 / 截屏 OCR 识别式样书制卡（扩展「粘贴原文精解」）**：
-   - 文本粘贴原文 AI 精解已落地，后续可进一步结合 Android Photo Picker / ML Kit 日语 OCR，实现拍电脑屏幕式样书直接填入精解输入框。
-4. **通勤盲听自动连播模式（扩展 TTS）**：
-   - 云端真人语音、大模型缓存与三档语速切换已落地，后续可在今日页与收藏夹增加「自动连播」开关（按 词条 → 停顿 → 例句 → 自动翻下张循环播报，适合电车盲听）。
-5. **平板 / 折叠屏自适应增强**：
-   - `MainActivity` 与 `HistoryScreen` 目前使用 `widthIn(max = 640.dp)` 居中约束，后续可在 `Expanded` 宽度下升级为 `NavigationRail` + 历史列表-卡片详情左右双栏布局。
-6. **Robolectric 与 JVM 回归测试补齐（已覆盖核心数据、1,000 词库完整性、日语汉字振假名对齐、中/日多语言本地化、模型与额度、本地文件夹同步与合并、TTS、SRS、自适应桌面小组件/快捷方式与 ViewModel 状态机）**：
-   - `FuriganaAlignerUnitTest.kt`、`FuriganaUiTest.kt`、`LocalizationUnitTest.kt`、`BuiltInDeckIntegrityUnitTest.kt`、`GeminiModelAndQuotaUnitTest.kt`、`LocalFolderSyncUnitTest.kt`、`DesktopWidgetAndShortcutTest.kt`、`StudyViewModelTest.kt`、`OfflineCardRepositoryTest.kt`、`CloudTtsAndCodecTest.kt`、`SettingsAndMotionUiTest.kt` 与 `ExampleRobolectricTest.kt` 已覆盖汉字-假名 DP 对齐与全量 1,000 词 + 16 示例卡遍历校验、振假名关闭收紧行高与 `testTag` 兼容、多语言解析与日文日期/SRS/周历格式化、全量 1,000 张内置词卡唯一性/均衡度/假名纯度/自测均衡、本地文件夹同步快照编解码/API Key 排除/防畸形校验/智能合并冲突与墓碑、编解码、离线三层抽卡、全库聚合去重、WAV 封装、TTS 分块与冷启动同步、密钥迁移、最新 Gemini 模型迁移/实时列表解析、太平洋时间每日免费额度追踪与 429 校准、SRS 排期与错题/到期复习、主动回忆与备注、历史场景筛选、自适应桌面小组件四队列/三档尺寸/外观映射/离线发音哈希/双端原子同步/长按快捷方式深链/小部件配置弹窗、设置/备份弹窗 UI 与并发一致性；后续可继续补充更多 Compose 端到端交互测试。
+   - 已全量落地并通过编译与回归测试，覆盖艾宾浩斯排期、错题追踪、到期专享复习、主动回忆遮罩、个人项目备注、历史场景筛选、官方 Gemini 模型核对/自定义输入与零依赖桌面小组件。
+3. **【已完成落地（第一批）】跨应用分享 / 系统划词 / 截屏识图多模态制卡 + 智能每日提醒 + SRS 柔和降级与学习洞察**：
+   - 采用零 ML Kit、零存储权限的 Android Photo Picker + `ACTION_SEND` / `ACTION_PROCESS_TEXT` + Gemini 多模态 `inlineData` 替代重型本地 OCR；同步落地「达标静默免打扰 + 到期直达提醒」、SRS 阶梯柔和降级与「近 7 天 / 学习洞察」双视图。
+
+### 第二批待规划：学习闭环与沉浸打磨（高体感知优先）
+4. **【第二批】通勤盲听自动连播模式（Hands-Free Auto-Play TTS）**：
+   - 在今日页、收藏夹专享复习与历史到期 SRS 专享复习的悬浮学习底坞或顶部轻控件接入「自动连播」开关（按 `词条 → 停顿 → 现场例句 → 自动翻下张` 顺序播报，支持仅播待复习/单卡重复次数/播放中途手动滑动自动暂停，以及音频焦点被电话/导航打断时的礼让暂停，兼顾电车单手与盲听场景）。
+5. **【第二批】闪卡原地微调编辑 + AI 单卡重生成例句/剖析**：
+   - 支持直接在闪卡上微调释义、读音、例句或点击「AI 换一条更贴合当前场景的例句/剖析」，完善用户通过外部划词/截屏自采词卡后的精细打磨闭环（复用既有 `cardPersistMutex` 与 `updatedAtMillis` 确保同步兼容）。
+6. **【第二批】剩余 451 张专题词卡离线语音策略选型与预缓增强**：
+   - 结合真实使用体积预算二选一或渐进落地：方案 A 使用 `scripts/generate_bundled_audio.py` 全量生成并打包剩余 451 词 `.m4a`（APK 增量约 10 MB，实现 1,000 词 100% 离线零等待）；方案 B 保持当前轻量 APK，在「高级与数据维护」或词库浏览器增加「按专题包一键预缓 Gemini 真人音频」进度条能力。
+
+### 第三批待规划：架构瘦身、底层工程与大屏适配
+7. **【第三批】超大文件模块化、状态切片优化与搜索输入防抖**：
+   - 按职责将 `StudyViewModel.kt`（约 3,000 行，拆分为抽卡与 AI 解析协调器、复习与 SRS 协调器、词库与收藏协调器、文件夹同步与提醒协调器）、`MainActivity.kt` 与 `TodayCardsScreen.kt` 瘦身至单文件 `< 500` 行；
+   - 为历史复习、收藏夹与词库浏览器的实时搜索框补充轻量 `120–180ms` 输入防抖，并细化根层 `MainActivity` 的 `StateFlow` 切片收集，进一步降低高频输入或切卡时的非必要重组。
+8. **【第三批】Gemini TTS 模型现役核验与 Release 构建体积优化（R8）**：
+   - 核验 `CloudJapaneseTtsClient` 中 `gemini-2.5-flash-preview-tts` / `gemini-2.5-flash-tts` 现役模型可用性，必要时引入可配置回退清单以防预览模型下线；
+   - 评估为 `buildTypes.release` 开启 `isMinifyEnabled = true` 与 `isShrinkResources = true` 并补齐 `proguard-rules.pro` 反射/序列化保活规则（**严格禁止触碰 `signingConfigs` 及签名绑定**）。
+9. **【第三批】平板 / 折叠屏 `>= 840dp` 自适应布局（Canonical Layouts）**：
+   - 在 `Expanded` 窗口宽度下由底部 `NavigationBar` 自动切换为左侧 `NavigationRail`；在历史复习、收藏夹与词库总览页升级为「左侧筛选列表 + 右侧完整 `FlashcardView` 详情」左右双栏布局，避免大屏单列留白浪费。
+
+### 自动化回归测试基线（持续扩充）
+10. **Robolectric 与纯 JVM 回归测试集**：
+    - `BatchOneLogicUnitTest.kt`、`BatchOneEnhancementsTest.kt`、`FuriganaAlignerUnitTest.kt`、`FuriganaUiTest.kt`、`LocalizationUnitTest.kt`、`BuiltInDeckIntegrityUnitTest.kt`、`GeminiModelAndQuotaUnitTest.kt`、`LocalFolderSyncUnitTest.kt`、`DesktopWidgetAndShortcutTest.kt`、`StudyViewModelTest.kt`、`OfflineCardRepositoryTest.kt`、`CloudTtsAndCodecTest.kt`、`SettingsAndMotionUiTest.kt` 与 `ExampleRobolectricTest.kt` 已覆盖图像降采样、多模态请求构造、外部分享/划词深链、智能达标免打扰提醒与到期直达、SRS 柔和降级与学习洞察统计、汉字-假名 DP 对齐与全量 1,000 词 + 16 示例卡遍历校验、多语言解析与双语对称性、全量 1,000 张内置词卡质量门禁、本地文件夹同步与墓碑合并、离线三层抽卡、全库聚合去重、WAV 封装、TTS 分块与冷启动同步、密钥迁移、最新 Gemini 模型与太平洋时间免费额度追踪、自适应桌面小组件与长按快捷方式、设置/趋势/洞察弹窗 UI 与并发一致性。

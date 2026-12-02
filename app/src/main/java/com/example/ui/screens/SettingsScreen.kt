@@ -134,6 +134,7 @@ fun SettingsScreen(
     onOpenSystemTtsSettings: () -> Unit,
     onSetReminderEnabled: (Boolean) -> Unit,
     onSetReminderTime: (hour: Int, minute: Int) -> Unit,
+    onSetReminderSkipWhenCompleted: (Boolean) -> Unit = {},
     onSendTestReminder: () -> Unit,
     onNotificationPermissionDenied: () -> Unit,
     onSystemPickerUnavailable: () -> Unit = {},
@@ -453,6 +454,8 @@ fun SettingsScreen(
         ReminderTimePickerDialog(
             initialHour = uiState.reminderHour,
             initialMinute = uiState.reminderMinute,
+            skipWhenCompleted = uiState.reminderSkipWhenCompleted,
+            onSetSkipWhenCompleted = onSetReminderSkipWhenCompleted,
             onConfirm = { hour, minute ->
                 showTimePickerDialog = false
                 onSetReminderTime(hour, minute)

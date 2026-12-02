@@ -961,4 +961,46 @@
     <string name="toast_widget_pin_requested">システムにウィジェット追加をリクエストしました。確認画面で追加してください</string>
     <string name="toast_widget_pinned_success">ウィジェットをホーム画面に追加しました</string>
     <string name="toast_widget_pin_unsupported">お使いのホームアプリはワンタップ追加に非対応です。下のガイドから手動追加してください</string>
+
+    <!-- Batch 1: External Share / Process Text / Image AI Card Extraction -->
+    <string name="share_action_extract_label">IT 日本語カードを作成</string>
+    <string name="share_action_image_label">画像から IT 日本語を抽出</string>
+    <string name="process_text_extract_label">IT 日本語カード化</string>
+    <string name="generator_pick_image_cta">スクショ / 写真から AI 抽出</string>
+    <string name="shimmer_analyzing_image">%1$s で画像を解析してカードを抽出中…</string>
+    <string name="toast_shared_text_loaded">共有テキストを読み込みました。そのまま AI 抽出できます</string>
+    <string name="toast_image_no_terms_found">画像から IT 日本語の重要語彙が見つかりませんでした。より鮮明な画像でお試しください</string>
+    <string name="toast_image_read_failed">画像を読み込めませんでした。別のスクショや写真を選択してください</string>
+    <string name="toast_image_offline">オフラインのため、画像 AI 抽出はオンライン接続後にご利用ください</string>
+    <string name="toast_image_need_api_key">画像 AI 抽出には設定で Gemini API Key の入力が必要です</string>
+
+    <!-- Batch 1: Smart Daily Reminders & Due Review Deep Link -->
+    <string name="notification_test_prefix">[テスト] </string>
+    <string name="notification_body_due_streak">復習期限 %1$d 枚 · 現在 %2$d 日連続学習中。記録を続けましょう！</string>
+    <string name="notification_body_due_pending">復習期限 %1$d 枚 · 本日の未学習 %2$d 枚。タップして復習キューを開きます。</string>
+    <string name="notification_body_due_pending_streak">期限 %1$d 枚 · 本日残り %2$d 枚 · %3$d 日連続達成中。今すぐ定着させましょう。</string>
+    <string name="notification_title_today_pending">本日のカードは残り %1$d/%2$d 枚です</string>
+    <string name="notification_body_today_pending">あと %1$d 枚、2 分で今日の目標をクリアしましょう。</string>
+    <string name="notification_body_today_pending_streak">あと %1$d 枚で本日達成 · %2$d 日連続学習中！</string>
+    <string name="notification_body_completed_preview">本日は %1$d/%2$d 枚を習得済・復習期限なし（達成時ミュート ON なら定時通知は自動スキップされます）。</string>
+    <string name="notification_body_daily_streak">%1$d 日連続学習中！今日も現場の IT 日本語カードを引いて継続しましょう。</string>
+    <string name="dialog_reminder_smart_skip_title">達成時は通知をスキップ</string>
+    <string name="dialog_reminder_smart_skip_sub">今日のカードを全習得し SRS 期限も 0 件なら静かにスキップ</string>
+    <string name="toast_reminder_no_due_today">現在復習期限のカードはありません。今日の学習画面に戻りました</string>
+    <string name="toast_reminder_smart_skip_enabled">目標達成時の通知スキップを有効にしました</string>
+    <string name="toast_reminder_smart_skip_disabled">達成時スキップをオフにしました（毎日定時に通知します）</string>
+
+    <!-- Batch 1: Dual-View Trend & Learning Insights -->
+    <string name="weekly_tab_trend">過去 7 日</string>
+    <string name="weekly_tab_insights">学習インサイト</string>
+    <string name="insights_metric_total_cards">累計カード</string>
+    <string name="insights_metric_mastery_rate">総習得率</string>
+    <string name="insights_metric_active_days">学習日数</string>
+    <string name="insights_scenario_title">4 大ITシーン別 習得分布</string>
+    <string name="insights_scenario_due_suffix">期限 %1$d</string>
+    <string name="insights_forecast_title">今後 7 日の SRS 復習予定</string>
+    <string name="insights_forecast_total_badge">計 %1$d 枚</string>
+    <string name="insights_mistakes_title">よく間違える語彙 Top 5</string>
+    <string name="insights_mistakes_empty">誤答の記録はありません。クイズ正答率は好調です</string>
+    <string name="insights_mistake_count_badge">誤×%1$d</string>
 </resources>

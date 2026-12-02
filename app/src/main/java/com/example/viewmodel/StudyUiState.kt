@@ -19,6 +19,7 @@ import com.example.model.GeminiModelDescriptor
 import com.example.model.GeminiModelOptions
 import com.example.model.GeminiTtsVoice
 import com.example.model.HistoryFilter
+import com.example.model.LearningInsightsSnapshot
 import com.example.model.ReadingFontScale
 import com.example.model.ResolvedAppLanguage
 import com.example.model.StudyCard
@@ -178,6 +179,7 @@ data class StudyUiState(
     val isGeneratorExpanded: Boolean = false,
     val isGenerating: Boolean = false,
     val isGeneratingFromPaste: Boolean = false,
+    val isGeneratingFromImage: Boolean = false,
     val reviewingHistoryCardId: String? = null,
     val quizSelections: Map<String, Int> = emptyMap(),
     val historySearchQuery: String = "",
@@ -202,6 +204,7 @@ data class StudyUiState(
     val reminderEnabled: Boolean = false,
     val reminderHour: Int = 20,
     val reminderMinute: Int = 0,
+    val reminderSkipWhenCompleted: Boolean = true,
     val themeMode: AppThemeMode = AppThemeMode.SYSTEM,
     val fontScale: ReadingFontScale = ReadingFontScale.STANDARD,
     val appLanguage: AppLanguage = AppLanguage.SYSTEM,
@@ -246,10 +249,11 @@ data class StudyUiState(
     val folderSyncStatus: FolderSyncStatus = FolderSyncStatus.UNBOUND,
     val folderSyncLastSyncedAtMillis: Long = 0L,
     val folderSyncErrorMessage: String? = null,
-    // 预计算的 7 日学习趋势、本周掌握数与连续学习天数（仅在 allCards 或 todayDate 变化时更新）
+    // 预计算的 7 日学习趋势、本周掌握数、连续学习天数与学习洞察（仅在 allCards 或 todayDate 变化时更新）
     val lastSevenDaysStats: List<DailyLearningStat> = emptyList(),
     val weeklyMasteredCount: Int = 0,
     val weeklyStreakDays: Int = 0,
+    val learningInsights: LearningInsightsSnapshot = LearningInsightsSnapshot(),
     val derivedMemo: StudyDerivedMemo = StudyDerivedMemo.EMPTY,
 ) {
     val isFolderSyncBound: Boolean
@@ -453,10 +457,16 @@ data class StudyUiState(
             todayDate = todayDate,
             language = resolvedLanguage,
         )
+        val insights = StudyCardOperations.computeLearningInsights(
+            allCards = allCards,
+            todayDate = todayDate,
+            language = resolvedLanguage,
+        )
         return copy(
             lastSevenDaysStats = snapshot.lastSevenDaysStats,
             weeklyMasteredCount = snapshot.weeklyMasteredCount,
             weeklyStreakDays = snapshot.weeklyStreakDays,
+            learningInsights = insights,
         )
     }
 

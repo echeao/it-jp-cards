@@ -18,8 +18,8 @@
 - **自建扩展离线词库独立词池**：支持在设置页一键导入由 `scripts/generate_offline_deck.py` 批量生成的扩展 JSON 词库包，独立存储在 `custom_offline_deck.json` 中，**不会刷屏污染历史复习列表与 7 日趋势统计**。
 - **三层智能抽卡优先级**：日常学习默认优先走离线抽卡（AI 通勤缓冲池 → 自建导入库 → 内置 1,000 张大词库），实时网络监测断网零中断；首次安装亦自动静默注入 **16 张跨 7 日示例词卡**。
 
-### 2. 粘贴工作原文 AI 自主精解（先审后存）、模型自适应大批量制卡 & 今日小结（BYOK）
-- **真实难点粘贴即解、先审后存**：在今日页抽卡面板切换至 **「粘贴原文精解」**，直接粘贴日常遇到的真实日语式样书片段、PR 评审意见、障害报告、Teams 聊天或单个生词（支持最多 3,500 字），由 Gemini API（严格 `responseSchema` + 低温度精准解析）**自主判断知识密度并提取高价值词条**（无需手选张数，上限随模型自动适配 8–15 张）；生成后先进入双语审卡弹窗逐条预览（默认全选、点击原地展开完整例句/剖析/自测、标出库中重复词条、支持 TTS 试听与自动收藏开关），确认后再精准入库。
+### 2. 跨应用划词/分享、截屏识图与粘贴原文 AI 自主精解（先审后存 · BYOK）
+- **真实难点粘贴、划词分享或截屏识图一键制卡**：在今日页抽卡面板切换至 **「粘贴原文精解」**，可直接粘贴最多 3,500 字日语式样书/PR/障害/Teams 原文，或点击「选截屏 / 拍照识图制卡」（零权限 Photo Picker + Gemini 多模态 `inlineData`）直接识别图片中的 IT 日语；亦可在其他 App 选中日语文本经系统划词菜单（`ACTION_PROCESS_TEXT`）或系统分享（`ACTION_SEND` 文本/图片）一键带入精解。模型自主判断知识密度并提取高价值词条（上限随模型自动适配 8–15 张），统一经双语审卡弹窗预览勾选后再入库。
 - **模型自适应大批量制卡 & 5+溢流缓冲**：已移除低效的 1/3 张选项，单次批量按当前所选 Gemini 模型与 `outputTokenLimit` 自动适配（`5/8/10`、`5/8/12`、`5/10/15`、`5/10/20`），单次调用即可最大化产出：今日页生成超过 5 张时**前 5 张直入今日即学、余量自动进入 AI 通勤缓冲池**，设置页预缓存亦自动按模型上限拉满；并支持一键生成「AI 今日小结」（基于卡片状态指纹缓存，离线自动降级为本地重点清单）与日语激励金句朗读。
 
 ### 3. 沉浸式大视口闪卡、主动回忆、个人备注与物理手势
@@ -29,12 +29,12 @@
 - **内置离线神经日语语音 + 按需云端 AI 语音（彻底脱离系统日语包）**：APK 已内置 **1,123 条 `ja-JP-NanamiNeural` 神经日语真人 `.m4a` 音频（12.68 MB，覆盖原 549 内置词卡 + 16 示例卡 + 试听句）**，完全断网也能零延迟秒播；新增 451 词及粘贴原文生成的卡片按需直连 **Gemini 原生真人日语**（复用 BYOK Key，播过一次自动永久离线缓存）或**免 Key 云端日语**实时流式播报（不占本机离线缓存），支持三档变速不变调（0.78×/0.92×/1.05×）与背景音闪避。
 
 ### 4. 轻量 SRS 遗忘曲线、桌面小组件与数据自主掌控
-- **艾宾浩斯 SRS 排期 & 错题本**：掌握后按 `1 → 3 → 7 → 14 → 30 → 60` 天动态推算下次复习日，答错随堂自测自动累计错题并立即到期；今日页与历史页均提供到期提醒横幅，一键启动 SRS 到期专享划卡/滑页复习。
+- **艾宾浩斯 SRS 柔和排期、学习洞察 & 智能提醒**：掌握后按 `1 → 3 → 7 → 14 → 30 → 60` 天动态推算下次复习日，答错随堂自测采用柔和阶梯降级（避免长期记录直接归零）并立即到期；趋势弹窗升级为「近 7 天 / 学习洞察」双视图（覆盖四大 IT 职场场景掌握分布、未来 7 天 SRS 到期负荷预测与 Top-5 高频错题一键直达）；`AlarmManager` 每日提醒支持「今日达标静默免打扰」及点击直达「到期 SRS 专享复习」。
 - **重点词汇收藏夹 & 历史三维筛选**：闪卡与历史列表均支持星标收藏与专享复习；历史复习页支持「状态（全部 / 到期复习 / 错题本 / 待复习 / 已掌握）× 四大 IT 职场场景 × 关键词（含个人备注）」实时多维检索。
 - **零依赖原生自适应桌面小组件 & 长按图标快捷方式**：单组件支持拖拽自由切换 `2×2` / `4×2` / `4×3+` 三档版式，内置「和纸微光 / 轻透磨砂 / 纯净高对比」3 种外观质感与「智能 / 到期 / 收藏 / 错题」4 种词源队列，支持在桌面原地完成「主动回忆遮罩点按揭晓」「一键 `✓ 已掌握`（直写 SRS）」「`★` 星标收藏」「离线真人发音」与「上下换词」；设置页内置带实时预览的一键添加到桌面工坊及手动指引；长按桌面应用图标即可直出「快捷抽卡 / 原文解析 / 添加小部件」三项快捷入口。
 - **最新 Gemini Flash/4 模型、实时拉取与免费额度追踪**：预设当前有效的 `gemini-3.8-flash`（默认）、`gemini-3.5-flash-lite`、`gemini-3.6-flash`、`gemini-4-hydrogen`、`gemini-4-neon`（自动迁移已停服旧模型），支持手填自定义模型 ID 与一键联网拉取账号真实可用模型；内置按太平洋时间午夜重置的每日免费额度统计与提醒（支持手动调整上限与 `429` 自动校准）。
 - **简体中文 / 日本語 界面多语言即时切换**：在设置页「显示与语言」支持 `跟随系统 / 简体中文 / 日本語` 三态实时热切换，覆盖全应用界面、弹窗、通知与桌面小组件，同时保留闪卡释义、逻辑剖析与 AI 讲解为中文。
-- **本地可见文件夹自动备份与智能合并（零账号 · 不含 API Key）**：在「设置 → 备份与同步」通过系统 SAF 绑定任意本地可见文件夹（无需登录或申请全盘存储权限），支持启动/回前台自动合并、词库与设置变更后 4 秒防抖自动落盘及两代滚动快照（`latest` + `prev` 自动容灾），严格排除 API Key，可自由搭配 Syncthing / DriveSync / 坚果云或 USB 换机迁移；同时保留手动 JSON 一键导出与去重合并导入、折叠式 7 日趋势图、`AlarmManager` 每日学习提醒及全应用统一的两级危险操作确认弹窗。
+- **本地可见文件夹自动备份与智能合并（零账号 · 不含 API Key）**：在「设置 → 备份与同步」通过系统 SAF 绑定任意本地可见文件夹（无需登录或申请全盘存储权限），支持启动/回前台自动合并、词库与设置变更后 4 秒防抖自动落盘及两代滚动快照（`latest` + `prev` 自动容灾），严格排除 API Key，可自由搭配 Syncthing / DriveSync / 坚果云或 USB 换机迁移；同时保留手动 JSON 一键导出与去重合并导入及全应用统一的两级危险操作确认弹窗。
 
 ---
 
@@ -102,14 +102,14 @@ cd it-jp-cards-android
         ├── MainActivity.kt              # 入口、Edge-to-Edge、主题联动、无顶栏 Scaffold、底栏零残影切换
         ├── model/                       # StudyCard、CardQuiz、StudyScenario、DeckCatalogEntry 等不可变模型
         ├── viewmodel/                   # StudyViewModel 与 StudyUiState
-        ├── data/                        # GeminiApiClient、CardStorage、LocalFolderSyncStorage/Codec、OfflineCardRepository、NetworkMonitor 等
+        ├── data/                        # GeminiApiClient（含多模态识图）、ImagePayloadEncoder、CardStorage、LocalFolderSyncStorage/Codec、OfflineCardRepository、NetworkMonitor 等
         ├── tts/                         # CloudJapaneseTtsClient & JapaneseTtsManager 五级混合日语语音引擎
-        ├── reminder/                    # 每日提醒调度、广播接收与通知渠道
-        ├── widget/                      # 零依赖原生三档自适应桌面小组件、离线发音器与长按快捷方式解析（DailyStudyWidgetProvider 等）
+        ├── reminder/                    # 每日提醒调度、实时快照评估广播接收、达标免打扰与到期直达通知
+        ├── widget/                      # 零依赖原生三档自适应桌面小组件、离线发音器与长按/外部分享深链解析（DailyStudyWidgetProvider 等）
         └── ui/
             ├── theme/                   # Color、Theme、Type、ScenarioStyle、AppMotion
             ├── screens/                 # TodayCardsScreen、FavoritesScreen、HistoryScreen、DeckBrowserScreen、SettingsScreen
-            └── components/              # FlashcardView、SwipeableMarkCard、KanaTogglePill（含主动回忆开关）、SettingsComponents、DangerousActionDialog 等
+            └── components/              # FlashcardView、SwipeableMarkCard、KanaTogglePill、WeeklyTrendChart、LearningInsightsSection、SettingsComponents、DangerousActionDialog 等
 ```
 
 ---

@@ -26,6 +26,7 @@ data class AppSettings(
     val reminderEnabled: Boolean = false,
     val reminderHour: Int = 20,
     val reminderMinute: Int = 0,
+    val reminderSkipWhenCompleted: Boolean = true,
     val themeMode: AppThemeMode = AppThemeMode.SYSTEM,
     val appLanguage: AppLanguage = AppLanguage.SYSTEM,
     val fontScale: ReadingFontScale = ReadingFontScale.STANDARD,
@@ -102,6 +103,7 @@ class SettingsStorage(context: Context) {
             reminderEnabled = prefs.getBoolean(KEY_REMINDER_ENABLED, false),
             reminderHour = hour,
             reminderMinute = minute,
+            reminderSkipWhenCompleted = prefs.getBoolean(KEY_REMINDER_SKIP_COMPLETED, true),
             themeMode = AppThemeMode.fromNameOrDefault(prefs.getString(KEY_THEME_MODE, null)),
             appLanguage = AppLanguage.fromNameOrDefault(prefs.getString(KEY_APP_LANGUAGE, null)),
             fontScale = ReadingFontScale.fromNameOrDefault(prefs.getString(KEY_FONT_SCALE, null)),
@@ -161,6 +163,7 @@ class SettingsStorage(context: Context) {
             .putBoolean(KEY_REMINDER_ENABLED, synced.reminderEnabled)
             .putInt(KEY_REMINDER_HOUR, synced.reminderHour.coerceIn(0, 23))
             .putInt(KEY_REMINDER_MINUTE, synced.reminderMinute.coerceIn(0, 59))
+            .putBoolean(KEY_REMINDER_SKIP_COMPLETED, synced.reminderSkipWhenCompleted)
             .putLong(KEY_SETTINGS_UPDATED_AT, updatedAtMillis.coerceAtLeast(0L))
             .apply()
     }
@@ -296,6 +299,13 @@ class SettingsStorage(context: Context) {
         prefs.edit()
             .putInt(KEY_REMINDER_HOUR, hour.coerceIn(0, 23))
             .putInt(KEY_REMINDER_MINUTE, minute.coerceIn(0, 59))
+            .putLong(KEY_SETTINGS_UPDATED_AT, System.currentTimeMillis())
+            .apply()
+    }
+
+    fun saveReminderSkipWhenCompleted(enabled: Boolean) {
+        prefs.edit()
+            .putBoolean(KEY_REMINDER_SKIP_COMPLETED, enabled)
             .putLong(KEY_SETTINGS_UPDATED_AT, System.currentTimeMillis())
             .apply()
     }
@@ -458,6 +468,7 @@ class SettingsStorage(context: Context) {
         const val KEY_REMINDER_ENABLED = "daily_reminder_enabled"
         const val KEY_REMINDER_HOUR = "daily_reminder_hour"
         const val KEY_REMINDER_MINUTE = "daily_reminder_minute"
+        const val KEY_REMINDER_SKIP_COMPLETED = "daily_reminder_skip_completed"
         const val KEY_THEME_MODE = "app_theme_mode"
         const val KEY_APP_LANGUAGE = "app_language"
         const val KEY_FONT_SCALE = "reading_font_scale"

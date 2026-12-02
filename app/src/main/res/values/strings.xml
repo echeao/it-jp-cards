@@ -961,4 +961,46 @@
     <string name="toast_widget_pin_requested">已向系统发起添加小部件请求，请在弹窗中确认</string>
     <string name="toast_widget_pinned_success">桌面小部件已成功添加到主屏幕</string>
     <string name="toast_widget_pin_unsupported">当前桌面不支持应用内一键固定，请按下方指引长按桌面添加</string>
+
+    <!-- Batch 1: External Share / Process Text / Image AI Card Extraction -->
+    <string name="share_action_extract_label">提取为 IT 日语词卡</string>
+    <string name="share_action_image_label">识图提取 IT 日语词卡</string>
+    <string name="process_text_extract_label">IT 日语制卡</string>
+    <string name="generator_pick_image_cta">从截屏 / 相册选图 AI 识词</string>
+    <string name="shimmer_analyzing_image">正在用 %1$s 识别截图并提炼词卡…</string>
+    <string name="toast_shared_text_loaded">已载入分享文本，可直接点击 AI 智能提词</string>
+    <string name="toast_image_no_terms_found">图片中未识别到明显的 IT 日语词条，可换一张更清晰的截图重试</string>
+    <string name="toast_image_read_failed">无法读取所选图片，请重新选择截屏或照片</string>
+    <string name="toast_image_offline">当前处于离线状态，图片 AI 识词需联网后使用</string>
+    <string name="toast_image_need_api_key">图片 AI 识词需先在设置中配置 Gemini API Key</string>
+
+    <!-- Batch 1: Smart Daily Reminders & Due Review Deep Link -->
+    <string name="notification_test_prefix">[测试] </string>
+    <string name="notification_body_due_streak">已有 %1$d 张词卡到期复习 · 当前连续学习 %2$d 天，别让连击中断！</string>
+    <string name="notification_body_due_pending">有 %1$d 张词卡到期复习，今日还有 %2$d 张待学，点按直达复习队列。</string>
+    <string name="notification_body_due_pending_streak">到期 %1$d 张 · 今日待学 %2$d 张 · 已连续学习 %3$d 天，点按立刻巩固。</string>
+    <string name="notification_title_today_pending">今日还剩 %1$d/%2$d 张日语词卡待完成</string>
+    <string name="notification_body_today_pending">花 2 分钟刷完剩余 %1$d 张，保持每天进步一点点。</string>
+    <string name="notification_body_today_pending_streak">今日还差 %1$d 张即可达标 · 已连续坚持 %2$d 天！</string>
+    <string name="notification_body_completed_preview">今日已掌握 %1$d/%2$d 张且无到期复习（开启免打扰后，真实定时提醒将自动静默跳过）。</string>
+    <string name="notification_body_daily_streak">已连续学习 %1$d 天！打开抽取几张现场高频 IT 日语卡延续连击吧。</string>
+    <string name="dialog_reminder_smart_skip_title">今日达标免打扰</string>
+    <string name="dialog_reminder_smart_skip_sub">今日词卡全部掌握且无 SRS 到期复习时静默跳过</string>
+    <string name="toast_reminder_no_due_today">当前暂无到期复习词卡，已为你切回今日学习</string>
+    <string name="toast_reminder_smart_skip_enabled">已开启今日达标免打扰</string>
+    <string name="toast_reminder_smart_skip_disabled">已关闭达标免打扰，每日按时发送提醒</string>
+
+    <!-- Batch 1: Dual-View Trend & Learning Insights -->
+    <string name="weekly_tab_trend">近 7 天</string>
+    <string name="weekly_tab_insights">学习洞察</string>
+    <string name="insights_metric_total_cards">累计词卡</string>
+    <string name="insights_metric_mastery_rate">总掌握率</string>
+    <string name="insights_metric_active_days">活跃天数</string>
+    <string name="insights_scenario_title">四大职场场景掌握分布</string>
+    <string name="insights_scenario_due_suffix">到期 %1$d</string>
+    <string name="insights_forecast_title">未来 7 天 SRS 复习负荷</string>
+    <string name="insights_forecast_total_badge">共 %1$d 张</string>
+    <string name="insights_mistakes_title">高频易错词 Top 5</string>
+    <string name="insights_mistakes_empty">暂无易错词记录，测验正确率非常稳健</string>
+    <string name="insights_mistake_count_badge">错×%1$d</string>
 </resources>

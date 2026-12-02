@@ -436,6 +436,149 @@ class GeminiApiClient {
         }
     }
 
+    /**
+     * Multimodal extraction from a screenshot or photo of Japanese IT specifications, PR comments,
+     * Teams/Slack messages, or error screens via Gemini inlineData (zero extra OCR SDK needed).
+     */
+    suspend fun generateCardsFromImage(
+        apiKey: String,
+        modelName: String,
+        imageBase64: String,
+        mimeType: String = "image/jpeg",
+        optionalHintText: String = "",
+        scenario: StudyScenario,
+        maxCards: Int = GeminiModelOptions.resolveBatchProfile(modelName).maxPasteExtractCards,
+        recentLearnedTerms: List<String>,
+        language: ResolvedAppLanguage = ResolvedAppLanguage.ZH,
+        readTimeoutMs: Int = GeminiModelOptions.resolveBatchProfile(modelName).readTimeoutMs(maxCards),
+    ): Result<List<StudyCard>> = withContext(Dispatchers.IO) {
+        val isJa = language == ResolvedAppLanguage.JA
+        val trimmedKey = apiKey.trim()
+        if (trimmedKey.isEmpty()) {
+            return@withContext Result.failure(
+                IllegalArgumentException(
+                    if (isJa) "先に「設定」で Gemini APIキーを入力して保存してください"
+                    else "请先在「设置 / 备份」页面填写并保存 Gemini API Key",
+                ),
+            )
+        }
+        val cleanedBase64 = imageBase64.trim()
+        if (cleanedBase64.isEmpty()) {
+            return@withContext Result.failure(
+                IllegalArgumentException(
+                    if (isJa) "画像データの読み込みに失敗しました。別の画像でお試しください"
+                    else "图片数据为空，请重新选择清晰的截图或照片",
+                ),
+            )
+        }
+
+        val safeMaxCards = maxCards.coerceIn(1, GeminiModelOptions.MAX_BATCH_COUNT)
+        val payload = buildImageRequestPayload(
+            imageBase64 = cleanedBase64,
+            mimeType = mimeType.ifBlank { "image/jpeg" },
+            optionalHintText = optionalHintText.trim().take(400),
+            scenario = scenario,
+            maxCards = safeMaxCards,
+            recentLearnedTerms = recentLearnedTerms.take(MAX_AVOID_TERMS),
+        )
+
+        executeGenerateContent(
+            apiKey = trimmedKey,
+            modelName = modelName,
+            payload = payload,
+            language = language,
+            readTimeoutMs = readTimeoutMs.coerceAtLeast(75_000),
+            networkErrorMsg = if (isJa) "ネットワークに接続できません。オンライン接続後に画像を解析してください" else "无法连接网络，请检查网络连接后再识图解析",
+            timeoutErrorMsg = if (isJa) "画像解析がタイムアウトしました。文字が鮮明な画像で再試行してください" else "识图解析超时，请裁切清晰区域或稍后重试",
+            httpFallbackPrefix = if (isJa) "画像解析失敗" else "识图解析失败",
+            genericFallbackMsg = if (isJa) "画像の解析に失敗しました。再試行してください" else "识图解析失败，请稍后重试",
+        ).mapCatching { responseText ->
+            CardJsonCodec.parseGeminiResponseBody(
+                responseBody = responseText,
+                defaultCategory = if (scenario == StudyScenario.MIXED) "仕様書読解" else scenario.shortLabel,
+                language = language,
+            )
+        }
+    }
+
+    internal fun buildImageRequestPayload(
+        imageBase64: String,
+        mimeType: String,
+        optionalHintText: String,
+        scenario: StudyScenario,
+        maxCards: Int,
+        recentLearnedTerms: List<String>,
+    ): JSONObject {
+        val avoidListText = if (recentLearnedTerms.isEmpty()) {
+            "暂无"
+        } else {
+            recentLearnedTerms.joinToString(separator = "、")
+        }
+        val categoryHint = if (scenario == StudyScenario.MIXED) {
+            "请根据图片语境自动归类为以下标签之一：仕様書読解、コードコメント・設計書、障害報告・原因分析、Teams 仕様確認。"
+        } else {
+            "category 优先归类为「${scenario.shortLabel}」（若图片内容明显属于其他四大场景也可如实标注）。"
+        }
+        val extraHintBlock = if (optionalHintText.isNotBlank()) {
+            "\n【用户补充关注点】\n$optionalHintText\n"
+        } else {
+            ""
+        }
+
+        val prompt = """
+            你是一位深耕日本 IT 现场的资深双语技术导师。用户上传了一张实际工作中的日语截图或照片（可能是仕様書、代码注释、PR 评审、障害排查日志、Teams/Slack 对话或白板笔记）。
+            请你先精准识读图片中的日语文字，再自主判断信息密度，挑出真正值得收入个人词库的核心 IT 日语词条/句型并制卡（生成后将由用户逐张勾选保留）。
+            $extraHintBlock
+            【识图与智能制卡要求】
+            1. 数量由你自主判断（严禁凑数，上限不超过 $maxCards 张）：
+               - 图中仅有少量关键表达：精准生成 1~3 张深度卡片，严禁编造图片中未出现的内容。
+               - 图中包含完整条款、聊天记录或错误排查文档：自主提取最具实战价值的边界词、自他动词、技术惯用搭配与职场委婉表达，按重要度排序，上限 $maxCards 张。
+               - 批内所有 target_term 必须完全互异；若图片中几乎无日语文本，也请尽量提取其中核心技术日英术语或返回空数组。
+            2. 避重参考（图中明确出现的关键核心词可照常提取供用户自行决定是否保留）：$avoidListText
+            3. 场景分类：$categoryHint
+            4. 每张卡片的精细标准：
+               - target_term：从图片精准识别提取的核心日语词条、技术术语或句型结构。
+               - kana_reading：准确的纯假名读音（便于 TTS 朗读）。
+               - meaning_cn：结合图片上下文的精准中文技术/职场释义。
+               - example_sentence：优先直接摘取或微调精炼图片中的真实原句（确保包含 target_term）；若图中仅有碎片词条，则构造 1 句地道日本 IT 现场例句。
+               - example_kana：example_sentence 的完整假名读音。
+               - example_translation：example_sentence 的准确中文翻译。
+               - logic_breakdown：紧扣图片上下文深度剖析含义、逻辑边界、职场潜台词或开发踩坑点（60~150字，高信噪比）。
+               - quiz：1 道围绕该词条实战辨析的三选一题目，correct_index 随机分布于 0/1/2，并附清晰 explanation。
+            5. 严格输出符合 responseSchema 的合法 JSON 对象，顶层键为 "cards"。
+        """.trimIndent()
+
+        val generationConfig = JSONObject().apply {
+            put("responseMimeType", "application/json")
+            put("responseSchema", buildCardsResponseSchema())
+            put("temperature", 0.4)
+        }
+
+        val parts = JSONArray()
+            .put(JSONObject().put("text", prompt))
+            .put(
+                JSONObject().put(
+                    "inlineData",
+                    JSONObject().apply {
+                        put("mimeType", mimeType)
+                        put("data", imageBase64)
+                    },
+                ),
+            )
+
+        val contents = JSONArray().put(
+            JSONObject().apply {
+                put("role", "user")
+                put("parts", parts)
+            },
+        )
+
+        return JSONObject().apply {
+            put("contents", contents)
+            put("generationConfig", generationConfig)
+        }
+    }
+
     private fun buildCardsResponseSchema(): JSONObject {
         val quizSchema = JSONObject().apply {
             put("type", "OBJECT")

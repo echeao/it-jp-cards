@@ -24,7 +24,7 @@
   ```bash
   gradle :app:assembleDebug
   ```
-- **运行本地 JVM 单元测试与 Robolectric 测试**（含 `ExampleUnitTest`、`FuriganaAlignerUnitTest`、`FuriganaUiTest`、`LocalizationUnitTest`、`GeminiModelAndQuotaUnitTest`、`BuiltInDeckIntegrityUnitTest`、`LocalFolderSyncUnitTest`、`DesktopWidgetAndShortcutTest`、`ExampleRobolectricTest`、`OfflineCardRepositoryTest`、`CloudTtsAndCodecTest`、`StudyViewModelTest`、`SettingsAndMotionUiTest`）：
+- **运行本地 JVM 单元测试与 Robolectric 测试**（含 `ExampleUnitTest`、`BatchOneLogicUnitTest`、`BatchOneEnhancementsTest`、`FuriganaAlignerUnitTest`、`FuriganaUiTest`、`LocalizationUnitTest`、`GeminiModelAndQuotaUnitTest`、`BuiltInDeckIntegrityUnitTest`、`LocalFolderSyncUnitTest`、`DesktopWidgetAndShortcutTest`、`ExampleRobolectricTest`、`OfflineCardRepositoryTest`、`CloudTtsAndCodecTest`、`StudyViewModelTest`、`SettingsAndMotionUiTest`）：
   ```bash
   gradle :app:testDebugUnitTest
   # 离线容器下可单独运行零网络依赖的纯 JVM 单测：
@@ -117,11 +117,13 @@ python3 scripts/generate_bundled_audio.py --engine edge --edge-voice ja-JP-Nanam
 - `today_progress_text` — 极简顶行 `今日 x/y` 进度文字
 - `weekly_trend_toggle_header`、`weekly_mastered_badge` — 顶行七日趋势触发胶囊与周掌握计数（点击弹出底部弹窗）
 - `weekly_trend_chart`、`weekly_trend_inspected_label`、`weekly_day_ring_0..6` — 七日学习趋势底部弹窗主体、明细胶囊与 7 日进度环
+- `trend_sheet_tab_segmented`、`trend_sheet_tab_trend`、`trend_sheet_tab_insights` — 趋势底部弹窗顶部「近 7 天 / 学习洞察」分段切换器
+- `learning_insights_panel`、`insights_scenario_section`、`insights_srs_forecast_section`、`insights_top_mistakes_section`、`insights_mistake_item_<cardId>` — 学习洞察面板、场景掌握分布、未来 7 天 SRS 到期负荷预测与高频错题直达卡片
 - `toggle_generator_button` — 顶行 `抽卡` 主胶囊（呼出抽卡底部弹窗）
 - `generator_panel`、`generator_mode_segmented`、`generator_mode_offline_draw`、`generator_mode_paste_analyze`
 - `scenario_dropdown`、`batch_count_segmented`、`batch_count_<5|8|10|12|15|20>`（按所选模型档位动态渲染，已移除 `1`/`3`）、`generator_batch_tier_hint`
 - `offline_draw_primary_button`、`generate_cards_button`、`generator_ai_quota_strip`、`today_open_deck_browser_button`、`goto_settings_inline_button`
-- `paste_source_input`、`clear_paste_source_button`、`paste_auto_mode_hint`（已移除手动张数选择器 `paste_extract_count_segmented`）、`auto_favorite_pasted_switch`、`extract_from_text_button`
+- `paste_source_input`、`clear_paste_source_button`、`paste_auto_mode_hint`（已移除手动张数选择器 `paste_extract_count_segmented`）、`auto_favorite_pasted_switch`、`extract_from_text_button`、`pick_image_extract_button`（粘贴模式下零权限 Photo Picker 截屏识图制卡按钮）
 - `today_initial_loading_placeholder` — 初始读盘兜底静谧文具占位卡片（`isLoadingInitial == true` 时替代空态渲染）
 - `empty_draw_offline_button`、`empty_goto_settings_button` — 空状态主抽卡与配置入口按钮
 - `today_cards_pager` — `HorizontalPager` 容器
@@ -191,7 +193,7 @@ python3 scripts/generate_bundled_audio.py --engine edge --edge-voice ja-JP-Nanam
   - `settings_maintenance_screen`、`maintenance_back_button`、`offline_prefetch_card`、`builtin_inventory_tile`、`custom_inventory_tile`、`prefetch_inventory_tile`、`builtin_remaining_count_text`、`custom_deck_remaining_count_text`、`prefetch_queue_count_text`、`prefetch_offline_button`、`import_offline_deck_button`
   - `sample_data_card`、`load_sample_data_button`、`test_reminder_button`
   - `maintenance_danger_zone_card`、`clear_prefetch_queue_button`、`clear_tts_cache_button`、`clear_custom_deck_button`、`clear_all_cards_button`
-- **选时弹窗与统一危险操作弹窗**：`reminder_time_picker_dialog`、`confirm_reminder_time_button`、`clear_api_key_dialog`、`confirm_clear_api_key_button`、`unbind_sync_folder_dialog`、`confirm_unbind_sync_folder_button`、`clear_tts_cache_dialog`、`confirm_clear_tts_cache_button`、`clear_custom_deck_dialog`、`confirm_clear_custom_deck_button`、`clear_prefetch_queue_dialog`、`confirm_clear_prefetch_queue_button`、`clear_all_cards_dialog`、`confirm_clear_all_cards_button`、`danger_dialog_cancel_button`、`danger_dialog_acknowledge_checkbox`
+- **选时弹窗与统一危险操作弹窗**：`reminder_time_picker_dialog`、`reminder_smart_skip_switch`（今日达标免打扰开关）、`confirm_reminder_time_button`、`clear_api_key_dialog`、`confirm_clear_api_key_button`、`unbind_sync_folder_dialog`、`confirm_unbind_sync_folder_button`、`clear_tts_cache_dialog`、`confirm_clear_tts_cache_button`、`clear_custom_deck_dialog`、`confirm_clear_custom_deck_button`、`clear_prefetch_queue_dialog`、`confirm_clear_prefetch_queue_button`、`clear_all_cards_dialog`、`confirm_clear_all_cards_button`、`danger_dialog_cancel_button`、`danger_dialog_acknowledge_checkbox`
 
 ---
 

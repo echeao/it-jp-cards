@@ -1,5 +1,9 @@
 package com.example.ui.screens
 
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
@@ -121,6 +125,9 @@ fun TodayCardsScreen(
     onSetAutoFavoritePastedCards: (Boolean) -> Unit,
     onGenerateCards: () -> Unit,
     onExtractCardsFromPastedText: () -> Unit,
+    onExtractCardsFromImageUri: (Uri) -> Unit = {},
+    onSystemPickerUnavailable: () -> Unit = {},
+    onOpenMistakeCard: (String) -> Unit = {},
     onDrawOfflineCards: () -> Unit,
     onSpeakJapanese: (String) -> Unit,
     onSelectQuizOption: (cardId: String, optionIndex: Int) -> Unit,
@@ -150,6 +157,14 @@ fun TodayCardsScreen(
     val reducedMotion = LocalReducedMotion.current
     val reviewingCard = uiState.reviewingHistoryCard
     val isDarkSurface = MaterialTheme.colorScheme.surface.luminance() < 0.5f
+
+    val pickImageLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia(),
+    ) { uri ->
+        if (uri != null) {
+            onExtractCardsFromImageUri(uri)
+        }
+    }
 
     Box(
         modifier = modifier.fillMaxSize(),
@@ -564,6 +579,7 @@ fun TodayCardsScreen(
                                             batchCount = uiState.effectiveBatchCount,
                                             modelName = uiState.modelName,
                                             isPasteAnalysis = uiState.isGeneratingFromPaste,
+                                            isImageAnalysis = uiState.isGeneratingFromImage,
                                         )
                                     }
                                 }
@@ -768,6 +784,15 @@ fun TodayCardsScreen(
                 onSetAutoFavoritePastedCards = onSetAutoFavoritePastedCards,
                 onGenerate = onGenerateCards,
                 onExtractFromPastedText = onExtractCardsFromPastedText,
+                onPickImageForExtraction = {
+                    runCatching {
+                        pickImageLauncher.launch(
+                            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
+                        )
+                    }.onFailure {
+                        onSystemPickerUnavailable()
+                    }
+                },
                 onDrawOffline = onDrawOfflineCards,
                 onOpenDeckBrowser = onOpenDeckBrowser,
                 onGoToSettings = onGoToSettings,
@@ -798,6 +823,11 @@ fun TodayCardsScreen(
                 stats = uiState.lastSevenDaysStats,
                 weeklyMasteredCount = uiState.weeklyMasteredCount,
                 weeklyStreakDays = uiState.weeklyStreakDays,
+                insights = uiState.learningInsights,
+                onOpenMistakeCard = { cardId ->
+                    onToggleTrendExpanded()
+                    onOpenMistakeCard(cardId)
+                },
                 onDismiss = onToggleTrendExpanded,
             )
         }

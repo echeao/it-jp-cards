@@ -61,12 +61,25 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.annotation.StringRes
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.platform.LocalContext
 import com.example.R
 import com.example.model.DailyLearningStat
+import com.example.model.LearningInsightsSnapshot
 import com.example.ui.theme.AppMotion
 import com.example.ui.theme.LocalReducedMotion
 import com.example.ui.theme.MonoCounterStyle
 import java.util.Locale
+
+private enum class TrendSheetTab(@StringRes val labelRes: Int) {
+    TREND(R.string.weekly_tab_trend),
+    INSIGHTS(R.string.weekly_tab_insights),
+}
 
 @Composable
 fun WeeklyTrendChip(
@@ -186,12 +199,16 @@ fun WeeklyTrendBottomSheet(
     stats: List<DailyLearningStat>,
     weeklyMasteredCount: Int,
     weeklyStreakDays: Int,
+    insights: LearningInsightsSnapshot = LearningInsightsSnapshot(),
+    onOpenMistakeCard: (String) -> Unit = {},
     onDismiss: () -> Unit,
 ) {
     if (stats.isEmpty()) return
 
+    val context = LocalContext.current
     val reducedMotion = LocalReducedMotion.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    var activeTab by rememberSaveable { mutableStateOf(TrendSheetTab.TREND) }
     var selectedDayIndex by remember { mutableIntStateOf(-1) }
     val inspectedDay = stats.getOrNull(selectedDayIndex)
 
@@ -263,31 +280,33 @@ fun WeeklyTrendBottomSheet(
         SettingsSheetContainer(
             title = stringResource(R.string.weekly_sheet_title),
             trailingAction = {
-                val badgeText = if (inspectedDay != null) {
-                    "${inspectedDay.shortDate} · ${inspectedDay.masteredCount}/${inspectedDay.totalCount}"
-                } else {
-                    stringResource(R.string.weekly_sheet_tap_hint)
-                }
-                Surface(
-                    shape = RoundedCornerShape(10.dp),
-                    color = badgeContainerColor,
-                    contentColor = badgeContentColor,
-                ) {
-                    AnimatedContent(
-                        targetState = badgeText,
-                        transitionSpec = {
-                            fadeIn(tween(150, easing = AppMotion.EmphasizedDecelerate)) togetherWith
-                                fadeOut(tween(90, easing = AppMotion.EmphasizedAccelerate))
-                        },
-                        label = "weekly_inspected_badge_text",
-                    ) { label ->
-                        Text(
-                            text = label,
-                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium),
-                            modifier = Modifier
-                                .padding(horizontal = 9.dp, vertical = 4.dp)
-                                .testTag("weekly_trend_inspected_label"),
-                        )
+                if (activeTab == TrendSheetTab.TREND) {
+                    val badgeText = if (inspectedDay != null) {
+                        "${inspectedDay.shortDate} · ${inspectedDay.masteredCount}/${inspectedDay.totalCount}"
+                    } else {
+                        stringResource(R.string.weekly_sheet_tap_hint)
+                    }
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = badgeContainerColor,
+                        contentColor = badgeContentColor,
+                    ) {
+                        AnimatedContent(
+                            targetState = badgeText,
+                            transitionSpec = {
+                                fadeIn(tween(150, easing = AppMotion.EmphasizedDecelerate)) togetherWith
+                                    fadeOut(tween(90, easing = AppMotion.EmphasizedAccelerate))
+                            },
+                            label = "weekly_inspected_badge_text",
+                        ) { label ->
+                            Text(
+                                text = label,
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium),
+                                modifier = Modifier
+                                    .padding(horizontal = 9.dp, vertical = 4.dp)
+                                    .testTag("weekly_trend_inspected_label"),
+                            )
+                        }
                     }
                 }
             },
@@ -295,9 +314,37 @@ fun WeeklyTrendBottomSheet(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .testTag("weekly_trend_chart"),
-                verticalArrangement = Arrangement.spacedBy(14.dp),
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
+                StationerySegmentedControl(
+                    options = TrendSheetTab.entries,
+                    selectedOption = activeTab,
+                    labelFor = { context.getString(it.labelRes) },
+                    tagFor = { "trend_sheet_tab_${it.name.lowercase()}" },
+                    onSelect = { activeTab = it },
+                    modifier = Modifier.testTag("trend_sheet_tab_segmented"),
+                )
+
+                AnimatedContent(
+                    targetState = activeTab,
+                    transitionSpec = {
+                        AppMotion.hierarchicalTransform(
+                            isForward = targetState.ordinal >= initialState.ordinal,
+                            reducedMotion = reducedMotion,
+                        )
+                    },
+                    modifier = Modifier.clipToBounds(),
+                    label = "trend_sheet_tab_content",
+                ) { tab ->
+                    when (tab) {
+                        TrendSheetTab.TREND -> {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("weekly_trend_chart"),
+                                verticalArrangement = Arrangement.spacedBy(14.dp),
+                            ) {
                 // 3-column calm stationery summary metrics
                 Surface(
                     shape = RoundedCornerShape(16.dp),
@@ -450,6 +497,17 @@ fun WeeklyTrendBottomSheet(
                                         .testTag("weekly_day_ring_$index"),
                                 )
                             }
+                        }
+                    }
+                }
+                            }
+                        }
+
+                        TrendSheetTab.INSIGHTS -> {
+                            LearningInsightsSection(
+                                insights = insights,
+                                onOpenMistakeCard = onOpenMistakeCard,
+                            )
                         }
                     }
                 }

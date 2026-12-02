@@ -290,6 +290,9 @@ fun ItJapaneseCardsApp(
                 is LauncherDeepLink.OpenCard -> viewModel.openCardFromWidget(deepLink.cardId)
                 LauncherDeepLink.OpenQuickDraw -> viewModel.openQuickDrawFromShortcut()
                 LauncherDeepLink.OpenPasteAnalyze -> viewModel.openPasteAnalyzeFromShortcut()
+                is LauncherDeepLink.OpenPasteWithText -> viewModel.openPasteWithSharedText(deepLink.text)
+                is LauncherDeepLink.OpenImageAnalyze -> viewModel.openImageAnalyzeFromShare(deepLink.imageUriString)
+                LauncherDeepLink.OpenDueReview -> viewModel.openDueReviewFromNotification()
                 LauncherDeepLink.RequestPinWidget -> {
                     viewModel.openWidgetConfigSheetFromShortcut()
                     triggerPinWidget()
@@ -613,6 +616,13 @@ fun ItJapaneseCardsApp(
                         onSetAutoFavoritePastedCards = viewModel::setAutoFavoritePastedCards,
                         onGenerateCards = viewModel::generateTodayCards,
                         onExtractCardsFromPastedText = viewModel::generateCardsFromPastedText,
+                        onExtractCardsFromImageUri = { uri ->
+                            viewModel.generateCardsFromImageUri(context.contentResolver, uri)
+                        },
+                        onSystemPickerUnavailable = {
+                            viewModel.notifyMessage(context.getString(R.string.toast_system_picker_unavailable))
+                        },
+                        onOpenMistakeCard = viewModel::openHistoryCardForReview,
                         onDrawOfflineCards = viewModel::drawOfflineCards,
                         onSpeakJapanese = ttsManager::speakOrToggle,
                         onSelectQuizOption = viewModel::selectQuizOption,
@@ -727,6 +737,7 @@ fun ItJapaneseCardsApp(
                         },
                         onSetReminderEnabled = viewModel::setReminderEnabled,
                         onSetReminderTime = viewModel::setReminderTime,
+                        onSetReminderSkipWhenCompleted = viewModel::setReminderSkipWhenCompleted,
                         onSendTestReminder = viewModel::sendTestReminderNotification,
                         onNotificationPermissionDenied = {
                             viewModel.notifyMessage(context.getString(R.string.toast_reminder_permission_denied))

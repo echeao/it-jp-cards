@@ -471,6 +471,7 @@ object LocalFolderSyncCodec {
             put("reminder_enabled", settings.reminderEnabled)
             put("reminder_hour", settings.reminderHour.coerceIn(0, 23))
             put("reminder_minute", settings.reminderMinute.coerceIn(0, 59))
+            put("reminder_skip_completed", settings.reminderSkipWhenCompleted)
             put("custom_daily_quota_limits", limitsObj)
         }
     }
@@ -508,6 +509,7 @@ object LocalFolderSyncCodec {
             reminderEnabled = obj.optBoolean("reminder_enabled", false),
             reminderHour = obj.optInt("reminder_hour", 20).coerceIn(0, 23),
             reminderMinute = obj.optInt("reminder_minute", 0).coerceIn(0, 59),
+            reminderSkipWhenCompleted = obj.optBoolean("reminder_skip_completed", true),
             customDailyQuotaLimits = limitsMap,
         )
     }

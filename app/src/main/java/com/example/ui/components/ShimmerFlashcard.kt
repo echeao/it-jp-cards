@@ -43,6 +43,7 @@ fun ShimmerFlashcardSkeleton(
     batchCount: Int,
     modelName: String,
     isPasteAnalysis: Boolean = false,
+    isImageAnalysis: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     val reducedMotion = LocalReducedMotion.current
@@ -106,10 +107,10 @@ fun ShimmerFlashcardSkeleton(
                         .background(shimmerBrush),
                 )
                 Text(
-                    text = if (isPasteAnalysis) {
-                        stringResource(R.string.shimmer_analyzing_paste, modelName)
-                    } else {
-                        stringResource(R.string.shimmer_generating, batchCount, modelName)
+                    text = when {
+                        isImageAnalysis -> stringResource(R.string.shimmer_analyzing_image, modelName)
+                        isPasteAnalysis -> stringResource(R.string.shimmer_analyzing_paste, modelName)
+                        else -> stringResource(R.string.shimmer_generating, batchCount, modelName)
                     },
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.primary,
