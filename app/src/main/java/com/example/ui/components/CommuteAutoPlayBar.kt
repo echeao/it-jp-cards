@@ -6,13 +6,17 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -41,6 +45,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalView
@@ -147,56 +152,66 @@ fun CommuteAutoPlayToggleButton(
         if (isActive) R.string.cd_commute_autoplay_stop else R.string.cd_commute_autoplay_start,
     )
 
-    Surface(
-        onClick = {
-            if (isActive) StationeryHaptics.lightTap(view) else StationeryHaptics.confirm(view)
-            onToggle()
-        },
-        interactionSource = interactionSource,
-        shape = RoundedCornerShape(10.dp),
-        color = containerColor,
-        contentColor = contentColor,
-        border = BorderStroke(0.6.dp, borderColor),
+    // 外层保留 >= 48.dp 触控热区，内层统一 32.dp 可视高度以对齐顶部工具栏其他按钮
+    Box(
+        contentAlignment = Alignment.Center,
         modifier = modifier
-            .minimumInteractiveComponentSize()
+            .heightIn(min = 48.dp)
             .pressScale(interactionSource, pressedScale = 0.94f)
+            .clip(RoundedCornerShape(12.dp))
+            .clickable(
+                interactionSource = interactionSource,
+                indication = null,
+                onClick = {
+                    if (isActive) StationeryHaptics.lightTap(view) else StationeryHaptics.confirm(view)
+                    onToggle()
+                },
+            )
             .semantics { contentDescription = toggleCd }
             .testTag("commute_autoplay_toggle"),
     ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        Surface(
+            shape = RoundedCornerShape(10.dp),
+            color = containerColor,
+            contentColor = contentColor,
+            border = BorderStroke(0.6.dp, borderColor),
+            modifier = Modifier.height(32.dp),
         ) {
-            AnimatedContent(
-                targetState = isActive,
-                transitionSpec = { fadeIn(tween(140)) togetherWith fadeOut(tween(110)) },
-                label = "commute_toggle_icon",
-            ) { active ->
-                if (active) {
-                    StationeryAudioWave(
-                        isPlaying = true,
-                        color = contentColor,
-                        size = 14.dp,
-                    )
-                } else {
-                    Icon(
-                        imageVector = Icons.Rounded.Headphones,
-                        contentDescription = null,
-                        modifier = Modifier.size(14.dp),
-                    )
+            Row(
+                modifier = Modifier.padding(horizontal = 9.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                AnimatedContent(
+                    targetState = isActive,
+                    transitionSpec = { fadeIn(tween(140)) togetherWith fadeOut(tween(110)) },
+                    label = "commute_toggle_icon",
+                ) { active ->
+                    if (active) {
+                        StationeryAudioWave(
+                            isPlaying = true,
+                            color = contentColor,
+                            size = 14.dp,
+                        )
+                    } else {
+                        Icon(
+                            imageVector = Icons.Rounded.Headphones,
+                            contentDescription = null,
+                            modifier = Modifier.size(14.dp),
+                        )
+                    }
                 }
+                Text(
+                    text = stringResource(
+                        if (isActive) R.string.commute_autoplay_active_short else R.string.commute_autoplay_short,
+                    ),
+                    style = MaterialTheme.typography.labelMedium.copy(
+                        fontWeight = if (isActive) FontWeight.SemiBold else FontWeight.Medium,
+                    ),
+                    maxLines = 1,
+                    softWrap = false,
+                )
             }
-            Text(
-                text = stringResource(
-                    if (isActive) R.string.commute_autoplay_active_short else R.string.commute_autoplay_short,
-                ),
-                style = MaterialTheme.typography.labelMedium.copy(
-                    fontWeight = if (isActive) FontWeight.SemiBold else FontWeight.Medium,
-                ),
-                maxLines = 1,
-                softWrap = false,
-            )
         }
     }
 }

@@ -735,16 +735,18 @@ fun FlashcardView(
                             0f
                         }
 
+                        // 顶部平滑透明羽化 + 底部纯白实底，确保引导文案绝不与底层正文重叠
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(36.dp)
+                                .height(50.dp)
                                 .background(
                                     Brush.verticalGradient(
-                                        colors = listOf(
-                                            Color.Transparent,
-                                            surfaceColor.copy(alpha = 0.88f),
-                                            surfaceColor,
+                                        colorStops = arrayOf(
+                                            0.0f to Color.Transparent,
+                                            0.42f to surfaceColor.copy(alpha = 0.94f),
+                                            0.56f to surfaceColor,
+                                            1.0f to surfaceColor,
                                         ),
                                     ),
                                 ),
@@ -762,7 +764,7 @@ fun FlashcardView(
                                 color = Color.Transparent,
                                 contentColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.86f),
                                 modifier = Modifier
-                                    .padding(bottom = 2.dp)
+                                    .padding(bottom = 3.dp)
                                     .pressScale(cueInteraction, pressedScale = 0.95f)
                                     .testTag("scroll_to_quiz_hint"),
                             ) {

@@ -384,6 +384,8 @@ fun TodayCardsScreen(
                                             maxLines = 1,
                                             softWrap = false,
                                         )
+                                        // 标题前缀与数字间保留 2.dp 呼吸空隙，避免贴紧
+                                        Spacer(modifier = Modifier.width(2.dp))
                                         RollingCounterText(
                                             value = masteredToday,
                                             style = MaterialTheme.typography.titleMedium.copy(
@@ -986,22 +988,23 @@ private fun TodayTopActionPill(
             } else {
                 MaterialTheme.colorScheme.onSurfaceVariant
             },
+            // 次级按钮统一 0.6.dp 极细描边，与趋势/盲听胶囊材质一致
             border = if (isPrimary) {
-                BorderStroke(0.6.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.22f))
+                BorderStroke(0.6.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.24f))
             } else {
-                null
+                BorderStroke(0.6.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.42f))
             },
-            modifier = Modifier.height(34.dp),
+            modifier = Modifier.height(32.dp),
         ) {
             Row(
-                modifier = Modifier.padding(horizontal = 10.dp),
+                modifier = Modifier.padding(horizontal = 9.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
             ) {
                 Icon(
                     imageVector = icon,
                     contentDescription = null,
-                    modifier = Modifier.size(15.dp),
+                    modifier = Modifier.size(14.dp),
                 )
                 Text(
                     text = label,
@@ -1055,11 +1058,11 @@ private fun TodayFloatingStudyDock(
             modifier = Modifier
                 .fillMaxWidth()
                 .heightIn(min = 50.dp)
-                .padding(horizontal = 6.dp, vertical = 1.dp),
+                .padding(horizontal = 8.dp, vertical = 1.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
-            // 左侧：翻页导航（< 1/5 >）
+            // 左侧：翻页导航（< 1/5 >），适度收敛箭头宽度以平衡右侧开关组呼吸感
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(0.dp),
@@ -1076,7 +1079,7 @@ private fun TodayFloatingStudyDock(
                         disabledContentColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.28f),
                     ),
                     modifier = Modifier
-                        .size(40.dp)
+                        .width(34.dp)
                         .heightIn(min = 48.dp)
                         .pressScale(prevInteractionSource, pressedScale = 0.90f, enabled = currentPage > 0)
                         .testTag("prev_card_button"),
@@ -1084,7 +1087,7 @@ private fun TodayFloatingStudyDock(
                     Icon(
                         imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowLeft,
                         contentDescription = stringResource(R.string.cd_prev_card),
-                        modifier = Modifier.size(22.dp),
+                        modifier = Modifier.size(20.dp),
                     )
                 }
 
@@ -1130,7 +1133,7 @@ private fun TodayFloatingStudyDock(
                         disabledContentColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.28f),
                     ),
                     modifier = Modifier
-                        .size(40.dp)
+                        .width(34.dp)
                         .heightIn(min = 48.dp)
                         .pressScale(
                             nextInteractionSource,
@@ -1142,7 +1145,7 @@ private fun TodayFloatingStudyDock(
                     Icon(
                         imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
                         contentDescription = stringResource(R.string.cd_next_card),
-                        modifier = Modifier.size(22.dp),
+                        modifier = Modifier.size(20.dp),
                     )
                 }
             }
@@ -1158,7 +1161,7 @@ private fun TodayFloatingStudyDock(
             // 右侧：单手拇指阅读辅助开关组（假名 · 遮罩 · 划卡/滑页）
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(3.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
             ) {
                 KanaTogglePill(
                     showKana = showKana,

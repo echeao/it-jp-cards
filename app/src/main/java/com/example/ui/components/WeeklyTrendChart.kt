@@ -147,9 +147,11 @@ fun WeeklyTrendChip(
             color = containerColor,
             contentColor = contentColor,
             border = BorderStroke(width = 0.6.dp, color = borderColor),
+            // 统一顶部工具栏可视高度为 32.dp，与盲听/小结/抽卡胶囊严格齐平
+            modifier = Modifier.height(32.dp),
         ) {
             Row(
-                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                modifier = Modifier.padding(horizontal = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(3.dp),
             ) {

@@ -138,12 +138,13 @@ fun FuriganaText(
             rubyStyle.copy(color = rubyColor)
         } else {
             val baseSp = if (style.fontSize.isSpecified) style.fontSize.value else 16f
-            val rubySp = (baseSp * 0.45f).coerceIn(9.5f, 13f)
+            // 收敛注音假名字号并附加微负字距，减轻单汉字注音撑开正文造成的断层空白
+            val rubySp = (baseSp * 0.42f).coerceIn(8.5f, 12f)
             style.copy(
                 fontSize = rubySp.sp,
                 lineHeight = (rubySp * 1.15f).sp,
                 fontWeight = FontWeight.Medium,
-                letterSpacing = 0.sp,
+                letterSpacing = (-0.25).sp,
                 color = rubyColor,
             )
         }
@@ -170,7 +171,8 @@ fun FuriganaText(
                 }
                 val rubyGapPx = rubyGap.toPx()
                 val lineGapPx = lineGap.toPx()
-                val rubyHorizontalPadPx = 1.5.dp.toPx()
+                // 极简水平安全边距，防止相邻汉字注音粘连的同时不拉宽正文间距
+                val rubyHorizontalPadPx = 0.5.dp.toPx()
 
                 val measuredAtoms = atoms.map { atom ->
                     val bStyle = if (atom.isHighlighted) highlightedBaseStyle else normalBaseStyle
