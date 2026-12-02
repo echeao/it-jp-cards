@@ -2,6 +2,7 @@ package com.example.tts
 
 import android.content.Context
 import android.util.Base64
+import com.example.data.GeminiRateLimitException
 import com.example.model.GeminiTtsVoice
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
@@ -98,6 +99,24 @@ class CloudJapaneseTtsClient(context: Context) {
     fun findBundledAsset(normalizedText: String): String? {
         if (bundledAssetByKey.isEmpty()) return null
         return bundledAssetByKey[bundledHashKey(normalizedText)]
+    }
+
+    fun isBundledAssetAvailable(normalizedText: String): Boolean =
+        findBundledAsset(normalizedText) != null
+
+    /**
+     * 检查文本是否已具备离线真人语音（命中 APK 内置 m4a 或本地 Gemini WAV 永久缓存，不计免费 MP3）。
+     */
+    fun hasOfflineAudio(
+        normalizedText: String,
+        preferredGeminiVoice: GeminiTtsVoice,
+    ): Boolean {
+        if (isBundledAssetAvailable(normalizedText)) return true
+        return findCachedGeminiClip(
+            normalizedText = normalizedText,
+            preferredGeminiVoice = preferredGeminiVoice,
+            allowOtherGeminiVoiceFallback = true,
+        ) != null
     }
 
     private fun scanBundledAudioAssets(): Map<String, String> {
@@ -264,6 +283,9 @@ class CloudJapaneseTtsClient(context: Context) {
                 )
             } else {
                 lastError = attempt.exceptionOrNull()
+                if (lastError is GeminiRateLimitException) {
+                    break
+                }
             }
         }
 
@@ -368,6 +390,9 @@ class CloudJapaneseTtsClient(context: Context) {
             val body = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
 
             if (code !in 200..299) {
+                if (code == 429) {
+                    throw GeminiRateLimitException("HTTP 429")
+                }
                 throw IllegalStateException("HTTP $code")
             }
 

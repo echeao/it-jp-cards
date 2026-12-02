@@ -550,3 +550,91 @@ enum class WidgetVisualStyle(val label: String) {
             entries.firstOrNull { it.name == name } ?: STATIONERY
     }
 }
+
+/**
+ * 通勤盲听自动连播偏好（仅本机生效，不写入云端/文件夹同步快照）。
+ */
+data class CommuteAutoPlayConfig(
+    val pendingOnly: Boolean = false,
+    val repeatPerCard: Int = 1,
+    val loopDeck: Boolean = false,
+) {
+    val safeRepeatPerCard: Int
+        get() = repeatPerCard.coerceIn(1, 2)
+}
+
+enum class CommuteAutoPlayPhase {
+    IDLE,
+    SPEAKING_TERM,
+    PAUSING_BETWEEN_PARTS,
+    SPEAKING_EXAMPLE,
+    ADVANCING,
+}
+
+/**
+ * AI 单卡重生成的例句、剖析与微测验结果。
+ */
+data class RegeneratedCardContent(
+    val exampleSentence: String,
+    val exampleKana: String,
+    val exampleTranslation: String,
+    val logicBreakdown: String,
+    val quiz: CardQuiz,
+)
+
+/**
+ * 5 个后增 N2-N1 专题包的离线语音覆盖统计（方案 B：按需预缓 Gemini 真人语音）。
+ */
+data class TopicAudioPackSummary(
+    val packId: String,
+    val assetFileName: String,
+    val cardCount: Int,
+    val totalClips: Int,
+    val bundledClips: Int,
+    val cachedGeminiClips: Int,
+) {
+    val coveredClips: Int
+        get() = (bundledClips + cachedGeminiClips).coerceAtMost(totalClips)
+
+    val missingClips: Int
+        get() = (totalClips - coveredClips).coerceAtLeast(0)
+
+    val coverageRatio: Float
+        get() = if (totalClips > 0) (coveredClips.toFloat() / totalClips.toFloat()).coerceIn(0f, 1f) else 1f
+
+    val isFullyCovered: Boolean
+        get() = totalClips > 0 && missingClips == 0
+}
+
+/**
+ * 单个专题包正在执行按需 Gemini TTS 预缓时的实时进度。
+ */
+data class AudioPackPrecacheProgress(
+    val packId: String,
+    val completedClips: Int,
+    val totalClips: Int,
+    val newlyCachedClips: Int = 0,
+    val skippedAlreadyCovered: Int = 0,
+    val currentTerm: String = "",
+    val isCancelling: Boolean = false,
+) {
+    val progressFraction: Float
+        get() = if (totalClips > 0) (completedClips.toFloat() / totalClips.toFloat()).coerceIn(0f, 1f) else 0f
+}
+
+object ExpansionTopicPackIds {
+    const val SRE_INCIDENT_SECURITY = "pack_01_sre_incident_security"
+    const val KATAKANA_TRAPS = "pack_02_it_katakana_traps"
+    const val QA_UAT_RELEASE = "pack_03_qa_uat_release"
+    const val COLLOCATIONS_GRAMMAR = "pack_04_collocations_spec_grammar"
+    const val NEGOTIATION_SES = "pack_05_negotiation_estimate_ses"
+
+    val ORDERED_ASSET_SPECS: List<Pair<String, String>> = listOf(
+        SRE_INCIDENT_SECURITY to "pack_01_sre_incident_security_115.json",
+        KATAKANA_TRAPS to "pack_02_it_katakana_traps_85.json",
+        QA_UAT_RELEASE to "pack_03_qa_uat_release_85.json",
+        COLLOCATIONS_GRAMMAR to "pack_04_collocations_spec_grammar_86.json",
+        NEGOTIATION_SES to "pack_05_negotiation_estimate_ses_80.json",
+    )
+}
+

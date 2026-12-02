@@ -32,6 +32,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.CloudDownload
 import androidx.compose.material.icons.rounded.LibraryBooks
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.Button
@@ -49,6 +50,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -71,12 +73,14 @@ import com.example.data.shortLabelRes
 import com.example.model.DeckCatalogEntry
 import com.example.model.DeckSourceFilter
 import com.example.model.DeckStudyStatusFilter
+import com.example.model.StudyCard
 import com.example.model.StudyScenario
 import com.example.ui.components.DangerLevel
 import com.example.ui.components.DangerousActionConfirmDialog
 import com.example.ui.components.KanaTogglePill
 import com.example.ui.components.MasteryProgressHairline
 import com.example.ui.components.StationeryHaptics
+import com.example.ui.components.TopicAudioPrecacheBottomSheet
 import com.example.ui.components.pressScale
 import com.example.ui.theme.AppMotion
 import com.example.ui.theme.JetBrainsMonoFontFamily
@@ -106,11 +110,16 @@ fun DeckBrowserScreen(
     onToggleFavorite: (cardId: String) -> Unit,
     onSavePersonalNote: (cardId: String, note: String) -> Unit,
     onJumpToAiPasteWithTerm: (String) -> Unit,
+    onRefreshTopicAudioCoverage: () -> Unit = {},
+    onStartTopicPackAudioPrecache: (String) -> Unit = {},
+    onCancelTopicPackAudioPrecache: () -> Unit = {},
+    onEditCard: ((StudyCard) -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     val previewEntry = uiState.previewingDeckEntry
     val reducedMotion = LocalReducedMotion.current
     var pendingRemoveEntry by remember { mutableStateOf<DeckCatalogEntry?>(null) }
+    var isAudioPrecacheSheetOpen by rememberSaveable { mutableStateOf(false) }
 
     Box(
         modifier = modifier
@@ -152,6 +161,7 @@ fun DeckBrowserScreen(
                     onToggleMastered = onToggleMastered,
                     onToggleFavorite = onToggleFavorite,
                     onSavePersonalNote = onSavePersonalNote,
+                    onEditCard = onEditCard,
                     modifier = Modifier.fillMaxSize(),
                 )
             } else {
@@ -171,11 +181,30 @@ fun DeckBrowserScreen(
                     onToggleFavorite = onToggleFavorite,
                     onRequestRemoveUnlearned = { pendingRemoveEntry = it },
                     onJumpToAiPasteWithTerm = onJumpToAiPasteWithTerm,
+                    onOpenTopicAudioPrecache = {
+                        onRefreshTopicAudioCoverage()
+                        isAudioPrecacheSheetOpen = true
+                    },
                     modifier = Modifier.fillMaxSize(),
                 )
             }
             }
         }
+    }
+
+    if (isAudioPrecacheSheetOpen) {
+        TopicAudioPrecacheBottomSheet(
+            packs = uiState.topicAudioPacks,
+            isLoadingPacks = uiState.isLoadingTopicAudioPacks,
+            activeProgress = uiState.audioPackPrecache,
+            geminiVoice = uiState.geminiTtsVoice,
+            isOnline = uiState.isOnline,
+            isApiConfigured = uiState.apiKey.isNotBlank(),
+            onRefreshCoverage = onRefreshTopicAudioCoverage,
+            onStartPrecachePack = onStartTopicPackAudioPrecache,
+            onCancelPrecache = onCancelTopicPackAudioPrecache,
+            onDismiss = { isAudioPrecacheSheetOpen = false },
+        )
     }
 
     pendingRemoveEntry?.let { entryToRemove ->
@@ -217,6 +246,7 @@ private fun DeckBrowserListView(
     onToggleFavorite: (cardId: String) -> Unit,
     onRequestRemoveUnlearned: (DeckCatalogEntry) -> Unit,
     onJumpToAiPasteWithTerm: (String) -> Unit,
+    onOpenTopicAudioPrecache: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val filteredEntries = uiState.filteredDeckEntries
@@ -366,6 +396,48 @@ private fun DeckBrowserListView(
                         trackColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                         fillColor = MaterialTheme.colorScheme.secondary,
                     )
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.End,
+                    ) {
+                        val precacheInteraction = remember { MutableInteractionSource() }
+                        Surface(
+                            onClick = {
+                                StationeryHaptics.lightTap(view)
+                                onOpenTopicAudioPrecache()
+                            },
+                            interactionSource = precacheInteraction,
+                            shape = RoundedCornerShape(10.dp),
+                            color = MaterialTheme.colorScheme.primaryContainer.copy(
+                                alpha = if (isDarkSurface) 0.55f else 0.72f,
+                            ),
+                            contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .pressScale(precacheInteraction, pressedScale = 0.95f)
+                                .testTag("deck_audio_precache_button"),
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.CloudDownload,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(14.dp),
+                                )
+                                Text(
+                                    text = stringResource(R.string.deck_audio_precache_cta),
+                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                                    maxLines = 1,
+                                    softWrap = false,
+                                )
+                            }
+                        }
+                    }
                 }
             }
 

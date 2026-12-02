@@ -43,9 +43,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -73,6 +75,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
@@ -100,6 +103,7 @@ fun FlashcardView(
     showSwipeHint: Boolean = false,
     isRecallMaskEnabled: Boolean = false,
     onSavePersonalNote: ((String) -> Unit)? = null,
+    onEditCard: (() -> Unit)? = null,
 ) {
     val scrollState = rememberScrollState()
     val coroutineScope = rememberCoroutineScope()
@@ -258,6 +262,7 @@ fun FlashcardView(
                                 width = 1.dp,
                                 color = scenarioColors.accent.copy(alpha = if (isDarkSurface) 0.30f else 0.20f),
                             ),
+                            modifier = Modifier.weight(1f, fill = false),
                         ) {
                             Row(
                                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
@@ -277,13 +282,15 @@ fun FlashcardView(
                                         letterSpacing = 0.2.sp,
                                     ),
                                     color = scenarioColors.content,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
                                 )
                             }
                         }
 
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
                         ) {
                             if (card.wrongCount > 0) {
                                 Surface(
@@ -356,6 +363,39 @@ fun FlashcardView(
                                         ),
                                         color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f),
                                     )
+                                }
+                            }
+
+                            if (onEditCard != null) {
+                                val editInteraction = remember { MutableInteractionSource() }
+                                Surface(
+                                    shape = CircleShape,
+                                    color = surfaceColor.copy(alpha = if (isDarkSurface) 0.52f else 0.72f),
+                                    border = BorderStroke(
+                                        width = 0.75.dp,
+                                        color = outlineVariant.copy(alpha = if (isDarkSurface) 0.42f else 0.55f),
+                                    ),
+                                    modifier = Modifier
+                                        .size(if (isCompactHeight) 30.dp else 32.dp)
+                                        .pressScale(editInteraction, pressedScale = 0.90f),
+                                ) {
+                                    IconButton(
+                                        onClick = {
+                                            StationeryHaptics.lightTap(view)
+                                            onEditCard()
+                                        },
+                                        interactionSource = editInteraction,
+                                        modifier = Modifier
+                                            .minimumInteractiveComponentSize()
+                                            .testTag("edit_card_button"),
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Edit,
+                                            contentDescription = stringResource(R.string.cd_edit_card),
+                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.size(15.dp),
+                                        )
+                                    }
                                 }
                             }
 

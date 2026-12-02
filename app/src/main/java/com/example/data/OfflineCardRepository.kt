@@ -3,6 +3,7 @@ package com.example.data
 import android.content.Context
 import com.example.model.DeckCatalogEntry
 import com.example.model.DeckOrigin
+import com.example.model.ExpansionTopicPackIds
 import com.example.model.ImportSummary
 import com.example.model.StudyCard
 import com.example.model.StudyScenario
@@ -413,6 +414,33 @@ class OfflineCardRepository(context: Context) {
         }
     }
 
+    @Volatile
+    private var cachedExpansionPacks: List<TopicDeckPack>? = null
+
+    /**
+     * 加载 5 个后增 N2-N1 专题扩展包（共 451 词），用于方案 B「按需预缓 Gemini 真人语音」。
+     */
+    suspend fun loadExpansionTopicPacks(): List<TopicDeckPack> = withContext(Dispatchers.IO) {
+        cachedExpansionPacks?.let { return@withContext it }
+        val loaded = ExpansionTopicPackIds.ORDERED_ASSET_SPECS.mapNotNull { (packId, fileName) ->
+            val raw = runCatching {
+                appContext.assets.open("$BUILTIN_DECKS_DIR/$fileName")
+                    .bufferedReader(Charsets.UTF_8)
+                    .use { it.readText() }
+            }.getOrNull().orEmpty()
+            if (raw.isBlank()) return@mapNotNull null
+            val cards = runCatching { CardJsonCodec.decodeStoredCards(raw) }.getOrElse { emptyList() }
+            if (cards.isEmpty()) return@mapNotNull null
+            TopicDeckPack(
+                packId = packId,
+                assetFileName = fileName,
+                cards = cards,
+            )
+        }
+        cachedExpansionPacks = loaded
+        loaded
+    }
+
     private fun matchesScenario(category: String, scenario: StudyScenario): Boolean =
         matchesScenarioCategory(category, scenario)
 
@@ -439,3 +467,10 @@ class OfflineCardRepository(context: Context) {
         }
     }
 }
+
+data class TopicDeckPack(
+    val packId: String,
+    val assetFileName: String,
+    val cards: List<StudyCard>,
+)
+

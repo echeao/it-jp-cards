@@ -49,6 +49,7 @@ import com.example.data.LocalAppLanguage
 import com.example.model.HistoryFilter
 import com.example.model.StudyCard
 import com.example.model.StudyScenario
+import com.example.tts.JapaneseTtsManager
 import com.example.ui.components.DangerLevel
 import com.example.ui.components.DangerousActionConfirmDialog
 import com.example.ui.components.StationeryHaptics
@@ -82,6 +83,10 @@ fun HistoryScreen(
     onDeleteCard: (cardId: String) -> Unit,
     onOpenDeckBrowserWithQuery: (String) -> Unit,
     onDueReviewPageChanged: (Int) -> Unit = {},
+    ttsManager: JapaneseTtsManager? = null,
+    onUpdateCommuteAutoPlayConfig: (pendingOnly: Boolean, repeatPerCard: Int, loopDeck: Boolean) -> Unit = { _, _, _ -> },
+    onAutoPlayMessage: (String) -> Unit = {},
+    onEditCard: ((StudyCard) -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     val dueReviewDeck = uiState.activeHistoryDueReviewCards
@@ -140,6 +145,11 @@ fun HistoryScreen(
                         onToggleRecallMask = onToggleRecallMask,
                         onSavePersonalNote = onSavePersonalNote,
                         onCurrentPageChanged = onDueReviewPageChanged,
+                        ttsManager = ttsManager,
+                        commuteAutoPlayConfig = uiState.commuteAutoPlayConfig,
+                        onUpdateCommuteAutoPlayConfig = onUpdateCommuteAutoPlayConfig,
+                        onAutoPlayMessage = onAutoPlayMessage,
+                        onEditCard = onEditCard,
                         bannerTitle = stringResource(R.string.history_due_review_banner_title),
                         bannerTestTag = "history_due_review_mode_banner",
                     )

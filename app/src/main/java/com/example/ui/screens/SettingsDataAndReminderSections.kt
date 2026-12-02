@@ -62,10 +62,12 @@ import com.example.tts.TtsEngineStatus
 import com.example.ui.components.DangerLevel
 import com.example.ui.components.DangerousActionConfirmDialog
 import com.example.ui.components.SettingsGroupCard
+import androidx.compose.runtime.LaunchedEffect
 import com.example.ui.components.SettingsInsetDivider
 import com.example.ui.components.SettingsSectionHeader
 import com.example.ui.components.SettingsValueRow
 import com.example.ui.components.StationeryHaptics
+import com.example.ui.components.TopicAudioPrecacheCard
 import com.example.ui.components.pressScale
 import com.example.ui.theme.AppMotion
 import com.example.ui.theme.JetBrainsMonoFontFamily
@@ -94,6 +96,9 @@ internal fun SettingsMaintenanceScreen(
     onRequestClearTtsCache: () -> Unit,
     onRequestClearCustomDeck: () -> Unit,
     onRequestClearAllCards: () -> Unit,
+    onRefreshTopicAudioCoverage: () -> Unit = {},
+    onStartTopicPackAudioPrecache: (String) -> Unit = {},
+    onCancelTopicPackAudioPrecache: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val view = LocalView.current
@@ -102,6 +107,10 @@ internal fun SettingsMaintenanceScreen(
         ttsStatus.cachedAudioCount > 0 ||
         uiState.totalCustomDeckCount > 0 ||
         uiState.allCards.isNotEmpty()
+
+    LaunchedEffect(Unit) {
+        onRefreshTopicAudioCoverage()
+    }
 
     Box(
         modifier = modifier
@@ -274,6 +283,20 @@ internal fun SettingsMaintenanceScreen(
                         modifier = Modifier.testTag("import_offline_deck_button"),
                     )
                 }
+
+                // 1.5 Topic Pack On-Demand Gemini TTS Pre-Caching (Option B)
+                SettingsSectionHeader(title = stringResource(R.string.settings_maint_group_topic_audio))
+                TopicAudioPrecacheCard(
+                    packs = uiState.topicAudioPacks,
+                    isLoadingPacks = uiState.isLoadingTopicAudioPacks,
+                    activeProgress = uiState.audioPackPrecache,
+                    geminiVoice = uiState.geminiTtsVoice,
+                    isOnline = uiState.isOnline,
+                    isApiConfigured = uiState.apiKey.isNotBlank(),
+                    onRefreshCoverage = onRefreshTopicAudioCoverage,
+                    onStartPrecachePack = onStartTopicPackAudioPrecache,
+                    onCancelPrecache = onCancelTopicPackAudioPrecache,
+                )
 
                 // 2. Tools & Utilities
                 SettingsSectionHeader(title = stringResource(R.string.settings_maint_tools_section))

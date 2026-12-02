@@ -16,20 +16,31 @@ import com.example.R
 import com.example.data.AppLocaleManager
 import com.example.model.AppLanguage
 import com.example.model.GeminiTtsVoice
+import com.example.model.StudyCard
 import com.example.model.TtsPlaybackMode
 import com.example.model.TtsSpeechSpeed
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.Locale
+
+data class TopicAudioCoverageCounts(
+    val totalClips: Int,
+    val bundledClips: Int,
+    val cachedGeminiClips: Int,
+)
 
 /**
  * Hybrid Japanese TTS Engine designed to deliver authentic, human-like Tokyo Japanese
@@ -77,6 +88,7 @@ class JapaneseTtsManager(
     private var appLanguage: AppLanguage = AppLanguage.SYSTEM
     private var discoveredSystemVoices: List<Voice> = emptyList()
     private var audioFocusRequest: AudioFocusRequest? = null
+    private var activeCompletionDeferred: CompletableDeferred<Boolean>? = null
 
     private fun localizedCtx(): Context = AppLocaleManager.localizedContext(appContext, appLanguage)
 
@@ -92,6 +104,24 @@ class JapaneseTtsManager(
 
     private val _engineStatus = MutableStateFlow(TtsEngineStatus())
     val engineStatus: StateFlow<TtsEngineStatus> = _engineStatus.asStateFlow()
+
+    private val _audioFocusLostEvents = MutableSharedFlow<Unit>(extraBufferCapacity = 2)
+    val audioFocusLostEvents: SharedFlow<Unit> = _audioFocusLostEvents.asSharedFlow()
+
+    private val audioFocusChangeListener = AudioManager.OnAudioFocusChangeListener { focusChange ->
+        if (
+            focusChange == AudioManager.AUDIOFOCUS_LOSS ||
+            focusChange == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT
+        ) {
+            scope.launch {
+                val wasSpeaking = _speakingText.value != null || activeCompletionDeferred != null
+                stop()
+                if (wasSpeaking) {
+                    _audioFocusLostEvents.tryEmit(Unit)
+                }
+            }
+        }
+    }
 
     private val speechAudioAttributes: AudioAttributes = AudioAttributes.Builder()
         .setUsage(AudioAttributes.USAGE_MEDIA)
@@ -163,6 +193,7 @@ class JapaneseTtsManager(
                     if (utteranceId == activeUtteranceId) {
                         _speakingText.value = null
                         abandonAudioFocus()
+                        finishActiveUtterance(completedNaturally = true)
                     }
                 }
 
@@ -171,6 +202,7 @@ class JapaneseTtsManager(
                     if (utteranceId == activeUtteranceId) {
                         _speakingText.value = null
                         abandonAudioFocus()
+                        finishActiveUtterance(completedNaturally = false)
                     }
                 }
 
@@ -178,6 +210,7 @@ class JapaneseTtsManager(
                     if (utteranceId == activeUtteranceId) {
                         _speakingText.value = null
                         abandonAudioFocus()
+                        finishActiveUtterance(completedNaturally = false)
                     }
                 }
 
@@ -185,6 +218,7 @@ class JapaneseTtsManager(
                     if (utteranceId == activeUtteranceId) {
                         _speakingText.value = null
                         abandonAudioFocus()
+                        finishActiveUtterance(completedNaturally = false)
                     }
                 }
             },
@@ -233,6 +267,127 @@ class JapaneseTtsManager(
                 onStatusMessage(str(R.string.tts_toast_cache_cleared, removed))
             } else {
                 onStatusMessage(str(R.string.tts_toast_cache_empty))
+            }
+        }
+    }
+
+    fun refreshCachedAudioCount() {
+        scope.launch {
+            cachedClipCountSnapshot = withContext(Dispatchers.IO) { cloudClient.countCachedClips() }
+            publishStatus()
+        }
+    }
+
+    /**
+     * 统计指定专题卡组中去重后的离线真人语音覆盖情况（内置 m4a + Gemini 永久 WAV 缓存）。
+     */
+    suspend fun computeTopicPackAudioCoverage(cards: List<StudyCard>): TopicAudioCoverageCounts =
+        withContext(Dispatchers.IO) {
+            cloudClient.awaitInitialized()
+            val uniqueNaturalTexts = LinkedHashSet<String>(cards.size * 2)
+            for (card in cards) {
+                val term = card.targetTerm.trim()
+                if (term.isNotEmpty()) {
+                    uniqueNaturalTexts.add(SystemVoiceSelector.preprocessForNaturalProsody(term))
+                }
+                val example = card.exampleSentence.trim()
+                if (example.isNotEmpty()) {
+                    uniqueNaturalTexts.add(SystemVoiceSelector.preprocessForNaturalProsody(example))
+                }
+            }
+
+            var bundled = 0
+            var cachedGemini = 0
+            for (naturalText in uniqueNaturalTexts) {
+                if (cloudClient.isBundledAssetAvailable(naturalText)) {
+                    bundled++
+                } else if (
+                    cloudClient.findCachedGeminiClip(
+                        normalizedText = naturalText,
+                        preferredGeminiVoice = geminiVoice,
+                        allowOtherGeminiVoiceFallback = true,
+                    ) != null
+                ) {
+                    cachedGemini++
+                }
+            }
+            TopicAudioCoverageCounts(
+                totalClips = uniqueNaturalTexts.size,
+                bundledClips = bundled,
+                cachedGeminiClips = cachedGemini,
+            )
+        }
+
+    /**
+     * 按需使用 Gemini TTS 预缓单条日语文本至永久 WAV 缓存（仅限大模型音声）。
+     *
+     * @return Result.success(true) 表示本次新下载并写入缓存；Result.success(false) 表示原本已具备离线音频而跳过。
+     */
+    suspend fun precacheClipWithGemini(
+        rawText: String,
+        apiKey: String,
+        voice: GeminiTtsVoice,
+    ): Result<Boolean> {
+        val trimmed = rawText.trim()
+        if (trimmed.isEmpty()) return Result.success(false)
+        cloudClient.awaitInitialized()
+        val naturalText = SystemVoiceSelector.preprocessForNaturalProsody(trimmed)
+        val alreadyCovered = withContext(Dispatchers.IO) {
+            cloudClient.hasOfflineAudio(naturalText, voice)
+        }
+        if (alreadyCovered) return Result.success(false)
+
+        val synthResult = cloudClient.synthesizeWithGemini(
+            text = naturalText,
+            apiKey = apiKey,
+            voice = voice,
+        )
+        return synthResult.map { clip ->
+            if (!clip.fromCache && !clip.isEphemeral) {
+                cachedClipCountSnapshot = withContext(Dispatchers.IO) { cloudClient.countCachedClips() }
+                withContext(Dispatchers.Main.immediate) {
+                    publishStatus()
+                }
+            }
+            !clip.fromCache
+        }
+    }
+
+    /**
+     * 顺序播报一段日语文本并挂起直至播报自然结束或被打断。
+     * 供「通勤盲听自动连播模式」使用。
+     *
+     * @return true 表示本句自然播放完毕；false 表示被手动停止、失焦中断或播放失败。
+     */
+    suspend fun speakAndAwaitCompletion(text: String): Boolean {
+        val rawKey = text.trim()
+        if (rawKey.isEmpty()) return true
+        val deferred = CompletableDeferred<Boolean>()
+        withContext(Dispatchers.Main.immediate) {
+            stopCurrentPlaybackOnly()
+            activeCompletionDeferred = deferred
+            lastPlayedSourceLabel = null
+            val naturalText = SystemVoiceSelector.preprocessForNaturalProsody(rawKey)
+            if (!cloudClient.isInitialized) {
+                _speakingText.value = rawKey
+                activeCloudJob = scope.launch {
+                    cloudClient.awaitInitialized()
+                    if (_speakingText.value != rawKey || !deferred.isActive) return@launch
+                    routeSpeechRequest(rawKey = rawKey, naturalText = naturalText)
+                }
+            } else {
+                routeSpeechRequest(rawKey = rawKey, naturalText = naturalText)
+            }
+        }
+        return try {
+            deferred.await()
+        } finally {
+            if (deferred.isActive) {
+                withContext(Dispatchers.Main.immediate) {
+                    if (activeCompletionDeferred === deferred) {
+                        stop()
+                    }
+                }
             }
         }
     }
@@ -331,6 +486,7 @@ class JapaneseTtsManager(
         if (!isDeviceOnline) {
             if (!speakWithSystemTts(rawKey = rawKey, naturalText = naturalText)) {
                 _speakingText.value = null
+                finishActiveUtterance(completedNaturally = false)
                 val hint = if (playbackMode == TtsPlaybackMode.CLOUD_FREE) {
                     str(R.string.tts_toast_offline_free_no_cache)
                 } else {
@@ -383,6 +539,7 @@ class JapaneseTtsManager(
             } else {
                 _speakingText.value = null
                 if (!speakWithSystemTts(rawKey = rawKey, naturalText = naturalText)) {
+                    finishActiveUtterance(completedNaturally = false)
                     onStatusMessage(str(R.string.tts_toast_cloud_request_failed))
                 }
             }
@@ -476,6 +633,7 @@ class JapaneseTtsManager(
                 }
                 releaseMediaPlayer()
                 abandonAudioFocus()
+                finishActiveUtterance(completedNaturally = true)
             }
             player.setOnErrorListener { _, _, _ ->
                 if (_speakingText.value == rawKey) {
@@ -483,6 +641,7 @@ class JapaneseTtsManager(
                 }
                 releaseMediaPlayer()
                 abandonAudioFocus()
+                finishActiveUtterance(completedNaturally = false)
                 onStatusMessage(errorMessage)
                 true
             }
@@ -491,6 +650,7 @@ class JapaneseTtsManager(
             _speakingText.value = null
             releaseMediaPlayer()
             abandonAudioFocus()
+            finishActiveUtterance(completedNaturally = false)
             onStatusMessage(decodeErrorMessage)
         }
     }
@@ -531,12 +691,21 @@ class JapaneseTtsManager(
     }
 
     private fun stopCurrentPlaybackOnly() {
+        finishActiveUtterance(completedNaturally = false)
         activeCloudJob?.cancel()
         activeCloudJob = null
         activeUtteranceId = null
         tts?.stop()
         releaseMediaPlayer()
         abandonAudioFocus()
+    }
+
+    private fun finishActiveUtterance(completedNaturally: Boolean) {
+        val deferred = activeCompletionDeferred ?: return
+        activeCompletionDeferred = null
+        if (deferred.isActive) {
+            deferred.complete(completedNaturally)
+        }
     }
 
     fun shutdown() {
@@ -674,7 +843,7 @@ class JapaneseTtsManager(
             )
                 .setAudioAttributes(speechAudioAttributes)
                 .setAcceptsDelayedFocusGain(false)
-                .setOnAudioFocusChangeListener { }
+                .setOnAudioFocusChangeListener(audioFocusChangeListener)
                 .build()
                 .also { audioFocusRequest = it }
             runCatching { manager.requestAudioFocus(request) }
@@ -682,7 +851,7 @@ class JapaneseTtsManager(
             @Suppress("DEPRECATION")
             runCatching {
                 manager.requestAudioFocus(
-                    null,
+                    audioFocusChangeListener,
                     AudioManager.STREAM_MUSIC,
                     AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK,
                 )
@@ -698,7 +867,7 @@ class JapaneseTtsManager(
             }
         } else {
             @Suppress("DEPRECATION")
-            runCatching { manager.abandonAudioFocus(null) }
+            runCatching { manager.abandonAudioFocus(audioFocusChangeListener) }
         }
     }
 

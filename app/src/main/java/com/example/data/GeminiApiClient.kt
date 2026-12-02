@@ -898,6 +898,231 @@ class GeminiApiClient {
         )
     }
 
+    /**
+     * AI 单卡重生成例句、假名注音、中文翻译、实战剖析与配套 3 选 1 微测验。
+     * 严格复用用户自带 API Key 与当前模型，输出受 JSON `responseSchema` 约束。
+     */
+    suspend fun regenerateCardExampleAndBreakdown(
+        apiKey: String,
+        modelName: String,
+        card: StudyCard,
+        focusHint: String = "",
+        language: ResolvedAppLanguage = ResolvedAppLanguage.ZH,
+    ): Result<com.example.model.RegeneratedCardContent> = withContext(Dispatchers.IO) {
+        val trimmedKey = apiKey.trim()
+        if (trimmedKey.isEmpty()) {
+            return@withContext Result.failure(
+                IllegalStateException(
+                    if (language == ResolvedAppLanguage.JA) {
+                        "先に「設定」で Gemini API Key を入力してください"
+                    } else {
+                        "请先在「设置」中填入有效的 Gemini API Key"
+                    },
+                ),
+            )
+        }
+
+        val payload = buildRegenerateExamplePayload(card = card, focusHint = focusHint)
+        val rawResult = executeGenerateContent(
+            apiKey = trimmedKey,
+            modelName = modelName,
+            payload = payload,
+            readTimeoutMs = READ_TIMEOUT_MS,
+            language = language,
+            networkErrorMsg = if (language == ResolvedAppLanguage.JA) {
+                "ネットワークに接続できないため、例文を再生成できません"
+            } else {
+                "无法连接网络，请检查后重试"
+            },
+            timeoutErrorMsg = if (language == ResolvedAppLanguage.JA) {
+                "例文の再生成がタイムアウトしました。しばらくして再試行してください"
+            } else {
+                "重生成例句超时，请稍后再试"
+            },
+            httpFallbackPrefix = if (language == ResolvedAppLanguage.JA) "例文の再生成に失敗しました" else "重生成例句失败",
+            genericFallbackMsg = if (language == ResolvedAppLanguage.JA) "例文の再生成に失敗しました" else "重生成例句失败",
+        )
+
+        rawResult.mapCatching { body ->
+            parseRegeneratedCardContent(
+                responseBody = body,
+                fallbackTerm = card.targetTerm,
+                fallbackMeaning = card.meaningCn,
+                language = language,
+            )
+        }
+    }
+
+    internal fun buildRegenerateExamplePayload(
+        card: StudyCard,
+        focusHint: String = "",
+    ): JSONObject {
+        val cleanHint = focusHint.trim().take(120)
+        val hintClause = if (cleanHint.isNotEmpty()) {
+            "用户额外指定的偏好/场景要求：$cleanHint\n"
+        } else {
+            ""
+        }
+        val previousExample = card.exampleSentence.trim()
+        val avoidClause = if (previousExample.isNotEmpty()) {
+            "请勿重复旧例句：「$previousExample」，换一个更贴近真实日本 IT 研发/运维/沟通现场的新场景。\n"
+        } else {
+            ""
+        }
+
+        val prompt = """
+            你是一位面向在日华人软件工程师的日语 IT 实战教练。请为下面这张学习卡重生成一套全新的地道例句、实战剖析和 3 选 1 微测验：
+
+            词条：${card.targetTerm}
+            读音：${card.kanaReading}
+            分类：${card.category}
+            中文释义：${card.meaningCn}
+            ${avoidClause}${hintClause}
+            要求：
+            1. example_sentence：一条自然地道的日本 IT 职场实景例句（必须自然包含「${card.targetTerm}」，长度 22~60 字）。
+            2. example_kana：example_sentence 对应的完整平假名/片假名读音（保留字母、数字、标点）。
+            3. example_translation：example_sentence 的准确自然中文翻译。
+            4. logic_breakdown：简明干货的中文用法/逻辑剖析（60~120 字，指出搭配、语气边界或写式样书/PR/Teams 沟通时的易错点）。
+            5. quiz：围绕该词条在新例句或真实业务中的含义/用法，出 1 道 3 选 1 中文微测验（含 question、options[3]、correct_index、explanation）。
+            严格按 JSON schema 输出，不要输出额外解释。
+        """.trimIndent()
+
+        val quizSchema = JSONObject().apply {
+            put("type", "OBJECT")
+            put(
+                "properties",
+                JSONObject().apply {
+                    put("question", JSONObject().put("type", "STRING"))
+                    put(
+                        "options",
+                        JSONObject().apply {
+                            put("type", "ARRAY")
+                            put("items", JSONObject().put("type", "STRING"))
+                        },
+                    )
+                    put("correct_index", JSONObject().put("type", "INTEGER"))
+                    put("explanation", JSONObject().put("type", "STRING"))
+                },
+            )
+            put("required", JSONArray(listOf("question", "options", "correct_index", "explanation")))
+        }
+
+        val responseSchema = JSONObject().apply {
+            put("type", "OBJECT")
+            put(
+                "properties",
+                JSONObject().apply {
+                    put("example_sentence", JSONObject().put("type", "STRING"))
+                    put("example_kana", JSONObject().put("type", "STRING"))
+                    put("example_translation", JSONObject().put("type", "STRING"))
+                    put("logic_breakdown", JSONObject().put("type", "STRING"))
+                    put("quiz", quizSchema)
+                },
+            )
+            put(
+                "required",
+                JSONArray(
+                    listOf(
+                        "example_sentence",
+                        "example_kana",
+                        "example_translation",
+                        "logic_breakdown",
+                        "quiz",
+                    ),
+                ),
+            )
+        }
+
+        val generationConfig = JSONObject().apply {
+            put("responseMimeType", "application/json")
+            put("responseSchema", responseSchema)
+            put("temperature", 0.75)
+        }
+
+        val contents = JSONArray().put(
+            JSONObject().apply {
+                put("role", "user")
+                put("parts", JSONArray().put(JSONObject().put("text", prompt)))
+            },
+        )
+
+        return JSONObject().apply {
+            put("contents", contents)
+            put("generationConfig", generationConfig)
+        }
+    }
+
+    internal fun parseRegeneratedCardContent(
+        responseBody: String,
+        fallbackTerm: String,
+        fallbackMeaning: String,
+        language: ResolvedAppLanguage = ResolvedAppLanguage.ZH,
+    ): com.example.model.RegeneratedCardContent {
+        val outer = JSONObject(responseBody)
+        val parts = outer.optJSONArray("candidates")
+            ?.optJSONObject(0)
+            ?.optJSONObject("content")
+            ?.optJSONArray("parts")
+            ?: throw IllegalStateException(
+                if (language == ResolvedAppLanguage.JA) {
+                    "モデルから有効な例文データが返されませんでした"
+                } else {
+                    "模型未返回有效的例句数据"
+                },
+            )
+
+        val rawText = buildString {
+            for (i in 0 until parts.length()) {
+                val t = parts.optJSONObject(i)?.optString("text").orEmpty()
+                if (t.isNotBlank()) {
+                    if (isNotEmpty()) append('\n')
+                    append(t)
+                }
+            }
+        }.trim().removePrefix("```json").removePrefix("```").removeSuffix("```").trim()
+
+        val jsonStart = rawText.indexOf('{')
+        val jsonEnd = rawText.lastIndexOf('}')
+        val jsonSlice = if (jsonStart != -1 && jsonEnd > jsonStart) {
+            rawText.substring(jsonStart, jsonEnd + 1)
+        } else {
+            rawText
+        }
+
+        val obj = JSONObject(jsonSlice)
+        val exampleSentence = obj.optString("example_sentence").trim()
+            .ifBlank { obj.optString("exampleSentence").trim() }
+        if (exampleSentence.isBlank()) {
+            throw IllegalStateException(
+                if (language == ResolvedAppLanguage.JA) {
+                    "再生成された例文が空です。もう一度お試しください"
+                } else {
+                    "AI 返回的例句为空，请重试"
+                },
+            )
+        }
+
+        val exampleKana = obj.optString("example_kana").trim()
+            .ifBlank { obj.optString("exampleKana").trim() }
+        val exampleTranslation = obj.optString("example_translation").trim()
+            .ifBlank { obj.optString("exampleTranslation").trim() }
+        val logicBreakdown = obj.optString("logic_breakdown").trim()
+            .ifBlank { obj.optString("logicBreakdown").trim() }
+        val quiz = CardJsonCodec.parseQuiz(
+            quizObj = obj.optJSONObject("quiz"),
+            targetTerm = fallbackTerm,
+            meaningCn = fallbackMeaning,
+        )
+
+        return com.example.model.RegeneratedCardContent(
+            exampleSentence = exampleSentence,
+            exampleKana = exampleKana,
+            exampleTranslation = exampleTranslation,
+            logicBreakdown = logicBreakdown,
+            quiz = quiz,
+        )
+    }
+
     private fun readStream(stream: java.io.InputStream?): String {
         if (stream == null) return ""
         return BufferedReader(InputStreamReader(stream, Charsets.UTF_8)).use { reader ->

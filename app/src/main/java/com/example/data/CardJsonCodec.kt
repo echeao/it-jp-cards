@@ -272,7 +272,7 @@ object CardJsonCodec {
         )
     }
 
-    private fun parseQuiz(quizObj: JSONObject?, targetTerm: String, meaningCn: String): CardQuiz {
+    internal fun parseQuiz(quizObj: JSONObject?, targetTerm: String, meaningCn: String): CardQuiz {
         if (quizObj == null) {
             return fallbackQuiz(targetTerm, meaningCn)
         }

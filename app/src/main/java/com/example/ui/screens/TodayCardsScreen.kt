@@ -56,9 +56,11 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -80,7 +82,13 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.lerp
 import com.example.R
 import com.example.data.AppLocaleManager
+import com.example.model.CommuteAutoPlayPhase
+import com.example.model.StudyCard
 import com.example.model.StudyScenario
+import com.example.tts.JapaneseTtsManager
+import com.example.ui.components.CommuteAutoPlayControlBar
+import com.example.ui.components.CommuteAutoPlayCoordinatorEffect
+import com.example.ui.components.CommuteAutoPlayToggleButton
 import com.example.ui.components.DailySummaryDialog
 import com.example.ui.components.FlashcardView
 import com.example.ui.components.KanaTogglePill
@@ -150,6 +158,10 @@ fun TodayCardsScreen(
     onDismissParsedCardReview: () -> Unit = {},
     onTodayPagerPositionChanged: (cardId: String?, pageIndex: Int) -> Unit = { _, _ -> },
     onConsumeTodayPagerJump: (version: Int, landedCardId: String?, landedPageIndex: Int) -> Unit = { _, _, _ -> },
+    ttsManager: JapaneseTtsManager? = null,
+    onUpdateCommuteAutoPlayConfig: (pendingOnly: Boolean, repeatPerCard: Int, loopDeck: Boolean) -> Unit = { _, _, _ -> },
+    onAutoPlayMessage: (String) -> Unit = {},
+    onEditCard: ((StudyCard) -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     val scope = rememberCoroutineScope()
@@ -157,6 +169,18 @@ fun TodayCardsScreen(
     val reducedMotion = LocalReducedMotion.current
     val reviewingCard = uiState.reviewingHistoryCard
     val isDarkSurface = MaterialTheme.colorScheme.surface.luminance() < 0.5f
+    var isAutoPlayActive by rememberSaveable { mutableStateOf(false) }
+    var autoPlayPhase by remember { mutableStateOf(CommuteAutoPlayPhase.IDLE) }
+    var autoPlayRepeat by remember { mutableIntStateOf(1) }
+
+    LaunchedEffect(reviewingCard != null, uiState.isGeneratorExpanded, uiState.todayCards.isEmpty()) {
+        if (reviewingCard != null || uiState.isGeneratorExpanded || uiState.todayCards.isEmpty()) {
+            if (isAutoPlayActive) {
+                ttsManager?.stop()
+                isAutoPlayActive = false
+            }
+        }
+    }
 
     val pickImageLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia(),
@@ -279,6 +303,7 @@ fun TodayCardsScreen(
                             onToggleFavorite = { onToggleFavorite(activeReviewCard.id) },
                             isRecallMaskEnabled = uiState.isRecallMaskEnabled,
                             onSavePersonalNote = { note -> onSavePersonalNote(activeReviewCard.id, note) },
+                            onEditCard = onEditCard?.let { edit -> { edit(activeReviewCard) } },
                         )
                     }
                 } else {
@@ -387,9 +412,21 @@ fun TodayCardsScreen(
 
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(5.dp),
                                 ) {
                                     if (todayCards.isNotEmpty()) {
+                                        CommuteAutoPlayToggleButton(
+                                            isActive = isAutoPlayActive,
+                                            onToggle = {
+                                                if (isAutoPlayActive) {
+                                                    ttsManager?.stop()
+                                                    isAutoPlayActive = false
+                                                } else {
+                                                    isAutoPlayActive = true
+                                                }
+                                            },
+                                        )
+
                                         TodayTopActionPill(
                                             label = stringResource(R.string.today_action_summary),
                                             icon = Icons.Rounded.Summarize,
@@ -661,6 +698,20 @@ fun TodayCardsScreen(
                                                 }
                                             }
 
+                                            CommuteAutoPlayCoordinatorEffect(
+                                                isActive = isAutoPlayActive,
+                                                cards = todayCards,
+                                                pagerState = pagerState,
+                                                config = uiState.commuteAutoPlayConfig,
+                                                ttsManager = ttsManager,
+                                                onPhaseChanged = { phase, rep ->
+                                                    autoPlayPhase = phase
+                                                    autoPlayRepeat = rep
+                                                },
+                                                onStopAutoPlay = { isAutoPlayActive = false },
+                                                onFeedbackMessage = onAutoPlayMessage,
+                                            )
+
                                             HorizontalPager(
                                                 state = pagerState,
                                                 flingBehavior = flingBehavior,
@@ -682,6 +733,10 @@ fun TodayCardsScreen(
                                                     cardId = card.id,
                                                     enabled = uiState.isQuickSwipeMarkEnabled,
                                                     onSwipeMastered = {
+                                                        if (isAutoPlayActive) {
+                                                            ttsManager?.stop()
+                                                            isAutoPlayActive = false
+                                                        }
                                                         onSetCardMastered(card.id, true)
                                                         if (pageIndex < todayCards.lastIndex) {
                                                             scope.launch {
@@ -690,6 +745,10 @@ fun TodayCardsScreen(
                                                         }
                                                     },
                                                     onSwipePending = {
+                                                        if (isAutoPlayActive) {
+                                                            ttsManager?.stop()
+                                                            isAutoPlayActive = false
+                                                        }
                                                         onSetCardMastered(card.id, false)
                                                         if (pageIndex < todayCards.lastIndex) {
                                                             scope.launch {
@@ -721,8 +780,39 @@ fun TodayCardsScreen(
                                                         showSwipeHint = uiState.isQuickSwipeMarkEnabled,
                                                         isRecallMaskEnabled = uiState.isRecallMaskEnabled,
                                                         onSavePersonalNote = { note -> onSavePersonalNote(card.id, note) },
+                                                        onEditCard = onEditCard?.let { edit -> { edit(card) } },
                                                     )
                                                 }
+                                            }
+
+                                            AnimatedVisibility(
+                                                visible = isAutoPlayActive,
+                                                enter = fadeIn(tween(AppMotion.DURATION_FAST, easing = AppMotion.EmphasizedDecelerate)) +
+                                                    expandVertically(tween(AppMotion.DURATION_MEDIUM, easing = AppMotion.EmphasizedDecelerate)),
+                                                exit = fadeOut(tween(120, easing = AppMotion.EmphasizedAccelerate)) +
+                                                    shrinkVertically(tween(AppMotion.DURATION_FAST, easing = AppMotion.EmphasizedAccelerate)),
+                                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 4.dp),
+                                            ) {
+                                                val cfg = uiState.commuteAutoPlayConfig
+                                                CommuteAutoPlayControlBar(
+                                                    phase = autoPlayPhase,
+                                                    currentRepeat = autoPlayRepeat,
+                                                    config = cfg,
+                                                    onTogglePendingOnly = {
+                                                        onUpdateCommuteAutoPlayConfig(!cfg.pendingOnly, cfg.safeRepeatPerCard, cfg.loopDeck)
+                                                    },
+                                                    onToggleRepeatCount = {
+                                                        val nextRepeat = if (cfg.safeRepeatPerCard >= 2) 1 else 2
+                                                        onUpdateCommuteAutoPlayConfig(cfg.pendingOnly, nextRepeat, cfg.loopDeck)
+                                                    },
+                                                    onToggleLoopDeck = {
+                                                        onUpdateCommuteAutoPlayConfig(cfg.pendingOnly, cfg.safeRepeatPerCard, !cfg.loopDeck)
+                                                    },
+                                                    onStop = {
+                                                        ttsManager?.stop()
+                                                        isAutoPlayActive = false
+                                                    },
+                                                )
                                             }
 
                                             // ==================== 悬浮底坞：翻页导航 + 单手阅读辅助开关 ====================
@@ -734,10 +824,18 @@ fun TodayCardsScreen(
                                                 isQuickSwipeMarkEnabled = uiState.isQuickSwipeMarkEnabled,
                                                 isDarkSurface = isDarkSurface,
                                                 onPrevCard = {
+                                                    if (isAutoPlayActive) {
+                                                        ttsManager?.stop()
+                                                        isAutoPlayActive = false
+                                                    }
                                                     val prev = (pagerState.currentPage - 1).coerceAtLeast(0)
                                                     scope.launch { pagerState.animateScrollToPage(prev) }
                                                 },
                                                 onNextCard = {
+                                                    if (isAutoPlayActive) {
+                                                        ttsManager?.stop()
+                                                        isAutoPlayActive = false
+                                                    }
                                                     val next = (pagerState.currentPage + 1).coerceAtMost(todayCards.lastIndex)
                                                     scope.launch { pagerState.animateScrollToPage(next) }
                                                 },

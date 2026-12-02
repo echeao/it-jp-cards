@@ -57,13 +57,26 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.text
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.lerp
 import com.example.R
+import com.example.model.CommuteAutoPlayConfig
+import com.example.model.CommuteAutoPlayPhase
 import com.example.model.ReadingFontScale
 import com.example.model.StudyCard
+import com.example.tts.JapaneseTtsManager
+import com.example.ui.components.CommuteAutoPlayControlBar
+import com.example.ui.components.CommuteAutoPlayCoordinatorEffect
+import com.example.ui.components.CommuteAutoPlayToggleButton
 import com.example.ui.components.FlashcardView
 import com.example.ui.components.KanaTogglePill
 import com.example.ui.components.MasteryProgressHairline
@@ -103,6 +116,11 @@ internal fun FavoritesDeckReviewView(
     onToggleRecallMask: () -> Unit = {},
     onSavePersonalNote: ((cardId: String, note: String) -> Unit)? = null,
     onCurrentPageChanged: (Int) -> Unit = {},
+    ttsManager: JapaneseTtsManager? = null,
+    commuteAutoPlayConfig: CommuteAutoPlayConfig = CommuteAutoPlayConfig(),
+    onUpdateCommuteAutoPlayConfig: (pendingOnly: Boolean, repeatPerCard: Int, loopDeck: Boolean) -> Unit = { _, _, _ -> },
+    onAutoPlayMessage: (String) -> Unit = {},
+    onEditCard: ((StudyCard) -> Unit)? = null,
     bannerTitle: String = stringResource(R.string.favorites_review_banner_title),
     bannerTestTag: String = "favorites_review_banner",
 ) {
@@ -110,6 +128,9 @@ internal fun FavoritesDeckReviewView(
     val view = LocalView.current
     val reducedMotion = LocalReducedMotion.current
     val isDarkSurface = MaterialTheme.colorScheme.surface.luminance() < 0.5f
+    var isAutoPlayActive by rememberSaveable(bannerTestTag) { mutableStateOf(false) }
+    var autoPlayPhase by remember { mutableStateOf(CommuteAutoPlayPhase.IDLE) }
+    var autoPlayRepeat by remember { mutableIntStateOf(1) }
     val safeInitialPage = if (reviewCards.isEmpty()) 0 else initialIndex.coerceIn(0, reviewCards.lastIndex)
     val pagerState = rememberPagerState(
         initialPage = safeInitialPage,
@@ -187,6 +208,10 @@ internal fun FavoritesDeckReviewView(
                             indication = null,
                             onClick = {
                                 StationeryHaptics.lightTap(view)
+                                if (isAutoPlayActive) {
+                                    ttsManager?.stop()
+                                    isAutoPlayActive = false
+                                }
                                 onExitReview()
                             },
                         )
@@ -220,49 +245,68 @@ internal fun FavoritesDeckReviewView(
                     )
                 }
 
-                Surface(
-                    shape = RoundedCornerShape(10.dp),
-                    color = MaterialTheme.colorScheme.secondaryContainer.copy(
-                        alpha = if (isDarkSurface) 0.72f else 0.82f,
-                    ),
-                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                    modifier = Modifier.graphicsLayer {
-                        scaleX = badgePopScale.value
-                        scaleY = badgePopScale.value
-                    },
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    Row(
-                        modifier = Modifier
-                            .padding(horizontal = 9.dp, vertical = 5.dp)
-                            .clearAndSetSemantics {
-                                text = AnnotatedString("$masteredInDeck/${reviewCards.size}")
+                    if (reviewCards.isNotEmpty()) {
+                        CommuteAutoPlayToggleButton(
+                            isActive = isAutoPlayActive,
+                            onToggle = {
+                                if (isAutoPlayActive) {
+                                    ttsManager?.stop()
+                                    isAutoPlayActive = false
+                                } else {
+                                    isAutoPlayActive = true
+                                }
                             },
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.CheckCircle,
-                            contentDescription = null,
-                            modifier = Modifier.size(13.dp),
                         )
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            RollingCounterText(
-                                value = masteredInDeck,
-                                style = MaterialTheme.typography.labelSmall.copy(
-                                    fontFamily = JetBrainsMonoFontFamily,
-                                    fontWeight = FontWeight.SemiBold,
-                                ),
-                                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                    }
+
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = MaterialTheme.colorScheme.secondaryContainer.copy(
+                            alpha = if (isDarkSurface) 0.72f else 0.82f,
+                        ),
+                        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                        modifier = Modifier.graphicsLayer {
+                            scaleX = badgePopScale.value
+                            scaleY = badgePopScale.value
+                        },
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .padding(horizontal = 9.dp, vertical = 5.dp)
+                                .clearAndSetSemantics {
+                                    text = AnnotatedString("$masteredInDeck/${reviewCards.size}")
+                                },
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.CheckCircle,
+                                contentDescription = null,
+                                modifier = Modifier.size(13.dp),
                             )
-                            Text(
-                                text = "/${reviewCards.size}",
-                                style = MaterialTheme.typography.labelSmall.copy(
-                                    fontFamily = JetBrainsMonoFontFamily,
-                                    fontWeight = FontWeight.SemiBold,
-                                ),
-                                maxLines = 1,
-                                softWrap = false,
-                            )
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                RollingCounterText(
+                                    value = masteredInDeck,
+                                    style = MaterialTheme.typography.labelSmall.copy(
+                                        fontFamily = JetBrainsMonoFontFamily,
+                                        fontWeight = FontWeight.SemiBold,
+                                    ),
+                                    color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                )
+                                Text(
+                                    text = "/${reviewCards.size}",
+                                    style = MaterialTheme.typography.labelSmall.copy(
+                                        fontFamily = JetBrainsMonoFontFamily,
+                                        fontWeight = FontWeight.SemiBold,
+                                    ),
+                                    maxLines = 1,
+                                    softWrap = false,
+                                )
+                            }
                         }
                     }
                 }
@@ -275,6 +319,20 @@ internal fun FavoritesDeckReviewView(
                 fillColor = MaterialTheme.colorScheme.secondary,
             )
         }
+
+        CommuteAutoPlayCoordinatorEffect(
+            isActive = isAutoPlayActive,
+            cards = reviewCards,
+            pagerState = pagerState,
+            config = commuteAutoPlayConfig,
+            ttsManager = ttsManager,
+            onPhaseChanged = { phase, rep ->
+                autoPlayPhase = phase
+                autoPlayRepeat = rep
+            },
+            onStopAutoPlay = { isAutoPlayActive = false },
+            onFeedbackMessage = onAutoPlayMessage,
+        )
 
         // ==================== 主闪卡视口 ====================
         HorizontalPager(
@@ -298,12 +356,20 @@ internal fun FavoritesDeckReviewView(
                 cardId = card.id,
                 enabled = isQuickSwipeMarkEnabled,
                 onSwipeMastered = {
+                    if (isAutoPlayActive) {
+                        ttsManager?.stop()
+                        isAutoPlayActive = false
+                    }
                     onSetCardMastered(card.id, true)
                     if (pageIndex < reviewCards.lastIndex) {
                         scope.launch { pagerState.animateScrollToPage(pageIndex + 1) }
                     }
                 },
                 onSwipePending = {
+                    if (isAutoPlayActive) {
+                        ttsManager?.stop()
+                        isAutoPlayActive = false
+                    }
                     onSetCardMastered(card.id, false)
                     if (pageIndex < reviewCards.lastIndex) {
                         scope.launch { pagerState.animateScrollToPage(pageIndex + 1) }
@@ -333,8 +399,50 @@ internal fun FavoritesDeckReviewView(
                     showSwipeHint = isQuickSwipeMarkEnabled,
                     isRecallMaskEnabled = isRecallMaskEnabled,
                     onSavePersonalNote = onSavePersonalNote?.let { save -> { note -> save(card.id, note) } },
+                    onEditCard = onEditCard?.let { edit -> { edit(card) } },
                 )
             }
+        }
+
+        AnimatedVisibility(
+            visible = isAutoPlayActive,
+            enter = fadeIn(tween(AppMotion.DURATION_FAST, easing = AppMotion.EmphasizedDecelerate)) +
+                expandVertically(tween(AppMotion.DURATION_MEDIUM, easing = AppMotion.EmphasizedDecelerate)),
+            exit = fadeOut(tween(120, easing = AppMotion.EmphasizedAccelerate)) +
+                shrinkVertically(tween(AppMotion.DURATION_FAST, easing = AppMotion.EmphasizedAccelerate)),
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 4.dp),
+        ) {
+            CommuteAutoPlayControlBar(
+                phase = autoPlayPhase,
+                currentRepeat = autoPlayRepeat,
+                config = commuteAutoPlayConfig,
+                onTogglePendingOnly = {
+                    onUpdateCommuteAutoPlayConfig(
+                        !commuteAutoPlayConfig.pendingOnly,
+                        commuteAutoPlayConfig.safeRepeatPerCard,
+                        commuteAutoPlayConfig.loopDeck,
+                    )
+                },
+                onToggleRepeatCount = {
+                    val nextRepeat = if (commuteAutoPlayConfig.safeRepeatPerCard >= 2) 1 else 2
+                    onUpdateCommuteAutoPlayConfig(
+                        commuteAutoPlayConfig.pendingOnly,
+                        nextRepeat,
+                        commuteAutoPlayConfig.loopDeck,
+                    )
+                },
+                onToggleLoopDeck = {
+                    onUpdateCommuteAutoPlayConfig(
+                        commuteAutoPlayConfig.pendingOnly,
+                        commuteAutoPlayConfig.safeRepeatPerCard,
+                        !commuteAutoPlayConfig.loopDeck,
+                    )
+                },
+                onStop = {
+                    ttsManager?.stop()
+                    isAutoPlayActive = false
+                },
+            )
         }
 
         // ==================== 悬浮学习底坞（与今日卡片页 100% 同步单手体验） ====================
@@ -372,6 +480,10 @@ internal fun FavoritesDeckReviewView(
                     IconButton(
                         onClick = {
                             StationeryHaptics.lightTap(view)
+                            if (isAutoPlayActive) {
+                                ttsManager?.stop()
+                                isAutoPlayActive = false
+                            }
                             val prev = (pagerState.currentPage - 1).coerceAtLeast(0)
                             scope.launch { pagerState.animateScrollToPage(prev) }
                         },
@@ -427,6 +539,10 @@ internal fun FavoritesDeckReviewView(
                     IconButton(
                         onClick = {
                             StationeryHaptics.lightTap(view)
+                            if (isAutoPlayActive) {
+                                ttsManager?.stop()
+                                isAutoPlayActive = false
+                            }
                             val next = (pagerState.currentPage + 1).coerceAtMost(reviewCards.lastIndex)
                             scope.launch { pagerState.animateScrollToPage(next) }
                         },

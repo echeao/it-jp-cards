@@ -49,6 +49,9 @@ data class AppSettings(
     val widgetRecallMaskEnabled: Boolean = false,
     val widgetShowKana: Boolean = true,
     val widgetAutoRotateEnabled: Boolean = true,
+    val commuteAutoPlayPendingOnly: Boolean = false,
+    val commuteAutoPlayRepeatCount: Int = 1,
+    val commuteAutoPlayLoop: Boolean = false,
 )
 
 class SettingsStorage(context: Context) {
@@ -126,6 +129,9 @@ class SettingsStorage(context: Context) {
             widgetRecallMaskEnabled = prefs.getBoolean(KEY_WIDGET_RECALL_MASK, false),
             widgetShowKana = prefs.getBoolean(KEY_WIDGET_SHOW_KANA, true),
             widgetAutoRotateEnabled = prefs.getBoolean(KEY_WIDGET_AUTO_ROTATE, true),
+            commuteAutoPlayPendingOnly = prefs.getBoolean(KEY_COMMUTE_AUTOPLAY_PENDING_ONLY, false),
+            commuteAutoPlayRepeatCount = prefs.getInt(KEY_COMMUTE_AUTOPLAY_REPEAT_COUNT, 1).coerceIn(1, 2),
+            commuteAutoPlayLoop = prefs.getBoolean(KEY_COMMUTE_AUTOPLAY_LOOP, false),
         )
     }
 
@@ -446,6 +452,19 @@ class SettingsStorage(context: Context) {
         prefs.edit().putBoolean(KEY_WIDGET_AUTO_ROTATE, enabled).apply()
     }
 
+    /** 仅本机通勤盲听连播偏好，不写入同步文件夹快照。 */
+    fun saveCommuteAutoPlayConfig(
+        pendingOnly: Boolean,
+        repeatPerCard: Int,
+        loopDeck: Boolean,
+    ) {
+        prefs.edit()
+            .putBoolean(KEY_COMMUTE_AUTOPLAY_PENDING_ONLY, pendingOnly)
+            .putInt(KEY_COMMUTE_AUTOPLAY_REPEAT_COUNT, repeatPerCard.coerceIn(1, 2))
+            .putBoolean(KEY_COMMUTE_AUTOPLAY_LOOP, loopDeck)
+            .apply()
+    }
+
     fun loadWidgetCardsMutationSeq(): Long =
         prefs.getLong(KEY_WIDGET_CARDS_MUTATION_SEQ, 0L).coerceAtLeast(0L)
 
@@ -493,5 +512,8 @@ class SettingsStorage(context: Context) {
         const val KEY_WIDGET_SHOW_KANA = "widget_show_kana"
         const val KEY_WIDGET_AUTO_ROTATE = "widget_auto_rotate_enabled"
         const val KEY_WIDGET_CARDS_MUTATION_SEQ = "widget_cards_mutation_seq"
+        const val KEY_COMMUTE_AUTOPLAY_PENDING_ONLY = "commute_autoplay_pending_only"
+        const val KEY_COMMUTE_AUTOPLAY_REPEAT_COUNT = "commute_autoplay_repeat_count"
+        const val KEY_COMMUTE_AUTOPLAY_LOOP = "commute_autoplay_loop"
     }
 }

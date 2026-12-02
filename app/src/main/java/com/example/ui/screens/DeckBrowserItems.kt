@@ -58,6 +58,7 @@ import com.example.R
 import com.example.data.labelRes
 import com.example.model.DeckCatalogEntry
 import com.example.model.DeckOrigin
+import com.example.model.StudyCard
 import com.example.ui.components.AnimatedFavoriteStarIcon
 import com.example.ui.components.FlashcardView
 import com.example.ui.components.FuriganaText
@@ -372,6 +373,7 @@ internal fun DeckEntryPreviewView(
     onToggleMastered: (cardId: String) -> Unit,
     onToggleFavorite: (cardId: String) -> Unit,
     onSavePersonalNote: (cardId: String, note: String) -> Unit,
+    onEditCard: ((StudyCard) -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     val view = LocalView.current
@@ -506,6 +508,11 @@ internal fun DeckEntryPreviewView(
                 },
                 isRecallMaskEnabled = uiState.isRecallMaskEnabled,
                 onSavePersonalNote = learnedId?.let { id -> { note -> onSavePersonalNote(id, note) } },
+                onEditCard = if (learnedId != null && onEditCard != null) {
+                    { onEditCard(entry.card) }
+                } else {
+                    null
+                },
                 modifier = Modifier.fillMaxSize(),
             )
         }

@@ -7,6 +7,8 @@ import com.example.model.AiModelQuotaSnapshot
 import com.example.model.AppLanguage
 import com.example.model.AppTab
 import com.example.model.AppThemeMode
+import com.example.model.AudioPackPrecacheProgress
+import com.example.model.CommuteAutoPlayConfig
 import com.example.model.DailyLearningStat
 import com.example.model.DailySummaryResult
 import com.example.model.DeckCatalogEntry
@@ -24,6 +26,7 @@ import com.example.model.ReadingFontScale
 import com.example.model.ResolvedAppLanguage
 import com.example.model.StudyCard
 import com.example.model.StudyScenario
+import com.example.model.TopicAudioPackSummary
 import com.example.model.TtsPlaybackMode
 import com.example.model.TtsSpeechSpeed
 import com.example.model.WidgetFeedMode
@@ -249,6 +252,12 @@ data class StudyUiState(
     val folderSyncStatus: FolderSyncStatus = FolderSyncStatus.UNBOUND,
     val folderSyncLastSyncedAtMillis: Long = 0L,
     val folderSyncErrorMessage: String? = null,
+    // Batch 2: 通勤盲听偏好、AI 单卡重生成状态与 5 个后增专题包按需预缓进度
+    val commuteAutoPlayConfig: CommuteAutoPlayConfig = CommuteAutoPlayConfig(),
+    val isRegeneratingCardExample: Boolean = false,
+    val topicAudioPacks: List<TopicAudioPackSummary> = emptyList(),
+    val isLoadingTopicAudioPacks: Boolean = false,
+    val audioPackPrecache: AudioPackPrecacheProgress? = null,
     // 预计算的 7 日学习趋势、本周掌握数、连续学习天数与学习洞察（仅在 allCards 或 todayDate 变化时更新）
     val lastSevenDaysStats: List<DailyLearningStat> = emptyList(),
     val weeklyMasteredCount: Int = 0,

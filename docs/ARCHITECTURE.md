@@ -30,30 +30,30 @@ app/src/main/
 │   ├── values/ & values-ja/ & values-night/ # strings.xml（简体中文/日本語 1:1 镜像）, themes.xml（浅/深双套冷启动窗口与 Android 12+ SplashScreen 底色对齐）, colors.xml（含 app_window_background 与桌面小组件日/夜三质感与场景配色）
 │   └── xml/                             # backup_rules.xml, data_extraction_rules.xml, daily_study_widget_info.xml, shortcuts.xml（长按应用图标 3 项静态 App Shortcuts）
 └── java/com/example/
-    ├── MainActivity.kt                  # 单 Activity 入口（singleTop + configChanges="uiMode"，接入 LauncherShortcutsManager 统一处理桌面小组件卡片深链、长按图标 3 项快捷方式、每日提醒到期直达以及外部 ACTION_SEND 文本/图片与 ACTION_PROCESS_TEXT 划词入口、监听 pinSuccessEvents 与 ON_RESUME 小组件写卡双端同步）、首帧前主题对齐 Edge-to-Edge/WindowBackground、OnPreDrawListener（350ms 超时兜底）冷启动 Splash 轻停留、同步首值主题/语言 CompositionLocalProvider 无重建热切换、无顶栏 Scaffold + 顶层 StationeryToastHost、零残影底栏穿透过渡、TTS 生命周期、BackHandler
+    ├── MainActivity.kt                  # 单 Activity 入口（singleTop + configChanges="uiMode"，接入 LauncherShortcutsManager 统一处理桌面小组件卡片深链、长按图标 3 项快捷方式、每日提醒到期直达以及外部 ACTION_SEND 文本/图片与 ACTION_PROCESS_TEXT 划词入口、监听 pinSuccessEvents 与 ON_RESUME 小组件写卡双端同步）、根部统一挂载 CardEditorBottomSheet（editingCardId）与 TTS 缓存变化自动刷新专题覆盖率、首帧前主题对齐 Edge-to-Edge/WindowBackground、OnPreDrawListener（350ms 超时兜底）冷启动 Splash 轻停留、同步首值主题/语言 CompositionLocalProvider 无重建热切换、无顶栏 Scaffold + 顶层 StationeryToastHost、零残影底栏穿透过渡、TTS 生命周期、BackHandler
     ├── model/
-    │   └── StudyModels.kt               # 全应用不可变数据模型与枚举（StudyCard 含 SRS/个人备注/updatedAtMillis、ScenarioMasteryStat/ForecastDueDayStat/LearningInsightsSnapshot 学习洞察快照、FolderSyncStatus/SyncableSettings 含 reminderSkipWhenCompleted、WidgetFeedMode/WidgetVisualStyle、AppLanguage/ResolvedAppLanguage、HistoryFilter 含 DUE/MISTAKES、GeminiModelOptions 官方预设/自定义清洗与四档动态批量配置 GeminiModelBatchProfile）
+    │   └── StudyModels.kt               # 全应用不可变数据模型与枚举（StudyCard 含 SRS/个人备注/updatedAtMillis、CommuteAutoPlayConfig/CommuteAutoPlayPhase 通勤盲听配置与相位、RegeneratedCardContent 单卡重生成载荷、TopicAudioPackSummary/AudioPackPrecacheProgress/ExpansionTopicPackIds 方案 B 专题预缓模型、ScenarioMasteryStat/ForecastDueDayStat/LearningInsightsSnapshot 学习洞察快照、FolderSyncStatus/SyncableSettings 含 reminderSkipWhenCompleted、WidgetFeedMode/WidgetVisualStyle、AppLanguage/ResolvedAppLanguage、HistoryFilter 含 DUE/MISTAKES、GeminiModelOptions 官方预设/自定义清洗与四档动态批量配置 GeminiModelBatchProfile）
     ├── viewmodel/
-    │   ├── StudyUiState.kt              # 主 UI 状态快照（含今日卡片位置记忆、isGeneratingFromImage、reminderSkipWhenCompleted、预计算 learningInsights、离线抽卡/小组件弹窗一次性触发版本、活跃小组件数、5 项本机小组件配置）与一次性 Snackbar 事件定义
+    │   ├── StudyUiState.kt              # 主 UI 状态快照（含今日卡片位置记忆、commuteAutoPlayConfig、isRegeneratingCardExample、topicAudioPacks/isLoadingTopicAudioPacks/audioPackPrecache、isGeneratingFromImage、reminderSkipWhenCompleted、预计算 learningInsights、离线抽卡/小组件弹窗一次性触发版本、活跃小组件数、5 项本机小组件配置）与一次性 Snackbar 事件定义
     │   ├── StudyCardOperations.kt       # 卡片排序、5+溢流批量去重分流、统计、SRS 艾宾浩斯排期（1→3→7→14→30→60 天 + computeSoftBackoffReviewCount 柔和阶梯降级）、学习洞察聚合（computeLearningInsights）与筛选纯逻辑
-    │   └── StudyViewModel.kt            # 核心状态容器（cardPersistMutex 原子合并落盘 + 后台小组件变更序号同步 syncExternalWidgetMutationsIfNeeded + folderSyncMutex SAF 文件夹自动防抖同步与智能合并 + 外部分享/划词/相册识图制卡 + 提醒达标免打扰与到期直达深链 + 长按快捷方式入口 + 小组件配置持久化 + 5+溢流缓冲路由 + 原文解析待审状态机 + 多语言 localizedContext 文案解析 + 桌面小组件同步刷新 + Snackbar SharedFlow），驱动全部业务流
+    │   └── StudyViewModel.kt            # 核心状态容器（cardPersistMutex 原子合并落盘 + 后台小组件变更序号同步 syncExternalWidgetMutationsIfNeeded + folderSyncMutex SAF 文件夹自动防抖同步与智能合并 + 外部分享/划词/相册识图制卡 + 闪卡原地微调 updateCardContent 与 AI 单卡重生成 regenerateCardExampleWithAi + 451 词专题包覆盖率刷新与可取消批量预缓 startTopicPackAudioPrecache/cancelTopicPackAudioPrecache + 通勤盲听偏好持久化 + 提醒达标免打扰与到期直达深链 + 长按快捷方式入口 + 小组件配置持久化 + 5+溢流缓冲路由 + 原文解析待审状态机 + 多语言 localizedContext 文案解析 + 桌面小组件同步刷新 + Snackbar SharedFlow），驱动全部业务流
     ├── data/
     │   ├── AppLocaleManager.kt          # 中/日多语言解析（SYSTEM/ZH/JA）、LocalAppLanguage CompositionLocal、非 Compose localizedContext 构造与全量枚举/批量档位/小组件枚举 @StringRes 映射
     │   ├── AppThemeManager.kt           # 浅/深色主题统一解析及 Android 12+ UiModeManager.setApplicationNightMode 每应用夜间模式系统同步（确保冷启动 StartingWindow/SplashScreen 与应用内主题一致）
-    │   ├── CardJsonCodec.kt             # StudyCard 与 JSON 的双向编解码（含可选 updated_at_millis）、Gemini 响应容错解析及中/日双语 MAX_TOKENS 截断检测
+    │   ├── CardJsonCodec.kt             # StudyCard 与 JSON 的双向编解码（含可选 updated_at_millis 与 internal parseQuiz）、Gemini 响应容错解析及中/日双语 MAX_TOKENS 截断检测
     │   ├── CardStorage.kt               # 主卡片库持久化（filesDir/study_cards.json 进程共享 sharedIoMutex + .tmp 原子替换，支持 mutateCardsAtomically 供后台桌面小组件安全写回）与导入去重合并
     │   ├── ImagePayloadEncoder.kt       # 零依赖截屏/相册图片双通 BitmapFactory 等比降采样（长边上限 1600px）、自适应 JPEG 压缩（84→68）与 Base64 编码器，供 Gemini 多模态识图制卡复用
     │   ├── LocalFolderSyncCodec.kt      # 本地文件夹同步快照编解码（严格排除 API Key 与本机音色 ID、支持 reminder_skip_completed、15 MB 大小熔断与 Schema 校验）、90 天删除墓碑清理及确定性智能合并引擎（mergeSnapshots）
     │   ├── LocalFolderSyncStorage.kt    # 零新依赖 Android SAF 文件夹存储层（DocumentsContract 持久化目录授权、两代滚动快照 it_jp_cards_sync_latest.json / prev.json、损坏自动回退与轻量修改时间探测）
-    │   ├── OfflineCardRepository.kt     # 三层离线词库引擎：AI 缓冲池（offline_queue.json）→ 自建离线词库（custom_offline_deck.json，支持原子整体替换）→ 内置 1,000 张词库（assets/ 自动发现）
+    │   ├── OfflineCardRepository.kt     # 三层离线词库引擎：AI 缓冲池（offline_queue.json）→ 自建离线词库（custom_offline_deck.json，支持原子整体替换）→ 内置 1,000 张词库（assets/ 自动发现）+ loadExpansionTopicPacks() 识别 5 个 N2–N1 专题包（451 词）
     │   ├── SampleTestDataProvider.kt    # 16 张跨 7 日内置测试词卡工厂（首次启动静默注入一次，抽取离线库时自动按词条去重）
-    │   ├── SettingsStorage.kt           # SharedPreferences 封装（API Key 隔离存储/模型/免费额度账本/实时模型缓存/同步元数据与删除墓碑/假名/语言/主题/字号/提醒与达标免打扰/种子标记）
+    │   ├── SettingsStorage.kt           # SharedPreferences 封装（API Key 隔离存储/模型/免费额度账本/实时模型缓存/同步元数据与删除墓碑/假名/本机通勤盲听偏好/语言/主题/字号/提醒与达标免打扰/种子标记）
     │   ├── AiQuotaTracker.kt            # 按模型隔离的每日免费额度本地账本（AiQuotaLedger，按太平洋时间午夜重置、支持自定义上限/校准与 429 归零）
-    │   ├── GeminiApiClient.kt           # 零三方依赖的 Gemini REST 客户端（可用模型实时拉取 GET /v1beta/models、随机出题、粘贴原文精解、多模态图片识图制卡 generateCardsFromImage、今日小结与 429 限流识别）
+    │   ├── GeminiApiClient.kt           # 零三方依赖的 Gemini REST 客户端（可用模型实时拉取 GET /v1beta/models、随机出题、粘贴原文精解、多模态图片识图制卡 generateCardsFromImage、单卡重生成例句/剖析/自测 regenerateCardExampleAndBreakdown、今日小结与 429 限流识别）
     │   └── NetworkMonitor.kt            # ConnectivityManager 实时网络状态监测（StateFlow<Boolean>）
     ├── tts/
-    │   ├── CloudJapaneseTtsClient.kt    # 内置离线音频资产 O(1) 索引（含 CompletableDeferred 冷启动同步）+ Gemini 大模型真人 WAV 永久离线缓存 + Google 免 Key 实时流
-    │   ├── JapaneseTtsManager.kt        # 五级混合日语播报引擎（APK 内置离线语音包 → 大模型离线缓存 → Gemini 真人语音 → Google 免 Key 实时流 → 本机系统 TTS），无本机日语包时自动将 SYSTEM_ONLY 回退至云端管线，支持 MediaPlayer 原生变速与 AudioFocus 闪避
+    │   ├── CloudJapaneseTtsClient.kt    # 内置离线音频资产 O(1) 索引（含 CompletableDeferred 冷启动同步与 isBundledAssetAvailable / hasOfflineAudio 覆盖查询）+ Gemini 大模型真人 WAV 永久离线缓存（429 立即抛出 GeminiRateLimitException 中止）+ Google 免 Key 实时流
+    │   ├── JapaneseTtsManager.kt        # 五级混合日语播报引擎（APK 内置离线语音包 → 大模型离线缓存 → Gemini 真人语音 → Google 免 Key 实时流 → 本机系统 TTS），新增 speakAndAwaitCompletion、真实 AudioManager.OnAudioFocusChangeListener + audioFocusLostEvents、computeTopicPackAudioCoverage 与 precacheClipWithGemini 方案 B 按需预缓能力，支持 MediaPlayer 原生变速与 AudioFocus 闪避
     │   └── SystemVoiceSelector.kt       # 本机系统日语音色发现、打分优选、韵律停顿预处理与结构化状态模型 TtsEngineStatus（含 isSystemJapaneseAvailable、fallbackEngineBadge、lastPlayedSourceLabel）
     ├── reminder/
     │   ├── DailyReminderScheduler.kt    # AlarmManager 每日定时调度（兼容 Android 12+ 精确/非精确降级）
@@ -102,6 +102,9 @@ app/src/main/
             ├── WeeklyTrendChart.kt      # 顶栏七日趋势胶囊 WeeklyTrendChip + 双视图底部弹窗 WeeklyTrendBottomSheet（「近 7 天」趋势曲线/日环 ↔ 「学习洞察」面板切换）
             ├── DailySummaryDialog.kt    # 今日小结弹窗（AI 点评 + 离线降级重点清单 + 日语金句实时声波朗读）
             ├── ParsedCardsReviewSheet.kt# 原文/截屏自主精解「先审后存」全双语底部弹窗（默认全选、原地展开详情、重复徽标、TTS 试听与吸底收藏/入库控制）
+            ├── CommuteAutoPlayBar.kt    # 通勤盲听自动连播开关按钮（CommuteAutoPlayToggleButton）、悬浮迷你控制条（CommuteAutoPlayControlBar）、协调器（CommuteAutoPlayCoordinatorEffect）与纯函数选页/循环算法
+            ├── CardEditorSheet.kt       # 闪卡原地微调编辑 + AI 单卡重生成例句/剖析/自测底部弹窗（CardEditorBottomSheet / CardEditorSheetContent）
+            ├── TopicAudioPrecacheSection.kt # 方案 B：5 个 N2–N1 专题包（451 词）离线语音覆盖率与一键按需预缓 Gemini 真人音频卡片与底部弹窗（TopicAudioPrecacheCard / TopicAudioPrecacheBottomSheet）
             └── ShimmerFlashcard.kt      # 生成卡片/解析原文/识别图片时的 24dp 极细描边文具 Shimmer 骨架加载卡片（区分 isPasteAnalysis 与 isImageAnalysis 提示）
 
 scripts/
@@ -212,6 +215,9 @@ data class StudyCard(
 | `it_jp_cards_prefs` | `recall_mask_enabled` | Boolean | `false` | 主动回忆（释义遮罩）全局开关 |
 | `it_jp_cards_prefs` | `quick_swipe_mark_enabled` | Boolean | `true` | 划卡快速标记模式开关（仅本机持久化，不触发同步时间戳、不写入本地同步文件夹快照） |
 | `it_jp_cards_prefs` | `auto_favorite_pasted_cards` | Boolean | `true` | 粘贴原文解析入库时默认自动收藏开关（仅本机持久化，不触发同步时间戳、不写入本地同步文件夹快照） |
+| `it_jp_cards_prefs` | `commute_autoplay_pending_only` | Boolean | `false` | 通勤盲听自动连播是否仅播放未掌握（待复习）词卡（仅本机持久化，不触发同步时间戳） |
+| `it_jp_cards_prefs` | `commute_autoplay_repeat_count` | Int | `1` | 通勤盲听单卡重复朗读次数（`1` 或 `2`，仅本机持久化，不触发同步时间戳） |
+| `it_jp_cards_prefs` | `commute_autoplay_loop` | Boolean | `false` | 通勤盲听队列播完是否自动从头循环（仅本机持久化，不触发同步时间戳） |
 | `it_jp_cards_prefs` | `daily_batch_count` | Int | `5` | 单次生成/抽取张数（`5..20`，按当前模型档位动态钳制；历史遗留 `< 5` 启动时自动迁至 `5`） |
 | `it_jp_cards_prefs` | `selected_scenario` | String | `MIXED` | 当前训练场景枚举名 |
 | `it_jp_cards_prefs` | `daily_reminder_enabled` | Boolean | `false` | 每日学习提醒开关 |
@@ -262,6 +268,8 @@ data class StudyCard(
 - **结构化输出与大批量防注水保证**：随机出题（`generateCards`）与粘贴原文精解（`generateCardsFromSourceText`）共用 `buildCardsResponseSchema()`，均设置 `generationConfig.responseMimeType = "application/json"` 及严格 `responseSchema`；当单次请求 `>= 10` 张时，Prompt 自动附加去重防注水约束，避重窗口扩至 `MAX_AVOID_TERMS = 120`。
 - **今日大批量 5+溢流路由 & 动态预缓存**：今日页点击 AI 联网生成超过 `5` 张（如 10 / 15 / 20 张）时，仅消耗 **1 次 API 调用**，由 `StudyCardOperations.deduplicateBatchAndSplit` 全量去重并将前 `5` 张（`TODAY_AI_IMMEDIATE_LIMIT`）直接并入今日学习、余下新卡自动追加至 `offline_queue.json` 供后续离线免费抽卡；设置页「高级与数据维护」一键预缓存默认采用当前模型的 `effectivePrefetchCount`（10 / 12 / 15 / 20 张）。
 - **粘贴原文与多模态截屏识图自主解析 + 先审后存（`generateCardsFromSourceText` & `generateCardsFromImage`）**：文本模式使用较低温度（`0.45`）与 `MAX_PASTE_SOURCE_CHARS = 3_500` 上限；识图模式经零依赖 `ImagePayloadEncoder` 双通 `BitmapFactory` 降采样（长边上限 `1600px`、自适应 JPEG 质量 `84 → 68` 与 Base64 编码）后通过 Gemini 多模态 `inlineData` 一次调用直接识别日语技术截图/式样书拍照并复用 `buildCardsResponseSchema()` 提取词卡（零 ML Kit、零存储权限）。两种模式均由模型按知识密度自主决定提取数量（上限受模型 `maxPasteExtractCards` 约束：8 / 10 / 12 / 15 张），结果先暂存至 `pendingParsedCards` 并拉起双语 `ParsedCardsReviewSheet` 勾选确认后再入库。
+- **单卡原地重生成例句/剖析/微测验（`regenerateCardExampleAndBreakdown`）**：接收目标闪卡与可选用户场景偏好提示（`focusHint`，上限 120 字），在 Prompt 中显式规避旧例句并通过严格 `responseSchema` 返回 `example_sentence`、`example_kana`、`example_translation`、`logic_breakdown` 与 `quiz` 五字段；由编辑表单展示草稿供用户预览调整后再确认保存，保存时刷新 `updatedAtMillis`、按需重置该卡旧自测作答记录并触发本地与文件夹防抖同步。
+- **方案 B：451 词专题包按需预缓 Gemini 真人语音（`startTopicPackAudioPrecache` & `precacheClipWithGemini`）**：`OfflineCardRepository.loadExpansionTopicPacks()` 加载 5 个 N2–N1 专题包，`JapaneseTtsManager.computeTopicPackAudioCoverage()` 统计每包已覆盖（内置 `.m4a` + 已缓存 `gm_*.wav`）与待缓存片段数；点击预缓后串行跳过已覆盖片段、对缺失片段按 280ms 礼貌间隔调用 Gemini 原生 TTS 并仅落盘 `gm_*.wav`（绝不缓存免 Key Google MP3），遇到手动停止、断网或 `GeminiRateLimitException`（HTTP 429）时立即安全暂停并保留全部已完成片段，下次点击自动断点续缓。
 - **SRS 柔和阶梯降级（`StudyCardOperations.computeSoftBackoffReviewCount`）**：随堂自测答错不再将高阶段 `reviewCount` 粗暴清零，而是采用阶梯减半（`reviewCount / 2`，如 5→2、3→1）并立即设为今日到期；手动取消已掌握仅温和回退 1 级（`(reviewCount - 1).coerceAtLeast(0)`），兼顾遗忘纠错与长期学习成就感。
 - **自动避重与本地额度记账**：每次随机生成、原文精解、识图提取、预缓存或今日小结调用成功后，自动累计对应模型的当日已用次数，并在剩余偏低（`<= 3` 或 `<= 20%`）或归零时触发 `StationeryToastHost` 顶部警示胶囊；同时每次制卡均提取最近最多 120 条已学词条传入 Prompt 避重名单。
 - **今日小结缓存指纹**：`StudyViewModel.buildSummaryFingerprint(todayCards)` 基于 `"${card.id}:${card.isMastered}"` 拼接；若今日卡片列表与掌握状态未变化，再次打开弹窗直接复用缓存，不重复消耗 API；若处于离线模式，则自动降级展示本地重点词条清单。

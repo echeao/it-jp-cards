@@ -59,7 +59,8 @@
 ### 今日卡片页极简大视口规范（`TodayCardsScreen.kt` & `TodayGeneratorPanel.kt` & `WeeklyTrendChart.kt`）
 
 为把 80%+ 首屏高度还给主闪卡并消除顶部层叠压迫与底部双层实心厚栏，今日页采用「无框顶行 + 单槽位微条 + 悬浮底坞 + 双底部弹窗」结构：
-- **极简无框顶行 + 3dp 进度发丝线**：左侧展示 `今日 x/y` 进度文字与 `WeeklyTrendChip`（点击弹出七日趋势底部弹窗），右侧仅保留两个低频会话入口——`小结` 轻胶囊（有卡时展示）与强调态 `抽卡` 主胶囊（全员满足 `>= 48dp` 触控高度），下方紧贴 `3.dp` 极细圆角进度发丝线，彻底解决 360dp 窄屏拥挤。
+- **极简无框顶行 + 3dp 进度发丝线**：左侧展示 `今日 x/y` 进度文字与 `WeeklyTrendChip`（点击弹出七日趋势底部弹窗），右侧保持克制入口——有卡时新增轻巧「盲听」开关胶囊（`CommuteAutoPlayToggleButton` / `commute_autoplay_toggle`，播报时切换为 `StationeryAudioWave` 实时声波）、`小结` 轻胶囊与强调态 `抽卡` 主胶囊（全员满足 `>= 48dp` 触控高度），下方紧贴 `3.dp` 极细圆角进度发丝线，兼顾 360dp 窄屏呼吸感。
+- **通勤盲听悬浮迷你控制条（`CommuteAutoPlayControlBar`）**：开启盲听连播后，于底部悬浮学习底坞上方以 `AnimatedVisibility` 优雅展开一条 `0.85dp` 细描边 `RoundedCornerShape(16.dp)` 紧凑控制条（`commute_autoplay_bar`），首行展示实时声波、当前播报阶段（朗读词条 / 停顿 / 朗读例句 / 切换下一张）与重复进度（`x/2`）及停止按钮，次行横向排列「仅待复习 / 1×·2× 重复 / 队列循环」三枚本机持久化微胶囊；在用户手动滑动翻页、切 Tab、息屏或电话/导航抢占音频焦点时自动礼让暂停并收起。
 - **单槽位智能状态微条（杜绝多横幅叠压）**：同一时刻最多展示 1 条轻量单行微条——存在到期 SRS 卡片时优先展示 `today_due_review_banner`（「待复习 N 张 · 错题 M · 去复习 →」，离线时仅在同行附 `· 离线`）；无到期且离线时才展示 `offline_status_banner`。
 - **双底部弹窗承载（永不挤压主闪卡）**：
   - **「抽取今日卡片」底部弹窗（`GeneratorBottomSheet`）**：`RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)` + `SettingsSheetContainer`（右上「查词库 →」快捷胶囊）；模式切换（「离线抽卡 / 粘贴原文」）与张数选择均统一使用 `StationerySegmentedControl` 轻胶囊分段器——已移除 1/3 张选项，张数档位随当前所选 Gemini 模型自动适配（`5/8/10`、`5/8/12`、`5/10/15`、`5/10/20`），下方展示单行模型档位说明（`generator_batch_tier_hint`），当批量大于 5 张时 AI 按钮文案自动切换为「AI 生成 N 张（5 张学 + 余下缓冲）」；切换至「粘贴原文」后不再显示手动张数选择器，改为轻量「AI 自动提取（最多 N 张）」提示行（`paste_auto_mode_hint`），并在主提取按钮下方提供细描边「选截屏 / 拍照识图制卡」按钮（`pick_image_extract_button`，零权限 Photo Picker，加载时 `ShimmerFlashcard` 切换至 `isImageAnalysis = true` 专属提示），生成后统一进入先审后存；在线且已配置 API Key 时，在两种模式下均就近展示可点击的免费额度内联微条（`generator_ai_quota_strip`，含语义状态圆点、当前短模型名与 `JetBrains Mono` 剩余次数，点击直达设置页调整模型或额度）。
@@ -73,10 +74,10 @@
 ```text
 ┌──────────────────────────────────────────────┐  RoundedCornerShape(24.dp) + 1dp 极细描边
 │ [右上角径向微光 + 极细同心建筑弧线 drawBehind] │
-│ ● 分类磨砂胶囊 [错×N]   2026·11·27  (☆/★)   │  ← 顶部词条固定区 (flashcard_term_header)
-│   き   わ                                    │    BoxWithConstraints: maxHeight < 420.dp 自动切换紧凑字号/间距
-│ 切り分け（汉字正上方振假名，关闭收紧行高）(🔊) │    右上角 FavoriteStarButton 弹性形变 + 琥珀金玻璃描边圆钮
-│ 中文精准释义（开启遮罩时显示「点击揭晓」）     │    主动回忆开启时同步遮蔽例句译文与剖析，答题后自动揭晓
+│ ● 分类磨砂胶囊 [错×N] 2026·11·27 (✎)(☆/★)   │  ← 顶部词条固定区 (flashcard_term_header)
+│   き   わ                                    │    分类胶囊启用 weight(1f, fill = false) 保障 360dp 窄屏安全
+│ 切り分け（汉字正上方振假名，关闭收紧行高）(🔊) │    右上角已学卡附克制编辑按钮 (edit_card_button) + 琥珀星标钮
+│ 中文精准释义（开启遮罩时显示「点击揭晓」）     │    点击编辑在根部唤起 CardEditorBottomSheet（含 AI 一键换例句）
 ├╌╌╌╌╌╌╌╌╌ 羽化渐变分割线（滚动时加深） ╌╌╌╌╌╌╌╌┤
 │ [向下滚动时顶部渐显 10dp 柔和阴影]            │  ← 底部独立滚动区 (Modifier.weight(1f), flashcard_scrollable_body)
 │  ░ 例文（振假名+目标词圆角高亮，柔和无框+TTS）░│    去「框套框」：内部例句/剖析/备注/未答选项均采用无框柔和底色
@@ -88,6 +89,8 @@
 └──────────────────────────────────────────────┘
 ```
 
+- **闪卡原地微调编辑 + AI 单卡换例句弹窗（`CardEditorBottomSheet`）**：于 `MainActivity` 根部统一挂载，`RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)` + `imePadding()`；顶部锁定目标词条并内置紧凑「AI 重生成例句与剖析」卡片（可选场景偏好提示输入框 + `card_editor_ai_regen_button`，返回草稿后自动回填例句/假名/译文/剖析并提示配套新自测将随保存生效），下方提供预设分类胶囊与各字段微调文本框，底部固定取消/保存双键并校验释义非空。
+
 ### 收藏夹、历史复习页与专享复习视图（`FavoritesScreen.kt` & `HistoryScreen.kt` & `HistoryComponents.kt` & `FavoritesReviewView.kt`）
 
 - **历史复习页（`HistoryScreen.kt` & `HistoryComponents.kt`）**：
@@ -98,7 +101,7 @@
   - **顶部瘦身与概览卡随列表滚走**：固定顶区收敛为「42dp 细描边搜索胶囊 + 行内 `KanaTogglePill`」与「带数字计数的轻量状态胶囊（全部 / 待复习 / 已掌握 + 条件行内重置按钮）」，去除英文全大写副标后的琥珀金微光概览卡（`FavoritesOverviewHeader`）作为 `LazyColumn` 首项随手势自然滚走让位；
   - **对齐历史页的细描边文具词卡（`FavoriteCardItem`）**：淘汰阴影 `ElevatedCard`，改用 `0.85dp` 极细描边和纸卡片（到期词卡启用暖珊瑚语义细框），具备入屏 `graphicsLayer` 14dp 轻微上浮微动效与星标轻压弹簧反馈；顶栏展示场景语义圆点胶囊 + 条件「到期 / 已掌握 / 错N」微标及右侧 `>= 48dp` 朗读与星标按钮，正文下方展示单行浅底个人项目备注预览与底部等宽 `YYYY·MM·DD · SRS 排期/逾期` 足标。
 - **收藏夹 & 历史到期 SRS 共用专享复习视图（`FavoritesReviewView.kt`）**：
-  - **极简无框返回顶行 + 3dp 进度发丝线**：废除易拥挤截断的深色 `inverseSurface` 顶栏，改为无框圆角返回按钮 + 完整标题（`bannerTestTag` 保留）+ 右侧等宽已掌握进度徽章（`x/N`）与下方 `3dp` 圆角进度发丝线；
+  - **极简无框返回顶行 + 盲听开关 + 3dp 进度发丝线**：无框圆角返回按钮 + 完整标题（`bannerTestTag` 保留）+ 右侧轻巧「盲听」开关胶囊（`CommuteAutoPlayToggleButton`）与等宽已掌握进度徽章（`x/N`）及下方 `3dp` 圆角进度发丝线；开启盲听时于底部底坞上方同步展开 `CommuteAutoPlayControlBar`。
   - **同步今日页的悬浮学习底坞（`favorites_floating_dock`）**：底部以 `RoundedCornerShape(22.dp)` 留白细描边悬浮药丸坞承接 `< 1/N >` 滚动页码导航与单手 `假名 / 遮罩 / 划卡` 三枚等高开关，与全局 `NavigationBar` 呼吸分离，主体继续复用 `HorizontalPager` + `SwipeableMarkCard` + `FlashcardView`。
 
 ### 桌面小组件与长按图标快捷菜单规范（`widget_daily_study*.xml`、`shortcuts.xml`、`DailyStudyWidgetProvider.kt`、`SettingsWidgetSheet.kt`）
@@ -126,11 +129,11 @@
   - **Gemini AI 配置弹窗（`SettingsAiConfigSheet.kt`）**：支持 `imePadding()` 自动避让软键盘，内置 API Key 输入框（含显隐切换）、标题行「联网拉取」一键同步账号可用模型胶囊（带加载指示与实时同步角标）、现役 Flash/4 预设与实时模型下拉（副行合并展示能力标签、单次批量上限如「单次上限 15 张」、实测输出 Token 如 `64K out` 与参考 RPD）+ 自定义模型 ID 展开项、独立 `AiQuotaSummaryCard` 免费额度仪表卡（`0.85dp` 细描边、`JetBrains Mono` 剩余/已用计数、`3dp` 语义进度发丝线、太平洋时间重置说明与可折叠的 20/50/100/250 预设+自定义上限/归零校准面板），以及保存按钮（置空已有 Key 时弹出 `CLEAR_API_KEY` 确认弹窗）。
   - **备份与同步弹窗（`SettingsBackupSheet.kt`）**：分为两区——上方为 `0.85dp` 细描边「本地文件夹自动备份」文具主卡片（未绑定展示引导说明、3 枚同步范围微胶囊含薄荷青「不含 API Key」标识与「选择同步文件夹」主按钮；已绑定展示文件夹路径、语义状态徽章、最近同步时间、自动落盘 `Switch`、权限失效/异常暖珊瑚提示条、「立即同步 / 重新授权」主按钮及「更换文件夹 / 解除绑定」双轻按钮），下方保留极简 2 行手动导出/导入 JSON 入口。
 - **独立二级页「高级与数据维护」（`SettingsMaintenanceScreen`）与每日提醒选时弹窗（`ReminderTimePickerDialog`）**：
-  - 维护页通过 `AnimatedContent` + `AppMotion.stateRevealTransform()` 顺序穿透淡变 + 不透明底色层 + `clipToBounds()` 切入，并由内部 `BackHandler` 优先拦截返回键退回设置首页，集中收纳「离线词库与缓冲（三列可点库存卡 + 按当前模型动态上限展示的『预缓存 N 张 / N 枚先読み』+ 导入扩展词库 JSON）」、「工具与调试（载入 16 张示例词卡 + 发送测试通知）」及条件展示的「清理与重置（危险区）」。
+  - 维护页通过 `AnimatedContent` + `AppMotion.stateRevealTransform()` 顺序穿透淡变 + 不透明底色层 + `clipToBounds()` 切入，并由内部 `BackHandler` 优先拦截返回键退回设置首页，集中收纳「离线词库与缓冲（三列可点库存卡 + 按当前模型动态上限展示的『预缓存 N 张 / N 枚先読み』+ 导入扩展词库 JSON）」、「专题包离线语音预缓（方案 B：`TopicAudioPrecacheCard`，展示 5 个 N2–N1 专题包共 451 词的内置 + Gemini WAV 覆盖进度发丝线、实时预缓进度条、当前词条与随时停止按钮）」、「工具与调试（载入 16 张示例词卡 + 发送测试通知）」及条件展示的「清理与重置（危险区）」。
   - `ReminderTimePickerDialog` 在保留紧凑时间输入的基础上，于下方融入一枚 `0.85dp` 浅底细描边「今日达标免打扰」开关卡片（`reminder_smart_skip_switch`，默认开启），无需为设置首页新增额外行即可精细控制智能提醒行为。
 - **全屏二级页「词库总览与检索」（`DeckBrowserScreen.kt` & `DeckBrowserItems.kt`）**：
   - 采用不增加底栏负担的方案 A 全屏二级架构（`MainActivity` 顶层 `AppMotion.hierarchicalTransform()` 方向感知零残影穿透切入，底栏同步走 `bottomBarEnterTransition` / `bottomBarExitTransition` 平滑收起以最大化列表视口），支持由设置页、历史复习页「搜全库 / 空搜直达」及今日页抽卡面板「查词库 →」三个自然入口进入。
-  - 顶部采用紧凑返回栏 + `KanaTogglePill` + `MasteryProgressHairline` 覆盖率进度发丝线，下方集成全库实时搜索框（聚焦时边框与图标平滑染色）、来源分栏 Chip（全部 / 内置 / 自建 / 缓冲 / 自主入库）与状态+场景双维筛选行；列表项已全面对齐 `0.85dp` 极细描边文具 `Surface`（淘汰 `ElevatedCard`），带 `stationeryItemEntrance` 入屏浮现、实时 `StationeryAudioWave` 朗读声波、`AnimatedFavoriteStarIcon` 与快捷加入按钮；查无结果时提供「用 AI 精解生成」闭环按钮；点击卡片进入完整 `FlashcardView` 预览与底部 `AnimatedVisibility` 双键加入底座。
+  - 顶部采用紧凑返回栏 + `deck_audio_precache_button`（「语音预缓」轻胶囊，点击呼出 `TopicAudioPrecacheBottomSheet`）+ `KanaTogglePill` + `MasteryProgressHairline` 覆盖率进度发丝线，下方集成全库实时搜索框（聚焦时边框与图标平滑染色）、来源分栏 Chip（全部 / 内置 / 自建 / 缓冲 / 自主入库）与状态+场景双维筛选行；列表项已全面对齐 `0.85dp` 极细描边文具 `Surface`（淘汰 `ElevatedCard`），带 `stationeryItemEntrance` 入屏浮现、实时 `StationeryAudioWave` 朗读声波、`AnimatedFavoriteStarIcon` 与快捷加入按钮；查无结果时提供「用 AI 精解生成」闭环按钮；点击卡片进入完整 `FlashcardView` 预览（已学卡支持原地编辑）与底部 `AnimatedVisibility` 双键加入底座。
 - **统一危险操作弹窗确认规范（`DangerousActionDialog.kt`）**：
   - 全应用所有破坏性或消耗配额的操作均收口至 `DangerousActionConfirmDialog`（`RoundedCornerShape(24.dp)`、细语义描边、44dp 风险徽章、结构化「影响范围」明细盒、`>= 48.dp` 平衡双按钮与分层震动反馈），入场附带柔和景深上浮动画（`0.95f -> 1f` + `12dp` 上浮 + 渐显），`CRITICAL` 高危态带极克制边框呼吸脉动，二次勾选确认框带平滑颜色过渡，分两级管控：
     - `DangerLevel.CAUTION`（暖珊瑚提示）：清空大模型离线语音缓存、清空 AI 通勤缓冲池、清除已保存的 API Key、解除同步文件夹绑定（保留文件夹内已有备份 JSON 文件）、历史列表删除单张词卡（删后仍保留顶部悬浮提示胶囊撤销双重保险）、词库浏览器移除自建/缓冲池未学单卡。

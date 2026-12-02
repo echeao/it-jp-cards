@@ -24,7 +24,7 @@
   ```bash
   gradle :app:assembleDebug
   ```
-- **运行本地 JVM 单元测试与 Robolectric 测试**（含 `ExampleUnitTest`、`BatchOneLogicUnitTest`、`BatchOneEnhancementsTest`、`FuriganaAlignerUnitTest`、`FuriganaUiTest`、`LocalizationUnitTest`、`GeminiModelAndQuotaUnitTest`、`BuiltInDeckIntegrityUnitTest`、`LocalFolderSyncUnitTest`、`DesktopWidgetAndShortcutTest`、`ExampleRobolectricTest`、`OfflineCardRepositoryTest`、`CloudTtsAndCodecTest`、`StudyViewModelTest`、`SettingsAndMotionUiTest`）：
+- **运行本地 JVM 单元测试与 Robolectric 测试**（含 `ExampleUnitTest`、`BatchOneLogicUnitTest`、`BatchOneEnhancementsTest`、`BatchTwoLogicUnitTest`、`BatchTwoEnhancementsTest`、`FuriganaAlignerUnitTest`、`FuriganaUiTest`、`LocalizationUnitTest`、`GeminiModelAndQuotaUnitTest`、`BuiltInDeckIntegrityUnitTest`、`LocalFolderSyncUnitTest`、`DesktopWidgetAndShortcutTest`、`ExampleRobolectricTest`、`OfflineCardRepositoryTest`、`CloudTtsAndCodecTest`、`StudyViewModelTest`、`SettingsAndMotionUiTest`）：
   ```bash
   gradle :app:testDebugUnitTest
   # 离线容器下可单独运行零网络依赖的纯 JVM 单测：
@@ -137,12 +137,13 @@ python3 scripts/generate_bundled_audio.py --engine edge --edge-voice ja-JP-Nanam
 - `parsed_card_item_<index>`、`parsed_card_checkbox_<index>`、`parsed_card_duplicate_badge_<index>`、`parsed_card_speak_<index>`、`parsed_card_expanded_<index>`
 - `parsed_review_auto_favorite_switch`、`parsed_review_discard_button`、`parsed_review_confirm_button`
 
-### 闪卡核心组件（`FlashcardView.kt` & `FlashcardSections.kt`）
+### 闪卡核心组件、通勤盲听与原地编辑（`FlashcardView.kt` & `FlashcardSections.kt` & `CommuteAutoPlayBar.kt` & `CardEditorSheet.kt`）
 
 - `flashcard_container` — 整张卡片 Surface
 - `flashcard_term_header` — 顶部固定词条区
 - `flashcard_scrollable_body` — 底部 `weight(1f)` 独立滚动区
 - `card_mastered_badge` — 右上角「已掌握」徽章
+- `edit_card_button` — 右上角已学闪卡原地微调编辑按钮
 - `favorite_star_button` — 右上角星标收藏切换按钮
 - `card_target_term`、`card_kana_reading`（开启全局假名且词条含汉字时随 `FuriganaText` 挂载，保留既有回归测试定位）、`speak_term_button`、`recall_reveal_button`、`card_meaning_cn`
 - `card_example_sentence`（已升级为 `FuriganaText` 汉字振假名 + 目标词连续圆角高亮）、`speak_example_button`
@@ -151,6 +152,8 @@ python3 scripts/generate_bundled_audio.py --engine edge --edge-voice ja-JP-Nanam
 - `toggle_mastered_button` — 底部「标记已掌握 / 取消掌握」按钮
 - `swipe_gesture_hint_text` — 划卡手势提示文字
 - `scroll_to_quiz_hint` — 底部「下滑查看自测」提示胶囊
+- **通勤盲听自动连播（`CommuteAutoPlayBar.kt`，复用在今日页与收藏/到期专享复习）**：`commute_autoplay_toggle`、`commute_autoplay_bar`、`commute_autoplay_pending_chip`、`commute_autoplay_repeat_chip`、`commute_autoplay_loop_chip`、`commute_autoplay_stop_button`
+- **闪卡原地编辑与 AI 换例句弹窗（`CardEditorSheet.kt`）**：`card_editor_sheet`、`card_editor_close_button`、`card_editor_ai_hint_input`、`card_editor_ai_regen_button`、`card_editor_kana_input`、`card_editor_meaning_input`、`card_editor_example_input`、`card_editor_example_kana_input`、`card_editor_example_trans_input`、`card_editor_logic_input`、`card_editor_cancel_button`、`card_editor_save_button`
 
 ### 收藏夹页（`FavoritesScreen.kt` & `FavoritesReviewView.kt`）
 
@@ -171,14 +174,15 @@ python3 scripts/generate_bundled_audio.py --engine edge --edge-voice ja-JP-Nanam
 - `history_stats_text`、`history_open_deck_browser_button`、`history_reset_filters_button`、`history_empty_search_all_decks_button`、`history_list`、`history_date_header_<dateKey>`
 - `history_item_<cardId>`、`speak_history_item_<cardId>`、`favorite_history_item_<cardId>`、`more_history_item_<cardId>`、`delete_history_item_<cardId>`、`history_note_preview_<cardId>`、`history_srs_footer_<cardId>`、`delete_card_confirm_dialog`、`confirm_delete_card_button`
 
-### 词库总览与全库检索页（`DeckBrowserScreen.kt` & `DeckBrowserItems.kt`）
+### 词库总览、全库检索与专题语音预缓（`DeckBrowserScreen.kt` & `DeckBrowserItems.kt` & `TopicAudioPrecacheSection.kt`）
 
-- `deck_browser_back_button`、`deck_browser_summary_text`、`deck_browser_overview_card`
+- `deck_browser_back_button`、`deck_audio_precache_button`、`deck_browser_summary_text`、`deck_browser_overview_card`
 - `deck_browser_search_input`、`deck_browser_clear_search_button`、`deck_browser_match_text`
 - `deck_source_filter_all/builtin/custom/prefetch/personal`、`deck_status_filter_all/unlearned/learned`、`deck_scenario_filter_*`
 - `deck_reset_filters_inline_button`、`deck_reset_filters_button`、`deck_jump_to_ai_paste_button`
 - `deck_browser_empty_state`、`deck_browser_list`、`deck_item_<hash>`、`speak_deck_item_<hash>`、`add_deck_item_<hash>`、`favorite_deck_item_<hash>`、`remove_deck_item_<hash>`
 - `deck_preview_banner`、`deck_preview_back_button`、`deck_preview_add_today_button`、`deck_preview_add_favorite_button`、`deck_preview_remove_button`、`remove_deck_entry_dialog`、`confirm_remove_deck_entry_button`
+- **451 词专题包按需预缓（`TopicAudioPrecacheSection.kt`，复用于词库浏览器弹窗与设置维护页）**：`topic_audio_precache_card`、`topic_audio_precache_sheet`、`topic_precache_active_banner`、`refresh_topic_precache_button`、`cancel_precache_pack_button`、`precache_pack_button_<packId>`
 
 ### 设置与备份页 & 统一危险操作弹窗（`SettingsScreen.kt` & `SettingsWidgetSheet.kt` & `SettingsAiConfigSheet.kt` & `SettingsBackupSheet.kt` & `SettingsTtsAndApiSections.kt` & `SettingsDataAndReminderSections.kt` & `SettingsComponents.kt` & `DangerousActionDialog.kt`）
 

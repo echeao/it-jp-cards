@@ -92,6 +92,7 @@ import com.example.R
 import com.example.data.LocalAppLanguage
 import com.example.model.HistoryFilter
 import com.example.model.StudyCard
+import com.example.tts.JapaneseTtsManager
 import com.example.ui.components.FuriganaText
 import com.example.ui.components.KanaTogglePill
 import com.example.ui.components.StationeryAudioWave
@@ -130,6 +131,10 @@ fun FavoritesScreen(
     onSavePersonalNote: (cardId: String, note: String) -> Unit,
     onGoToToday: () -> Unit,
     onReviewPageChanged: (Int) -> Unit = {},
+    ttsManager: JapaneseTtsManager? = null,
+    onUpdateCommuteAutoPlayConfig: (pendingOnly: Boolean, repeatPerCard: Int, loopDeck: Boolean) -> Unit = { _, _, _ -> },
+    onAutoPlayMessage: (String) -> Unit = {},
+    onEditCard: ((StudyCard) -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     val reviewDeck = uiState.activeFavoriteReviewCards
@@ -185,6 +190,11 @@ fun FavoritesScreen(
                         onToggleRecallMask = onToggleRecallMask,
                         onSavePersonalNote = onSavePersonalNote,
                         onCurrentPageChanged = onReviewPageChanged,
+                        ttsManager = ttsManager,
+                        commuteAutoPlayConfig = uiState.commuteAutoPlayConfig,
+                        onUpdateCommuteAutoPlayConfig = onUpdateCommuteAutoPlayConfig,
+                        onAutoPlayMessage = onAutoPlayMessage,
+                        onEditCard = onEditCard,
                     )
                 } else {
                     FavoritesListView(

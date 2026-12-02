@@ -52,7 +52,10 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
@@ -82,6 +85,7 @@ import com.example.model.AppTab
 import com.example.model.AppThemeMode
 import com.example.model.DeckSourceFilter
 import com.example.tts.JapaneseTtsManager
+import com.example.ui.components.CardEditorBottomSheet
 import com.example.ui.components.StationeryHaptics
 import com.example.ui.components.StationeryToastHost
 import com.example.ui.components.rememberStationeryToastState
@@ -353,6 +357,14 @@ fun ItJapaneseCardsApp(
         }
     }
 
+    var editingCardId by rememberSaveable { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(ttsStatus.cachedAudioCount) {
+        if (uiState.topicAudioPacks.isNotEmpty()) {
+            viewModel.refreshTopicAudioPackCoverage(ttsManager)
+        }
+    }
+
     DisposableEffect(ttsManager) {
         onDispose {
             ttsManager.shutdown()
@@ -578,6 +590,14 @@ fun ItJapaneseCardsApp(
                         onToggleFavorite = { cardId -> viewModel.toggleFavorite(cardId) },
                         onSavePersonalNote = viewModel::updateCardPersonalNote,
                         onJumpToAiPasteWithTerm = viewModel::jumpToAiPasteWithTerm,
+                        onRefreshTopicAudioCoverage = {
+                            viewModel.refreshTopicAudioPackCoverage(ttsManager)
+                        },
+                        onStartTopicPackAudioPrecache = { packId ->
+                            viewModel.startTopicPackAudioPrecache(packId, ttsManager)
+                        },
+                        onCancelTopicPackAudioPrecache = viewModel::cancelTopicPackAudioPrecache,
+                        onEditCard = { card -> editingCardId = card.id },
                         modifier = Modifier.fillMaxSize(),
                     )
                 }
@@ -645,6 +665,10 @@ fun ItJapaneseCardsApp(
                         onDismissParsedCardReview = viewModel::dismissParsedCardReview,
                         onTodayPagerPositionChanged = viewModel::updateTodayPagerPosition,
                         onConsumeTodayPagerJump = viewModel::consumeTodayPagerJump,
+                        ttsManager = ttsManager,
+                        onUpdateCommuteAutoPlayConfig = viewModel::updateCommuteAutoPlayConfig,
+                        onAutoPlayMessage = viewModel::notifyMessage,
+                        onEditCard = { card -> editingCardId = card.id },
                         modifier = Modifier.fillMaxSize(),
                     )
                 }
@@ -675,6 +699,10 @@ fun ItJapaneseCardsApp(
                         onSavePersonalNote = viewModel::updateCardPersonalNote,
                         onGoToToday = { viewModel.selectTab(AppTab.TODAY) },
                         onReviewPageChanged = viewModel::updateFavoriteReviewPage,
+                        ttsManager = ttsManager,
+                        onUpdateCommuteAutoPlayConfig = viewModel::updateCommuteAutoPlayConfig,
+                        onAutoPlayMessage = viewModel::notifyMessage,
+                        onEditCard = { card -> editingCardId = card.id },
                         modifier = Modifier.fillMaxSize(),
                     )
                 }
@@ -708,6 +736,10 @@ fun ItJapaneseCardsApp(
                             )
                         },
                         onDueReviewPageChanged = viewModel::updateHistoryDueReviewPage,
+                        ttsManager = ttsManager,
+                        onUpdateCommuteAutoPlayConfig = viewModel::updateCommuteAutoPlayConfig,
+                        onAutoPlayMessage = viewModel::notifyMessage,
+                        onEditCard = { card -> editingCardId = card.id },
                         modifier = Modifier.fillMaxSize(),
                     )
                 }
@@ -770,6 +802,13 @@ fun ItJapaneseCardsApp(
                         onSetWidgetShowKana = viewModel::setWidgetShowKana,
                         onSetWidgetAutoRotateEnabled = viewModel::setWidgetAutoRotateEnabled,
                         onRequestPinWidget = triggerPinWidget,
+                        onRefreshTopicAudioCoverage = {
+                            viewModel.refreshTopicAudioPackCoverage(ttsManager)
+                        },
+                        onStartTopicPackAudioPrecache = { packId ->
+                            viewModel.startTopicPackAudioPrecache(packId, ttsManager)
+                        },
+                        onCancelTopicPackAudioPrecache = viewModel::cancelTopicPackAudioPrecache,
                         modifier = Modifier.fillMaxSize(),
                     )
                 }
@@ -778,6 +817,40 @@ fun ItJapaneseCardsApp(
                 }
             }
         }
+    }
+
+    val editingCard = remember(editingCardId, uiState.allCards) {
+        editingCardId?.let { targetId -> uiState.allCards.firstOrNull { it.id == targetId } }
+    }
+    if (editingCard != null) {
+        CardEditorBottomSheet(
+            card = editingCard,
+            isOnline = uiState.isOnline,
+            isApiConfigured = uiState.apiKey.isNotBlank(),
+            isRegeneratingWithAi = uiState.isRegeneratingCardExample,
+            onRequestAiRegenerate = { cardId, focusHint, onCompleted ->
+                viewModel.regenerateCardExampleWithAi(
+                    cardId = cardId,
+                    focusHint = focusHint,
+                    onResult = onCompleted,
+                )
+            },
+            onSave = { cardId, category, kanaReading, meaningCn, exampleSentence, exampleKana, exampleTranslation, logicBreakdown, updatedQuiz ->
+                viewModel.updateCardContent(
+                    cardId = cardId,
+                    category = category,
+                    kanaReading = kanaReading,
+                    meaningCn = meaningCn,
+                    exampleSentence = exampleSentence,
+                    exampleKana = exampleKana,
+                    exampleTranslation = exampleTranslation,
+                    logicBreakdown = logicBreakdown,
+                    updatedQuiz = updatedQuiz,
+                )
+                editingCardId = null
+            },
+            onDismiss = { editingCardId = null },
+        )
     }
 
     StationeryToastHost(
