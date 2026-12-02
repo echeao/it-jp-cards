@@ -45,6 +45,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -58,6 +59,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
@@ -720,7 +722,14 @@ private fun SettingsHomeContent(
                                 StationeryHaptics.lightTap(view)
                                 onToggleReminder(checked)
                             },
-                            modifier = Modifier.testTag("daily_reminder_switch"),
+                            colors = SwitchDefaults.colors(
+                                uncheckedBorderColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.8f),
+                                uncheckedTrackColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                uncheckedThumbColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f),
+                            ),
+                            modifier = Modifier
+                                .scale(0.84f)
+                                .testTag("daily_reminder_switch"),
                         )
                     }
                 },

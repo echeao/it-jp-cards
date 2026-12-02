@@ -38,11 +38,13 @@ import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
@@ -375,33 +377,31 @@ private fun DeckBrowserListView(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
-                        Text(
-                            text = stringResource(R.string.deck_browser_coverage_title),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        val pct = (learnedRatio * 100f).toInt()
-                        Text(
-                            text = "$pct%（${uiState.deckLearnedCount}/${uiState.deckTotalCount}）",
-                            style = MaterialTheme.typography.labelSmall.copy(
-                                fontFamily = JetBrainsMonoFontFamily,
-                                fontWeight = FontWeight.SemiBold,
-                            ),
-                            color = MaterialTheme.colorScheme.primary,
-                        )
-                    }
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            modifier = Modifier.weight(1f),
+                        ) {
+                            Text(
+                                text = stringResource(R.string.deck_browser_coverage_title),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            val pct = (learnedRatio * 100f).toInt()
+                            Text(
+                                text = "$pct% (${uiState.deckLearnedCount}/${uiState.deckTotalCount})",
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontFamily = JetBrainsMonoFontFamily,
+                                    fontWeight = FontWeight.SemiBold,
+                                ),
+                                color = MaterialTheme.colorScheme.primary,
+                                maxLines = 1,
+                                softWrap = false,
+                            )
+                        }
 
-                    MasteryProgressHairline(
-                        progress = learnedRatio,
-                        trackColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                        fillColor = MaterialTheme.colorScheme.secondary,
-                    )
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.End,
-                    ) {
                         val precacheInteraction = remember { MutableInteractionSource() }
                         Surface(
                             onClick = {
@@ -415,19 +415,18 @@ private fun DeckBrowserListView(
                             ),
                             contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
                             modifier = Modifier
-                                .minimumInteractiveComponentSize()
                                 .pressScale(precacheInteraction, pressedScale = 0.95f)
                                 .testTag("deck_audio_precache_button"),
                         ) {
                             Row(
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
                             ) {
                                 Icon(
                                     imageVector = Icons.Rounded.CloudDownload,
                                     contentDescription = null,
-                                    modifier = Modifier.size(14.dp),
+                                    modifier = Modifier.size(13.dp),
                                 )
                                 Text(
                                     text = stringResource(R.string.deck_audio_precache_cta),
@@ -438,6 +437,12 @@ private fun DeckBrowserListView(
                             }
                         }
                     }
+
+                    MasteryProgressHairline(
+                        progress = learnedRatio,
+                        trackColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        fillColor = MaterialTheme.colorScheme.secondary,
+                    )
                 }
             }
 
@@ -446,11 +451,22 @@ private fun DeckBrowserListView(
             OutlinedTextField(
                 value = uiState.deckSearchQuery,
                 onValueChange = onSearchQueryChange,
-                placeholder = { Text(stringResource(R.string.deck_browser_search_placeholder)) },
+                textStyle = MaterialTheme.typography.bodyMedium,
+                placeholder = {
+                    Text(
+                        text = stringResource(R.string.deck_browser_search_placeholder),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                },
                 leadingIcon = {
                     Icon(
                         imageVector = Icons.Rounded.Search,
                         contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(19.dp),
                     )
                 },
                 trailingIcon = {
@@ -466,12 +482,23 @@ private fun DeckBrowserListView(
                             Icon(
                                 imageVector = Icons.Rounded.Close,
                                 contentDescription = stringResource(R.string.cd_clear_search),
+                                modifier = Modifier.size(18.dp),
                             )
                         }
                     }
                 },
                 singleLine = true,
                 shape = RoundedCornerShape(14.dp),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedContainerColor = MaterialTheme.colorScheme.surface,
+                    unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh.copy(
+                        alpha = if (isDarkSurface) 0.58f else 0.72f,
+                    ),
+                    focusedBorderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.52f),
+                    unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant.copy(
+                        alpha = if (isDarkSurface) 0.30f else 0.38f,
+                    ),
+                ),
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("deck_browser_search_input"),
@@ -479,11 +506,19 @@ private fun DeckBrowserListView(
 
             Spacer(modifier = Modifier.height(8.dp))
 
+            val stationeryChipColors = FilterChipDefaults.filterChipColors(
+                containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                labelColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                selectedContainerColor = MaterialTheme.colorScheme.primaryContainer.copy(
+                    alpha = if (isDarkSurface) 0.78f else 0.88f,
+                ),
+                selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer,
+            )
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 val sourceCountMap = mapOf(
@@ -495,13 +530,33 @@ private fun DeckBrowserListView(
                 )
                 DeckSourceFilter.entries.forEach { source ->
                     val count = sourceCountMap[source] ?: 0
+                    val isSelected = uiState.deckSourceFilter == source
                     FilterChip(
-                        selected = uiState.deckSourceFilter == source,
+                        selected = isSelected,
                         onClick = {
                             StationeryHaptics.lightTap(view)
                             onSelectSourceFilter(source)
                         },
-                        label = { Text("${stringResource(source.labelRes())} ($count)") },
+                        label = {
+                            Text(
+                                text = "${stringResource(source.labelRes())} ($count)",
+                                style = MaterialTheme.typography.labelMedium.copy(
+                                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                                ),
+                            )
+                        },
+                        shape = RoundedCornerShape(10.dp),
+                        colors = stationeryChipColors,
+                        border = FilterChipDefaults.filterChipBorder(
+                            enabled = true,
+                            selected = isSelected,
+                            borderColor = MaterialTheme.colorScheme.outlineVariant.copy(
+                                alpha = if (isDarkSurface) 0.30f else 0.42f,
+                            ),
+                            selectedBorderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.28f),
+                            borderWidth = 0.65.dp,
+                            selectedBorderWidth = 0.65.dp,
+                        ),
                         modifier = Modifier.testTag("deck_source_filter_${source.name.lowercase()}"),
                     )
                 }
@@ -515,8 +570,9 @@ private fun DeckBrowserListView(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 DeckStudyStatusFilter.entries.forEach { status ->
+                    val isSelected = uiState.deckStatusFilter == status
                     FilterChip(
-                        selected = uiState.deckStatusFilter == status,
+                        selected = isSelected,
                         onClick = {
                             StationeryHaptics.lightTap(view)
                             onSelectStatusFilter(status)
@@ -524,9 +580,23 @@ private fun DeckBrowserListView(
                         label = {
                             Text(
                                 text = stringResource(status.labelRes()),
-                                style = MaterialTheme.typography.labelMedium,
+                                style = MaterialTheme.typography.labelMedium.copy(
+                                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                                ),
                             )
                         },
+                        shape = RoundedCornerShape(10.dp),
+                        colors = stationeryChipColors,
+                        border = FilterChipDefaults.filterChipBorder(
+                            enabled = true,
+                            selected = isSelected,
+                            borderColor = MaterialTheme.colorScheme.outlineVariant.copy(
+                                alpha = if (isDarkSurface) 0.30f else 0.42f,
+                            ),
+                            selectedBorderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.28f),
+                            borderWidth = 0.65.dp,
+                            selectedBorderWidth = 0.65.dp,
+                        ),
                         modifier = Modifier.testTag("deck_status_filter_${status.name.lowercase()}"),
                     )
                 }
@@ -534,13 +604,14 @@ private fun DeckBrowserListView(
                 Spacer(modifier = Modifier.width(2.dp))
 
                 StudyScenario.entries.forEach { scenario ->
+                    val isSelected = uiState.deckScenarioFilter == scenario
                     val chipLabel = if (scenario == StudyScenario.MIXED) {
                         stringResource(R.string.deck_browser_all_scenarios)
                     } else {
                         stringResource(scenario.shortLabelRes())
                     }
                     FilterChip(
-                        selected = uiState.deckScenarioFilter == scenario,
+                        selected = isSelected,
                         onClick = {
                             StationeryHaptics.lightTap(view)
                             onSelectScenarioFilter(scenario)
@@ -548,9 +619,23 @@ private fun DeckBrowserListView(
                         label = {
                             Text(
                                 text = chipLabel,
-                                style = MaterialTheme.typography.labelMedium,
+                                style = MaterialTheme.typography.labelMedium.copy(
+                                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                                ),
                             )
                         },
+                        shape = RoundedCornerShape(10.dp),
+                        colors = stationeryChipColors,
+                        border = FilterChipDefaults.filterChipBorder(
+                            enabled = true,
+                            selected = isSelected,
+                            borderColor = MaterialTheme.colorScheme.outlineVariant.copy(
+                                alpha = if (isDarkSurface) 0.30f else 0.42f,
+                            ),
+                            selectedBorderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.28f),
+                            borderWidth = 0.65.dp,
+                            selectedBorderWidth = 0.65.dp,
+                        ),
                         modifier = Modifier.testTag("deck_scenario_filter_${scenario.name.lowercase()}"),
                     )
                 }

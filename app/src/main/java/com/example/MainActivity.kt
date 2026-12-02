@@ -44,6 +44,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -466,9 +467,16 @@ fun ItJapaneseCardsApp(
                 enter = AppMotion.bottomBarEnterTransition(reducedMotion),
                 exit = AppMotion.bottomBarExitTransition(reducedMotion),
             ) {
+                val navItemColors = NavigationBarItemDefaults.colors(
+                    selectedIconColor = MaterialTheme.colorScheme.primary,
+                    selectedTextColor = MaterialTheme.colorScheme.primary,
+                    indicatorColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.85f),
+                    unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                    unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
                 NavigationBar(
                     containerColor = MaterialTheme.colorScheme.surface,
-                    tonalElevation = 3.dp,
+                    tonalElevation = 0.dp,
                 ) {
                     NavigationBarItem(
                         selected = uiState.currentTab == AppTab.TODAY,
@@ -486,6 +494,7 @@ fun ItJapaneseCardsApp(
                             )
                         },
                         label = { Text(stringResource(R.string.nav_today)) },
+                        colors = navItemColors,
                         modifier = Modifier.testTag("nav_tab_today"),
                     )
                     NavigationBarItem(
@@ -504,6 +513,7 @@ fun ItJapaneseCardsApp(
                             )
                         },
                         label = { Text(stringResource(R.string.nav_favorites)) },
+                        colors = navItemColors,
                         modifier = Modifier.testTag("nav_tab_favorites"),
                     )
                     NavigationBarItem(
@@ -522,6 +532,7 @@ fun ItJapaneseCardsApp(
                             )
                         },
                         label = { Text(stringResource(R.string.nav_history)) },
+                        colors = navItemColors,
                         modifier = Modifier.testTag("nav_tab_history"),
                     )
                     NavigationBarItem(
@@ -540,6 +551,7 @@ fun ItJapaneseCardsApp(
                             )
                         },
                         label = { Text(stringResource(R.string.nav_settings)) },
+                        colors = navItemColors,
                         modifier = Modifier.testTag("nav_tab_settings"),
                     )
                 }

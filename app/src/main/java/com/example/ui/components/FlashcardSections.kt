@@ -981,26 +981,17 @@ internal fun TtsSpeakerButton(
         animationSpec = colorSpec,
         label = "tts_btn_ring",
     )
-    val visualSize = if (compact) 36.dp else 42.dp
-    val iconSize = if (compact) 18.dp else 20.dp
+    val visualSize = if (compact) 36.dp else 40.dp
+    val iconSize = if (compact) 18.dp else 19.dp
 
-    IconButton(
-        onClick = {
-            StationeryHaptics.lightTap(view)
-            onClick()
-        },
-        interactionSource = interactionSource,
-        colors = IconButtonDefaults.filledTonalIconButtonColors(
-            containerColor = activeContainer,
-            contentColor = activeContent,
-        ),
+    Box(
+        contentAlignment = Alignment.Center,
         modifier = modifier
             .minimumInteractiveComponentSize()
-            .size(visualSize)
             .pressScale(interactionSource, pressedScale = 0.91f)
             .drawBehind {
                 if (isSpeaking && !reducedMotion && rippleProgress > 0.01f) {
-                    val baseR = size.minDimension * 0.5f
+                    val baseR = visualSize.toPx() * 0.5f
                     val radius = baseR + 6.dp.toPx() * rippleProgress
                     val alpha = (1f - rippleProgress) * 0.34f
                     drawCircle(
@@ -1009,34 +1000,48 @@ internal fun TtsSpeakerButton(
                         style = Stroke(width = 1.2.dp.toPx()),
                     )
                 }
-            }
-            .border(width = 1.dp, color = ringColor, shape = CircleShape),
-    ) {
-        AnimatedContent(
-            targetState = isSpeaking,
-            transitionSpec = {
-                if (reducedMotion) {
-                    fadeIn(tween(90)) togetherWith fadeOut(tween(70))
-                } else {
-                    (fadeIn(tween(140)) + scaleIn(initialScale = 0.75f, animationSpec = AppMotion.snappySpring())) togetherWith
-                        (fadeOut(tween(90)) + scaleOut(targetScale = 0.8f))
-                }
             },
-            label = "tts_speaker_icon_morph",
-        ) { speaking ->
-            if (speaking) {
-                StationeryAudioWave(
-                    isPlaying = true,
-                    color = activeContent,
-                    size = iconSize,
-                    modifier = Modifier.semantics { this.contentDescription = stopSpeakingCd },
-                )
-            } else {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Rounded.VolumeUp,
-                    contentDescription = contentDescription,
-                    modifier = Modifier.size(iconSize),
-                )
+    ) {
+        Surface(
+            onClick = {
+                StationeryHaptics.lightTap(view)
+                onClick()
+            },
+            interactionSource = interactionSource,
+            shape = CircleShape,
+            color = activeContainer,
+            contentColor = activeContent,
+            border = BorderStroke(width = 0.75.dp, color = ringColor),
+            modifier = Modifier.size(visualSize),
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                AnimatedContent(
+                    targetState = isSpeaking,
+                    transitionSpec = {
+                        if (reducedMotion) {
+                            fadeIn(tween(90)) togetherWith fadeOut(tween(70))
+                        } else {
+                            (fadeIn(tween(140)) + scaleIn(initialScale = 0.75f, animationSpec = AppMotion.snappySpring())) togetherWith
+                                (fadeOut(tween(90)) + scaleOut(targetScale = 0.8f))
+                        }
+                    },
+                    label = "tts_speaker_icon_morph",
+                ) { speaking ->
+                    if (speaking) {
+                        StationeryAudioWave(
+                            isPlaying = true,
+                            color = activeContent,
+                            size = iconSize,
+                            modifier = Modifier.semantics { this.contentDescription = stopSpeakingCd },
+                        )
+                    } else {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Rounded.VolumeUp,
+                            contentDescription = contentDescription,
+                            modifier = Modifier.size(iconSize),
+                        )
+                    }
+                }
             }
         }
     }
@@ -1079,31 +1084,36 @@ internal fun FavoriteStarButton(
         label = "favorite_star_border",
     )
 
-    val visualSize = if (compact) 32.dp else 36.dp
+    val visualSize = if (compact) 30.dp else 32.dp
 
-    IconButton(
-        onClick = onClick,
-        interactionSource = interactionSource,
-        colors = IconButtonDefaults.filledTonalIconButtonColors(
-            containerColor = containerColor,
-            contentColor = favoriteColors.accent,
-        ),
+    Box(
+        contentAlignment = Alignment.Center,
         modifier = modifier
             .minimumInteractiveComponentSize()
-            .size(visualSize)
-            .pressScale(interactionSource, pressedScale = 0.90f)
-            .border(width = 1.dp, color = borderColor, shape = CircleShape),
+            .pressScale(interactionSource, pressedScale = 0.90f),
     ) {
-        AnimatedFavoriteStarIcon(
-            itemKey = itemKey,
-            isFavorite = isFavorite,
-            activeTint = favoriteColors.accent,
-            inactiveTint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.78f),
-            contentDescription = stringResource(
-                if (isFavorite) R.string.cd_remove_favorite else R.string.cd_add_favorite,
-            ),
-            iconSize = if (compact) 17.dp else 19.dp,
-        )
+        Surface(
+            onClick = onClick,
+            interactionSource = interactionSource,
+            shape = CircleShape,
+            color = containerColor,
+            contentColor = favoriteColors.accent,
+            border = BorderStroke(width = 0.75.dp, color = borderColor),
+            modifier = Modifier.size(visualSize),
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                AnimatedFavoriteStarIcon(
+                    itemKey = itemKey,
+                    isFavorite = isFavorite,
+                    activeTint = favoriteColors.accent,
+                    inactiveTint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.78f),
+                    contentDescription = stringResource(
+                        if (isFavorite) R.string.cd_remove_favorite else R.string.cd_add_favorite,
+                    ),
+                    iconSize = if (compact) 16.dp else 17.dp,
+                )
+            }
+        }
     }
 }
 

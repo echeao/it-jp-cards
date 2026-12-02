@@ -130,18 +130,18 @@ fun CommuteAutoPlayToggleButton(
         isActive && onInverseSurface -> MaterialTheme.colorScheme.primary
         isActive -> MaterialTheme.colorScheme.primaryContainer
         onInverseSurface -> MaterialTheme.colorScheme.inverseOnSurface.copy(alpha = 0.14f)
-        else -> MaterialTheme.colorScheme.surface
+        else -> MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = if (isDarkSurface) 0.78f else 0.85f)
     }
     val contentColor = when {
         isActive && onInverseSurface -> MaterialTheme.colorScheme.onPrimary
         isActive -> MaterialTheme.colorScheme.onPrimaryContainer
         onInverseSurface -> MaterialTheme.colorScheme.inverseOnSurface
-        else -> MaterialTheme.colorScheme.onSurface
+        else -> MaterialTheme.colorScheme.onSurfaceVariant
     }
     val borderColor = when {
-        isActive -> MaterialTheme.colorScheme.primary.copy(alpha = 0.48f)
-        onInverseSurface -> MaterialTheme.colorScheme.inverseOnSurface.copy(alpha = 0.25f)
-        else -> MaterialTheme.colorScheme.outlineVariant.copy(alpha = if (isDarkSurface) 0.45f else 0.7f)
+        isActive -> MaterialTheme.colorScheme.primary.copy(alpha = 0.32f)
+        onInverseSurface -> MaterialTheme.colorScheme.inverseOnSurface.copy(alpha = 0.22f)
+        else -> MaterialTheme.colorScheme.outlineVariant.copy(alpha = if (isDarkSurface) 0.35f else 0.42f)
     }
     val toggleCd = stringResource(
         if (isActive) R.string.cd_commute_autoplay_stop else R.string.cd_commute_autoplay_start,
@@ -156,7 +156,7 @@ fun CommuteAutoPlayToggleButton(
         shape = RoundedCornerShape(10.dp),
         color = containerColor,
         contentColor = contentColor,
-        border = BorderStroke(0.85.dp, borderColor),
+        border = BorderStroke(0.6.dp, borderColor),
         modifier = modifier
             .minimumInteractiveComponentSize()
             .pressScale(interactionSource, pressedScale = 0.94f)

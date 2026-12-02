@@ -202,20 +202,14 @@ fun SettingsOverviewHeader(
                     },
                     onClick = onAiStatusClick,
                 )
-                StatusDotPill(
-                    label = if (isOnline) {
-                        stringResource(R.string.settings_status_online)
-                    } else {
-                        stringResource(R.string.settings_status_offline)
-                    },
-                    dotColor = if (isOnline) {
-                        MaterialTheme.colorScheme.primary
-                    } else {
-                        MaterialTheme.colorScheme.outline
-                    },
-                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                    contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                if (!isOnline) {
+                    StatusDotPill(
+                        label = stringResource(R.string.settings_status_offline),
+                        dotColor = MaterialTheme.colorScheme.outline,
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                        contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             }
         }
     }
@@ -473,7 +467,8 @@ fun SettingsValueRow(
         if (!valueText.isNullOrBlank()) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                horizontalArrangement = Arrangement.spacedBy(5.dp, Alignment.End),
+                modifier = Modifier.weight(1.15f, fill = false),
             ) {
                 if (valueDotColor != null) {
                     val animatedDot by animateColorAsState(

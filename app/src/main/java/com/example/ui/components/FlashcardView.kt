@@ -738,12 +738,13 @@ fun FlashcardView(
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(42.dp)
+                                .height(36.dp)
                                 .background(
                                     Brush.verticalGradient(
                                         colors = listOf(
                                             Color.Transparent,
-                                            surfaceColor.copy(alpha = 0.94f),
+                                            surfaceColor.copy(alpha = 0.88f),
+                                            surfaceColor,
                                         ),
                                     ),
                                 ),
@@ -757,17 +758,16 @@ fun FlashcardView(
                                     }
                                 },
                                 interactionSource = cueInteraction,
-                                shape = RoundedCornerShape(16.dp),
-                                color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.95f),
-                                contentColor = MaterialTheme.colorScheme.primary,
-                                shadowElevation = 2.dp,
+                                shape = RoundedCornerShape(10.dp),
+                                color = Color.Transparent,
+                                contentColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.86f),
                                 modifier = Modifier
-                                    .padding(bottom = 6.dp)
+                                    .padding(bottom = 2.dp)
                                     .pressScale(cueInteraction, pressedScale = 0.95f)
                                     .testTag("scroll_to_quiz_hint"),
                             ) {
                                 Row(
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(2.dp),
                                 ) {
@@ -779,7 +779,7 @@ fun FlashcardView(
                                         imageVector = Icons.Rounded.KeyboardArrowDown,
                                         contentDescription = stringResource(R.string.cd_scroll_to_quiz),
                                         modifier = Modifier
-                                            .size(15.dp)
+                                            .size(14.dp)
                                             .graphicsLayer { translationY = chevronBob.dp.toPx() },
                                     )
                                 }
