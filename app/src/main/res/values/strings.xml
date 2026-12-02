@@ -986,6 +986,9 @@
     <string name="notification_body_daily_streak">已连续学习 %1$d 天！打开抽取几张现场高频 IT 日语卡延续连击吧。</string>
     <string name="dialog_reminder_smart_skip_title">今日达标免打扰</string>
     <string name="dialog_reminder_smart_skip_sub">今日词卡全部掌握且无 SRS 到期复习时静默跳过</string>
+    <string name="dialog_reminder_exact_alarm_title">允许精确闹钟（推荐）</string>
+    <string name="dialog_reminder_exact_alarm_sub">避免系统省电或 HyperOS 后台冻结导致提醒延迟或漏发</string>
+    <string name="dialog_reminder_exact_alarm_cta">去授权</string>
     <string name="toast_reminder_no_due_today">当前暂无到期复习词卡，已为你切回今日学习</string>
     <string name="toast_reminder_smart_skip_enabled">已开启今日达标免打扰</string>
     <string name="toast_reminder_smart_skip_disabled">已关闭达标免打扰，每日按时发送提醒</string>

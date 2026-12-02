@@ -2301,13 +2301,25 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
         scheduleFolderAutoSync()
 
         val timeText = DailyReminderScheduler.formatTime(safeHour, safeMinute)
-        if (_uiState.value.reminderEnabled) {
+        val wasEnabled = _uiState.value.reminderEnabled
+        val canNotify = ReminderNotificationHelper.hasNotificationPermission(getApplication())
+        if (wasEnabled) {
             DailyReminderScheduler.scheduleDailyReminder(
                 context = getApplication(),
                 hour = safeHour,
                 minute = safeMinute,
             )
             emitMessage(str(R.string.toast_reminder_time_updated, timeText))
+        } else if (canNotify) {
+            settingsStorage.saveReminderEnabled(true)
+            updateState { it.copy(reminderEnabled = true) }
+            scheduleFolderAutoSync()
+            DailyReminderScheduler.scheduleDailyReminder(
+                context = getApplication(),
+                hour = safeHour,
+                minute = safeMinute,
+            )
+            emitMessage(str(R.string.toast_reminder_enabled, timeText))
         } else {
             emitMessage(str(R.string.toast_reminder_time_saved_inactive, timeText))
         }

@@ -986,6 +986,9 @@
     <string name="notification_body_daily_streak">%1$d 日連続学習中！今日も現場の IT 日本語カードを引いて継続しましょう。</string>
     <string name="dialog_reminder_smart_skip_title">達成時は通知をスキップ</string>
     <string name="dialog_reminder_smart_skip_sub">今日のカードを全習得し SRS 期限も 0 件なら静かにスキップ</string>
+    <string name="dialog_reminder_exact_alarm_title">正確なアラームを許可（推奨）</string>
+    <string name="dialog_reminder_exact_alarm_sub">省電力や HyperOS のバックグラウンド制限による通知遅延・未着を防止</string>
+    <string name="dialog_reminder_exact_alarm_cta">設定を開く</string>
     <string name="toast_reminder_no_due_today">現在復習期限のカードはありません。今日の学習画面に戻りました</string>
     <string name="toast_reminder_smart_skip_enabled">目標達成時の通知スキップを有効にしました</string>
     <string name="toast_reminder_smart_skip_disabled">達成時スキップをオフにしました（毎日定時に通知します）</string>

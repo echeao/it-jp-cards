@@ -4,7 +4,9 @@ import com.example.data.ImagePayloadEncoder
 import com.example.model.CardQuiz
 import com.example.model.ResolvedAppLanguage
 import com.example.model.StudyCard
+import com.example.reminder.DailyReminderScheduler
 import com.example.reminder.ReminderNotificationHelper
+import java.util.Calendar
 import com.example.viewmodel.StudyCardOperations
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -216,4 +218,42 @@ class BatchOneLogicUnitTest {
         wrongCount = wrongCount,
         nextReviewDate = nextReviewDate,
     )
+
+    @Test
+    fun `DailyReminderScheduler computeNextTriggerMillis schedules same day when future and rolls to tomorrow when past or forced`() {
+        val baseNow = Calendar.getInstance().apply {
+            set(2026, Calendar.DECEMBER, 2, 20, 0, 0)
+            set(Calendar.MILLISECOND, 0)
+        }.timeInMillis
+
+        val sameDayTrigger = DailyReminderScheduler.computeNextTriggerMillis(
+            hour = 21,
+            minute = 30,
+            nowMillis = baseNow,
+            forceTomorrow = false,
+        )
+        val sameDayCal = Calendar.getInstance().apply { timeInMillis = sameDayTrigger }
+        assertEquals(2, sameDayCal.get(Calendar.DAY_OF_MONTH))
+        assertEquals(21, sameDayCal.get(Calendar.HOUR_OF_DAY))
+        assertEquals(30, sameDayCal.get(Calendar.MINUTE))
+
+        val pastTimeTrigger = DailyReminderScheduler.computeNextTriggerMillis(
+            hour = 19,
+            minute = 45,
+            nowMillis = baseNow,
+            forceTomorrow = false,
+        )
+        val pastCal = Calendar.getInstance().apply { timeInMillis = pastTimeTrigger }
+        assertEquals(3, pastCal.get(Calendar.DAY_OF_MONTH))
+        assertEquals(19, pastCal.get(Calendar.HOUR_OF_DAY))
+
+        val forcedTomorrowTrigger = DailyReminderScheduler.computeNextTriggerMillis(
+            hour = 21,
+            minute = 30,
+            nowMillis = baseNow,
+            forceTomorrow = true,
+        )
+        val forcedCal = Calendar.getInstance().apply { timeInMillis = forcedTomorrowTrigger }
+        assertEquals(3, forcedCal.get(Calendar.DAY_OF_MONTH))
+    }
 }

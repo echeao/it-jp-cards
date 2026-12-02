@@ -593,6 +593,8 @@ internal fun ReminderTimePickerDialog(
     initialMinute: Int,
     skipWhenCompleted: Boolean = true,
     onSetSkipWhenCompleted: (Boolean) -> Unit = {},
+    showExactAlarmPrompt: Boolean = false,
+    onOpenExactAlarmSettings: () -> Unit = {},
     onConfirm: (hour: Int, minute: Int) -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -657,6 +659,48 @@ internal fun ReminderTimePickerDialog(
                             onCheckedChange = onSetSkipWhenCompleted,
                             modifier = Modifier.testTag("reminder_smart_skip_switch"),
                         )
+                    }
+                }
+
+                if (showExactAlarmPrompt) {
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.45f),
+                        border = BorderStroke(
+                            width = 0.6.dp,
+                            color = MaterialTheme.colorScheme.tertiary.copy(alpha = 0.35f),
+                        ),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(start = 12.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(2.dp),
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.dialog_reminder_exact_alarm_title),
+                                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Medium),
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                )
+                                Text(
+                                    text = stringResource(R.string.dialog_reminder_exact_alarm_sub),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            TextButton(
+                                onClick = onOpenExactAlarmSettings,
+                                modifier = Modifier.testTag("reminder_exact_alarm_button"),
+                            ) {
+                                Text(stringResource(R.string.dialog_reminder_exact_alarm_cta))
+                            }
+                        }
                     }
                 }
             }

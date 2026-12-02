@@ -459,14 +459,24 @@ fun SettingsScreen(
     }
 
     if (showTimePickerDialog) {
+        val canScheduleExact = DailyReminderScheduler.canScheduleExactAlarms(context)
         ReminderTimePickerDialog(
             initialHour = uiState.reminderHour,
             initialMinute = uiState.reminderMinute,
             skipWhenCompleted = uiState.reminderSkipWhenCompleted,
             onSetSkipWhenCompleted = onSetReminderSkipWhenCompleted,
+            showExactAlarmPrompt = !canScheduleExact,
+            onOpenExactAlarmSettings = {
+                DailyReminderScheduler.buildExactAlarmSettingsIntent(context)?.let { intent ->
+                    runCatching { context.startActivity(intent) }
+                }
+            },
             onConfirm = { hour, minute ->
                 showTimePickerDialog = false
                 onSetReminderTime(hour, minute)
+                if (!uiState.reminderEnabled && !ReminderNotificationHelper.hasNotificationPermission(context)) {
+                    requestNotificationThenRun(PendingNotificationAction.ENABLE_REMINDER)
+                }
             },
             onDismiss = { showTimePickerDialog = false },
         )

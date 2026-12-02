@@ -8,6 +8,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
+import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
@@ -183,6 +184,7 @@ object ReminderNotificationHelper {
         skipWhenCompletedOverride: Boolean? = null,
     ): Boolean {
         if (!hasNotificationPermission(context)) {
+            Log.w("ReminderNotification", "Skipped notification: missing POST_NOTIFICATIONS or notifications disabled")
             return false
         }
 
@@ -195,6 +197,7 @@ object ReminderNotificationHelper {
             isTest = isTest,
         )
         if (snapshot.shouldSkip) {
+            Log.i("ReminderNotification", "Silently skipped: today completed and no due cards")
             return true
         }
 
