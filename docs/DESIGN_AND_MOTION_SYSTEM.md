@@ -8,7 +8,7 @@
 
 - **主题气质**：**Tokyo Tech Stationery（东京科技文具风）** + **Xiaomi HyperOS 4 精致磨砂层次**。
 - **核心原则**：克制、高信噪比、低饱和度语义色、极细描边与柔和大气光晕；**严禁使用廉价高饱和纯色粗顶条、粗左竖条、过度阴影、厚重堆叠卡片或花哨渐变**。
-- **应用图标**：使用 `res/drawable/ic_launcher_foreground_layer.png`（按 Android `108dp` 标准画布严格预留安全区，主体双层卡落在 `72dp` 可视区中心约 `67%`，确保在小米 HyperOS 圆角方形/超椭圆、圆形及纯方形遮罩下均完整无裁切）、零接缝深午夜蓝底 `ic_launcher_background.xml`（`#101B36`）、Android 13+ / HyperOS 单色主题图标 `ic_launcher_monochrome.xml` 及全分辨率 `mipmap-*/ic_launcher*.png`（HyperOS 4 绸缎磨砂玻璃双层叠卡 + 暖珊瑚日式书签扣 + 浮雕 `< あ >` 标志；应用内复用同比例 `app_icon_hyperos4_pro.png` 收纳于设置页顶部 `SettingsOverviewHeader` 36dp 细描边圆角方形品牌标）。
+- **应用图标**：使用 `res/drawable/ic_launcher_foreground_layer.png`（按 Android `108dp` 标准画布严格预留安全区，主体双层卡落在 `72dp` 可视区中心约 `67%`，确保在小米 HyperOS 圆角方形/超椭圆、圆形及纯方形遮罩下均完整无裁切）、温润陶瓷白微渐变底 `ic_launcher_background.xml`（`#FFFFFF → #EEF3FA`，极简浅色 Xiaomi HyperOS 4 原生风格）、Android 13+ / HyperOS 单色主题图标 `ic_launcher_monochrome.xml` 及全分辨率 `mipmap-*/ic_launcher*.png`（HyperOS 4 绸缎磨砂玻璃双层叠卡 + 暖珊瑚日式书签扣 + 浮雕 `< あ >` 标志；应用内复用同比例 `app_icon_hyperos4_pro.png` 收纳于设置页顶部 `SettingsOverviewHeader` 36dp 细描边圆角方形品牌标）。
 
 ---
 
