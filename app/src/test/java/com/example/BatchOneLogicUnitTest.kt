@@ -30,6 +30,29 @@ class BatchOneLogicUnitTest {
     }
 
     @Test
+    fun `computeTargetSize caps normal images at 1600px and preserves readable short edge for tall rolling screenshots`() {
+        // Normal aspect ratios (<= 2.5)
+        assertEquals(1200 to 900, ImagePayloadEncoder.computeTargetSize(1200, 900))
+        assertEquals(1600 to 900, ImagePayloadEncoder.computeTargetSize(3200, 1800))
+
+        // Tall rolling screenshot 1080x7000 (aspect ratio ~6.48 > 2.5):
+        // Old logic crushed width to ~247px; new logic keeps width ~494px & height 3200px within pixel budget
+        val (tallW, tallH) = ImagePayloadEncoder.computeTargetSize(1080, 7000)
+        assertTrue("Expected short edge >= 450px for legible kanji/kana, got $tallW", tallW >= 450)
+        assertEquals(3200, tallH)
+        assertTrue(tallW.toLong() * tallH.toLong() <= 1600L * 1600L)
+
+        // Moderate tall screenshot 1080x3000: scaled by pixel budget (~960x2667)
+        val (midW, midH) = ImagePayloadEncoder.computeTargetSize(1080, 3000)
+        assertTrue("Expected readable width >= 900px, got $midW", midW >= 900)
+        assertTrue(midH in 2500..2700)
+        assertTrue(midW.toLong() * midH.toLong() <= 1600L * 1600L + 5000L)
+
+        // Small tall screenshot 500x2000 fits inside pixel budget & 3200px long edge without downscaling
+        assertEquals(500 to 2000, ImagePayloadEncoder.computeTargetSize(500, 2000))
+    }
+
+    @Test
     fun `evaluateSmartReminder skips quietly when today completed and no due cards`() {
         val today = "2026-06-15"
         val completed = listOf(

@@ -1,14 +1,24 @@
 package com.example
 
 import android.app.Application
+import android.content.ClipData
 import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
 import android.net.Uri
+import android.util.Base64
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.test.core.app.ApplicationProvider
+import kotlinx.coroutines.runBlocking
+import java.io.File
+import java.io.FileOutputStream
 import com.example.data.FolderSyncSnapshot
 import com.example.data.GeminiApiClient
 import com.example.data.ImagePayloadEncoder
@@ -76,6 +86,16 @@ class BatchOneEnhancementsTest {
             LauncherShortcutsManager.parseLaunchAction(imageShareIntent),
         )
 
+        val clipOnlyImageUri = Uri.parse("content://media/external/images/media/99")
+        val clipOnlyImageShareIntent = Intent(Intent.ACTION_SEND).apply {
+            type = "image/jpeg"
+            clipData = ClipData.newRawUri("shared_image", clipOnlyImageUri)
+        }
+        assertEquals(
+            LauncherDeepLink.OpenImageAnalyze(clipOnlyImageUri.toString()),
+            LauncherShortcutsManager.parseLaunchAction(clipOnlyImageShareIntent),
+        )
+
         val dueIntent = Intent(LauncherShortcutsManager.ACTION_REMINDER_OPEN_DUE)
         assertEquals(
             LauncherDeepLink.OpenDueReview,
@@ -107,6 +127,94 @@ class BatchOneEnhancementsTest {
         val genConfig = root.getJSONObject("generationConfig")
         assertEquals("application/json", genConfig.getString("responseMimeType"))
         assertNotNull(genConfig.optJSONObject("responseSchema"))
+    }
+
+    @Test
+    fun `ImagePayloadEncoder encodes normal PNG and JPEG, fills transparent PNG with white, handles tall screenshots, and fails gracefully on invalid streams`() = runBlocking {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val tempDir = File(app.cacheDir, "image_encoder_test_${System.nanoTime()}").apply { mkdirs() }
+        try {
+            // 1. Normal JPEG image
+            val normalFile = File(tempDir, "normal.jpg")
+            writeBitmapFile(normalFile, width = 2000, height = 1000, format = Bitmap.CompressFormat.JPEG, transparentBg = false)
+            val normalResult = ImagePayloadEncoder.encodeUriToJpegBase64(app.contentResolver, Uri.fromFile(normalFile))
+            assertTrue("Expected normal JPEG encoding success, got: ${normalResult.exceptionOrNull()}", normalResult.isSuccess)
+            val normalPayload = normalResult.getOrThrow()
+            assertEquals("image/jpeg", normalPayload.mimeType)
+            assertTrue(normalPayload.base64Data.isNotEmpty())
+            assertTrue(normalPayload.byteSize > 0)
+            assertEquals(1600, normalPayload.widthPx)
+            assertEquals(800, normalPayload.heightPx)
+
+            // 2. Transparent PNG with dark foreground should be flattened onto white background
+            val transparentPng = File(tempDir, "transparent.png")
+            writeBitmapFile(transparentPng, width = 200, height = 200, format = Bitmap.CompressFormat.PNG, transparentBg = true)
+            val pngResult = ImagePayloadEncoder.encodeUriToJpegBase64(app.contentResolver, Uri.fromFile(transparentPng))
+            assertTrue("Expected transparent PNG encoding success, got: ${pngResult.exceptionOrNull()}", pngResult.isSuccess)
+            val pngPayload = pngResult.getOrThrow()
+            val decodedBytes = Base64.decode(pngPayload.base64Data, Base64.NO_WRAP)
+            val redecoded = BitmapFactory.decodeByteArray(decodedBytes, 0, decodedBytes.size)
+            assertNotNull("Output JPEG bytes must be decodable", redecoded)
+            val cornerPixel = redecoded!!.getPixel(5, 5)
+            assertTrue("Transparent corner must be filled white, got R=${Color.red(cornerPixel)}", Color.red(cornerPixel) >= 240)
+            assertTrue("Transparent corner must be filled white, got G=${Color.green(cornerPixel)}", Color.green(cornerPixel) >= 240)
+            assertTrue("Transparent corner must be filled white, got B=${Color.blue(cornerPixel)}", Color.blue(cornerPixel) >= 240)
+            redecoded.recycle()
+
+            // 3. Tall rolling screenshot (aspect ratio > 2.5) keeps readable short edge
+            val tallFile = File(tempDir, "tall_screenshot.png")
+            writeBitmapFile(tallFile, width = 540, height = 3500, format = Bitmap.CompressFormat.PNG, transparentBg = false)
+            val tallResult = ImagePayloadEncoder.encodeUriToJpegBase64(app.contentResolver, Uri.fromFile(tallFile))
+            assertTrue("Expected tall screenshot encoding success, got: ${tallResult.exceptionOrNull()}", tallResult.isSuccess)
+            val tallPayload = tallResult.getOrThrow()
+            assertTrue("Tall screenshot width should remain readable (>= 450px), got ${tallPayload.widthPx}", tallPayload.widthPx >= 450)
+            assertEquals(3200, tallPayload.heightPx)
+
+            // 4. Corrupt byte stream returns Result.failure without throwing
+            val corruptFile = File(tempDir, "corrupt.jpg").apply { writeBytes("not_a_valid_image".toByteArray()) }
+            val corruptResult = ImagePayloadEncoder.encodeUriToJpegBase64(app.contentResolver, Uri.fromFile(corruptFile))
+            assertTrue("Corrupt bytes must fail gracefully", corruptResult.isFailure)
+
+            // 5. Missing file URI returns Result.failure without throwing
+            val missingFile = File(tempDir, "does_not_exist.png")
+            val missingResult = ImagePayloadEncoder.encodeUriToJpegBase64(app.contentResolver, Uri.fromFile(missingFile))
+            assertTrue("Missing file URI must fail gracefully", missingResult.isFailure)
+        } finally {
+            tempDir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `ImagePayloadEncoder decodeWithBitmapFactory two-pass path decodes valid image and fails cleanly on invalid stream`() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val tempFile = File(app.cacheDir, "bitmap_factory_path_test_${System.nanoTime()}.png")
+        try {
+            writeBitmapFile(tempFile, width = 800, height = 600, format = Bitmap.CompressFormat.PNG, transparentBg = true)
+            val decoded = ImagePayloadEncoder.decodeWithBitmapFactory(
+                contentResolver = app.contentResolver,
+                uri = Uri.fromFile(tempFile),
+                maxLongEdgePx = ImagePayloadEncoder.DEFAULT_MAX_LONG_EDGE_PX,
+            )
+            assertEquals(800, decoded.width)
+            assertEquals(600, decoded.height)
+            val flattened = ImagePayloadEncoder.flattenAlphaOnWhiteIfNeeded(decoded)
+            val cornerPixel = flattened.getPixel(5, 5)
+            assertTrue("Flattened transparent corner must be white", Color.red(cornerPixel) >= 240 && Color.green(cornerPixel) >= 240 && Color.blue(cornerPixel) >= 240)
+            if (flattened !== decoded) flattened.recycle()
+            decoded.recycle()
+
+            val missingFile = File(app.cacheDir, "missing_bf_${System.nanoTime()}.png")
+            val missingResult = runCatching {
+                ImagePayloadEncoder.decodeWithBitmapFactory(
+                    contentResolver = app.contentResolver,
+                    uri = Uri.fromFile(missingFile),
+                    maxLongEdgePx = ImagePayloadEncoder.DEFAULT_MAX_LONG_EDGE_PX,
+                )
+            }
+            assertTrue("Missing file must fail gracefully", missingResult.isFailure)
+        } finally {
+            tempFile.delete()
+        }
     }
 
     @Test
@@ -322,6 +430,51 @@ class BatchOneEnhancementsTest {
             .performClick()
 
         assertEquals("mistake_top_1", openedCardId)
+    }
+
+    @Test
+    fun `WeeklyTrendBottomSheet auto-dismisses when stats list is empty`() {
+        var dismissed = false
+        composeTestRule.setContent {
+            ItJapaneseCardsTheme {
+                WeeklyTrendBottomSheet(
+                    stats = emptyList(),
+                    weeklyMasteredCount = 0,
+                    weeklyStreakDays = 0,
+                    onDismiss = { dismissed = true },
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+        assertTrue("Empty stats should trigger onDismiss to avoid stuck chip state", dismissed)
+    }
+
+    private fun writeBitmapFile(
+        target: File,
+        width: Int,
+        height: Int,
+        format: Bitmap.CompressFormat,
+        transparentBg: Boolean,
+    ) {
+        val bmp = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bmp)
+        if (transparentBg) {
+            canvas.drawColor(Color.TRANSPARENT)
+        } else {
+            canvas.drawColor(Color.WHITE)
+        }
+        val paint = Paint().apply { color = Color.rgb(20, 30, 60) }
+        canvas.drawRect(
+            width * 0.25f,
+            height * 0.25f,
+            width * 0.75f,
+            height * 0.75f,
+            paint,
+        )
+        FileOutputStream(target).use { out ->
+            bmp.compress(format, 95, out)
+        }
+        bmp.recycle()
     }
 
     private fun sampleCard(

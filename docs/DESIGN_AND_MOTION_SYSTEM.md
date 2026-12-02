@@ -202,3 +202,4 @@
 > **Compose 作用域与布局避坑提示**：
 > 1. 在 `Row` 内部的 `Box` 中调用 `AnimatedVisibility` 时，Kotlin 会优先解析到 `RowScope.AnimatedVisibility` 而触发 `DSL_SCOPE_VIOLATION` 编译错误；请显式写成 `androidx.compose.animation.AnimatedVisibility(...)`（见 `FlashcardView.kt` 顶栏徽章与日期处、`SettingsTtsAndApiSections.kt` 等）。
 > 2. 严禁在带 `Modifier.height(IntrinsicSize.Min/Max)` 的容器内嵌套 `BoxWithConstraints` 等基于 `SubcomposeLayout` 的组件，否则运行时会触发 `IllegalStateException: Asking for intrinsic measurements of SubcomposeLayout layouts is not supported`；`StationerySegmentedControl` 滑动浮块统一采用 `Modifier.matchParentSize().layout { ... }` 实现零 `SubcomposeLayout` 测量与顺滑平移。
+> 3. `SettingsSheetContainer` 内部已自带 `verticalScroll(scrollState)`，调用方**严禁**在其 `content` 内再嵌套同向 `verticalScroll` 或无定高 `LazyColumn`（会直接触发无限最大高度约束 `IllegalStateException` 闪退）；若需在切换 Tab 时自动回到顶部，直接向 `SettingsSheetContainer(scrollState = ...)` 透传外部 `ScrollState`（见 `WeeklyTrendBottomSheet`）。

@@ -4,6 +4,7 @@ import android.app.Application
 import android.content.ContentResolver
 import android.content.Context
 import android.net.Uri
+import android.util.Log
 import androidx.annotation.StringRes
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
@@ -937,7 +938,8 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
             val encodedResult = withContext(Dispatchers.IO) {
                 ImagePayloadEncoder.encodeUriToJpegBase64(contentResolver, imageUri)
             }
-            val encodedPayload = encodedResult.getOrElse {
+            val encodedPayload = encodedResult.getOrElse { error ->
+                Log.w("StudyViewModel", "Failed to encode image uri", error)
                 updateState {
                     it.copy(
                         isGenerating = false,

@@ -63,7 +63,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.annotation.StringRes
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.draw.clipToBounds
@@ -203,14 +203,22 @@ fun WeeklyTrendBottomSheet(
     onOpenMistakeCard: (String) -> Unit = {},
     onDismiss: () -> Unit,
 ) {
-    if (stats.isEmpty()) return
+    if (stats.isEmpty()) {
+        LaunchedEffect(Unit) { onDismiss() }
+        return
+    }
 
     val context = LocalContext.current
     val reducedMotion = LocalReducedMotion.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val sheetScrollState = rememberScrollState()
     var activeTab by rememberSaveable { mutableStateOf(TrendSheetTab.TREND) }
     var selectedDayIndex by remember { mutableIntStateOf(-1) }
     val inspectedDay = stats.getOrNull(selectedDayIndex)
+
+    LaunchedEffect(activeTab) {
+        sheetScrollState.scrollTo(0)
+    }
 
     val primaryColor = MaterialTheme.colorScheme.primary
     val secondaryColor = MaterialTheme.colorScheme.secondary
@@ -279,6 +287,7 @@ fun WeeklyTrendBottomSheet(
     ) {
         SettingsSheetContainer(
             title = stringResource(R.string.weekly_sheet_title),
+            scrollState = sheetScrollState,
             trailingAction = {
                 if (activeTab == TrendSheetTab.TREND) {
                     val badgeText = if (inspectedDay != null) {
@@ -312,9 +321,7 @@ fun WeeklyTrendBottomSheet(
             },
         ) {
             Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .verticalScroll(rememberScrollState()),
+                modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 StationerySegmentedControl(

@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -636,11 +637,16 @@ fun SettingsActionRow(
 
 /**
  * Shared stationery container for ModalBottomSheet contents with consistent header, safe area & IME padding.
+ *
+ * Note: This container already applies [verticalScroll] internally. Callers MUST NOT nest another
+ * vertically scrollable container (e.g. [verticalScroll] or an unbounded `LazyColumn`) inside [content],
+ * otherwise Compose will throw `IllegalStateException` during measurement.
  */
 @Composable
 fun SettingsSheetContainer(
     title: String,
     modifier: Modifier = Modifier,
+    scrollState: ScrollState = rememberScrollState(),
     trailingAction: (@Composable () -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
@@ -649,7 +655,7 @@ fun SettingsSheetContainer(
             .fillMaxWidth()
             .navigationBarsPadding()
             .imePadding()
-            .verticalScroll(rememberScrollState())
+            .verticalScroll(scrollState)
             .padding(start = 20.dp, end = 20.dp, top = 2.dp, bottom = 22.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
