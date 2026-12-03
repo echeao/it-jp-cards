@@ -1,0 +1,207 @@
+name: Build APK & Rolling Prerelease
+
+on:
+  push:
+    branches:
+      - main
+      - master
+    paths-ignore:
+      - '**/*.md'
+      - 'docs/**'
+      - '.gitignore'
+      - 'LICENSE'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: write
+
+concurrency:
+  group: build-apk-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Assemble Debug APK & Update Rolling Release
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    outputs:
+      apk_name: ${{ steps.apk.outputs.apk_name }}
+      apk_size: ${{ steps.apk.outputs.apk_size }}
+      apk_sha256: ${{ steps.apk.outputs.apk_sha256 }}
+      short_sha: ${{ steps.apk.outputs.short_sha }}
+      release_url: ${{ steps.release.outputs.release_url }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Accept Android SDK licenses & ensure compileSdk
+        shell: bash
+        run: |
+          set -euo pipefail
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
+          SDKMANAGER=""
+          if [[ -n "$SDK_ROOT" && -x "${SDK_ROOT}/cmdline-tools/latest/bin/sdkmanager" ]]; then
+            SDKMANAGER="${SDK_ROOT}/cmdline-tools/latest/bin/sdkmanager"
+          elif command -v sdkmanager >/dev/null 2>&1; then
+            SDKMANAGER="$(command -v sdkmanager)"
+          fi
+          if [[ -n "$SDKMANAGER" ]]; then
+            yes | "$SDKMANAGER" --licenses >/dev/null 2>&1 || true
+          fi
+
+      - name: Set up Gradle (single rolling cache)
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: false
+          cache-overwrite-existing: true
+          cache-cleanup: on-success
+
+      - name: Restore repository debug keystore
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -s debug.keystore.base64
+          tr -d '\r\n' < debug.keystore.base64 | base64 --decode > debug.keystore
+          test -s debug.keystore
+
+      - name: Build Debug APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          chmod +x gradlew
+          ./gradlew :app:assembleDebug --no-daemon --stacktrace
+
+      - name: Prepare APK artifact & metadata
+        id: apk
+        shell: bash
+        run: |
+          set -euo pipefail
+          SOURCE_APK="app/build/outputs/apk/debug/app-debug.apk"
+          test -f "$SOURCE_APK"
+
+          APK_NAME="IT-JP-Cards-latest-debug.apk"
+          mkdir -p dist
+          cp "$SOURCE_APK" "dist/${APK_NAME}"
+
+          APK_SHA256="$(sha256sum "dist/${APK_NAME}" | awk '{print $1}')"
+          APK_BYTES="$(stat -c%s "dist/${APK_NAME}")"
+          APK_SIZE="$(awk -v b="$APK_BYTES" 'BEGIN { printf "%.2f MB", b / 1048576 }')"
+          SHORT_SHA="${GITHUB_SHA:0:7}"
+          BUILD_UTC="$(date -u '+%Y-%m-%d %H:%M:%S UTC')"
+          COMMIT_MSG="$(git log -1 --pretty=%s)"
+
+          {
+            echo "apk_name=${APK_NAME}"
+            echo "apk_size=${APK_SIZE}"
+            echo "apk_sha256=${APK_SHA256}"
+            echo "short_sha=${SHORT_SHA}"
+            echo "build_utc=${BUILD_UTC}"
+          } >> "$GITHUB_OUTPUT"
+
+          cat <<EOF > dist/release_notes.md
+          ## IT 日语随身卡 — 最新滚动预发布版
+
+          本预发布版本由 GitHub Actions 在每次主分支更新时自动覆盖生成，复用项目统一调试签名，**手机端可直接覆盖安装，不会清除本地学习进度与词库**。
+
+          - **提交版本**：\`${SHORT_SHA}\`（${COMMIT_MSG}）
+          - **构建时间**：\`${BUILD_UTC}\`
+          - **安装包体积**：\`${APK_SIZE}\`
+          - **SHA-256**：\`${APK_SHA256}\`
+          EOF
+
+      - name: Overwrite rolling prerelease (latest-debug)
+        id: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          TAG="latest-debug"
+          APK_PATH="dist/${{ steps.apk.outputs.apk_name }}"
+          TITLE="IT 日语随身卡 · 最新构建 (${{ steps.apk.outputs.short_sha }})"
+
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            # Move tag pointer to latest commit and overwrite APK in place
+            gh api -X PATCH "repos/${GITHUB_REPOSITORY}/git/refs/tags/${TAG}" \
+              -f sha="${GITHUB_SHA}" \
+              -F force=true >/dev/null
+
+            # Remove any stale differently-named APK assets if present
+            while IFS= read -r asset; do
+              if [[ -n "$asset" && "$asset" != "${{ steps.apk.outputs.apk_name }}" ]]; then
+                gh release delete-asset "$TAG" "$asset" --yes || true
+              fi
+            done < <(gh release view "$TAG" --json assets --jq '.assets[].name' || true)
+
+            gh release upload "$TAG" "$APK_PATH" --clobber
+            gh release edit "$TAG" \
+              --prerelease \
+              --title "$TITLE" \
+              --notes-file dist/release_notes.md
+          else
+            gh release create "$TAG" "$APK_PATH" \
+              --target "${GITHUB_SHA}" \
+              --prerelease \
+              --title "$TITLE" \
+              --notes-file dist/release_notes.md
+          fi
+
+          RELEASE_URL="$(gh release view "$TAG" --json url --jq '.url')"
+          echo "release_url=${RELEASE_URL}" >> "$GITHUB_OUTPUT"
+
+      - name: Upload latest APK workflow artifact (short 3-day TTL)
+        uses: actions/upload-artifact@v4
+        with:
+          name: it-jp-cards-debug-${{ steps.apk.outputs.short_sha }}
+          path: dist/${{ steps.apk.outputs.apk_name }}
+          retention-days: 3
+          if-no-files-found: error
+
+      - name: Publish build summary
+        shell: bash
+        run: |
+          cat <<EOF >> "$GITHUB_STEP_SUMMARY"
+          ### 📦 APK 自动打包完成
+
+          - **安装包**：\`${{ steps.apk.outputs.apk_name }}\`（${{ steps.apk.outputs.apk_size }}）
+          - **提交**：\`${{ steps.apk.outputs.short_sha }}\`
+          - **SHA-256**：\`${{ steps.apk.outputs.apk_sha256 }}\`
+          - **固定预发布下载页**：${{ steps.release.outputs.release_url }}
+          EOF
+
+  cleanup-after-build:
+    name: Instant Post-Build Cache & Artifact Cleanup
+    runs-on: ubuntu-latest
+    needs: build
+    if: always()
+    timeout-minutes: 5
+
+    steps:
+      - name: Sparse checkout cleanup script
+        uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            scripts/cleanup_github_storage.py
+          sparse-checkout-cone-mode: false
+
+      - name: Prune superseded caches & older artifacts (keep latest 1)
+        continue-on-error: true
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          python3 scripts/cleanup_github_storage.py \
+            --default-branch "${{ github.event.repository.default_branch || 'main' }}" \
+            --keep-main-caches 1 \
+            --max-cache-age-days 7 \
+            --max-cache-mb 1200 \
+            --keep-latest-artifacts 1

@@ -56,6 +56,9 @@ cd it-jp-cards-android
 2. **命令行构建与测试**：
    - 本地标准环境（若包含 Wrapper）：`./gradlew :app:assembleDebug` / `./gradlew :app:testDebugUnitTest`
    - 已预装全局 Gradle 环境：`gradle :app:assembleDebug` / `gradle :app:testDebugUnitTest`
+3. **GitHub Actions 云端自动打包与空间守护（零 Secrets 配置）**：
+   - 推送代码至 `main` / `master` 分支（或在 Actions 手动触发 **Build APK & Rolling Prerelease**），云端自动复用仓库调试签名编译并原地覆盖更新仓库 Releases 顶部的 `latest-debug` 预发布 APK（手机端可直接覆盖安装不丢进度）。
+   - 每次打包完成后立即自动清理旧构建产物（恒定仅保留最新 1 份）与旧 Gradle 缓存，并配套每周日定时巡检工作流（**Scheduled Storage Cleanup**，亦支持一键全清缓存），防止占满 GitHub 免费存储配额。
 
 ### 配置 Gemini API Key（可选，零 Key 也可体验离线与示例库）
 1. 前往 [Google AI Studio](https://aistudio.google.com/) 创建免费或付费 Gemini API Key。
@@ -89,7 +92,11 @@ cd it-jp-cards-android
 │   ├── ARCHITECTURE.md                  # 系统架构、数据模型、持久化与三层离线流转
 │   ├── DESIGN_AND_MOTION_SYSTEM.md      # 视觉设计语言、布局规范与 AppMotion 动效手册
 │   └── DEVELOPMENT_AND_TESTING.md       # 构建/测试命令、500+ 词库脚本指南与全项目 testTag 速查表
+├── .github/workflows/
+│   ├── build-apk.yml                    # 主分支自动打包 Debug APK、覆盖更新 latest-debug 预发布并即时清理旧缓存/产物
+│   └── cleanup-storage.yml              # 每周定时巡检清理 GitHub Actions 缓存与产物（支持手动一键全清）
 ├── scripts/
+│   ├── cleanup_github_storage.py        # 零依赖 GitHub Actions 缓存与构建产物清理脚本（输出空间对比简报）
 │   ├── generate_offline_deck.py         # 零依赖 Python 3 批量生成与校验 500+ 离线词库 JSON 脚本
 │   └── generate_bundled_audio.py        # 自动化批量生成并压制 1,123 条离线真人语音包（.m4a）脚本
 └── app/src/main/

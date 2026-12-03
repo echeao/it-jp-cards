@@ -31,6 +31,9 @@
   gradle :app:testDebugUnitTest --tests "*UnitTest*"
   ```
 - **禁止随意运行 `gradle clean`**：会大幅拖慢增量构建速度。
+- **GitHub Actions 自动打包与双层空间清理（零配置）**：
+  - `.github/workflows/build-apk.yml`：推送 `main` / `master`（自动跳过纯文档改动）或手动触发时，使用 JDK 21 与仓库内置 `debug.keystore.base64` 构建 `IT-JP-Cards-latest-debug.apk`（与手机既有安装签名一致，可直接覆盖安装），原地覆盖更新固定预发布 Release（标签 `latest-debug`），并在后置 `cleanup-after-build` 作业中调用 `scripts/cleanup_github_storage.py` 即时删除全部历史旧 Artifact（仅留最新 1 份）及被取代的旧缓存（主分支按缓存族各保留最新 1 份且软顶 `1200 MB`）。
+  - `.github/workflows/cleanup-storage.yml`：每周日 `03:00 UTC` 自动巡检清理超过 7 天、非主分支或超出 `1500 MB` 水位的 Actions 缓存及多余产物，同时支持在 Actions 页面手动触发（可选 `dry_run` 预览或 `purge_all_caches` 一键全量清空缓存），每次运行均输出空间对比简报。
 
 ---
 

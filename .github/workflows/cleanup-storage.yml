@@ -1,0 +1,78 @@
+name: Scheduled Storage Cleanup
+
+on:
+  schedule:
+    # Every Sunday at 03:00 UTC (11:00 CST)
+    - cron: '0 3 * * 0'
+  workflow_dispatch:
+    inputs:
+      purge_all_caches:
+        description: '清空全部 Actions 缓存（关闭则保留主分支最新 1 份热缓存）'
+        type: boolean
+        default: false
+      max_cache_age_days:
+        description: '清理超过指定天数的旧缓存（默认 7 天）'
+        type: string
+        default: '7'
+      max_cache_size_mb:
+        description: '缓存总占用安全上限（MB，默认 1500 MB）'
+        type: string
+        default: '1500'
+      keep_latest_artifacts:
+        description: '保留最新构建产物份数（默认 1 份，填 0 清空全部）'
+        type: string
+        default: '1'
+      dry_run:
+        description: '仅预览将清理的项目，不执行删除'
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+  actions: write
+
+concurrency:
+  group: cleanup-storage
+  cancel-in-progress: false
+
+jobs:
+  cleanup:
+    name: Prune GitHub Actions Caches & Artifacts
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    steps:
+      - name: Sparse checkout cleanup script
+        uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            scripts/cleanup_github_storage.py
+          sparse-checkout-cone-mode: false
+
+      - name: Run GitHub Actions storage cleanup
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          INPUT_PURGE_ALL: ${{ inputs.purge_all_caches || 'false' }}
+          INPUT_MAX_AGE_DAYS: ${{ inputs.max_cache_age_days || '7' }}
+          INPUT_MAX_SIZE_MB: ${{ inputs.max_cache_size_mb || '1500' }}
+          INPUT_KEEP_ARTIFACTS: ${{ inputs.keep_latest_artifacts || '1' }}
+          INPUT_DRY_RUN: ${{ inputs.dry_run || 'false' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          EXTRA_FLAGS=()
+          if [[ "$INPUT_PURGE_ALL" == "true" ]]; then
+            EXTRA_FLAGS+=("--purge-all-caches")
+          fi
+          if [[ "$INPUT_DRY_RUN" == "true" ]]; then
+            EXTRA_FLAGS+=("--dry-run")
+          fi
+
+          python3 scripts/cleanup_github_storage.py \
+            --default-branch "${{ github.event.repository.default_branch || 'main' }}" \
+            --keep-main-caches 1 \
+            --max-cache-age-days "$INPUT_MAX_AGE_DAYS" \
+            --max-cache-mb "$INPUT_MAX_SIZE_MB" \
+            --keep-latest-artifacts "$INPUT_KEEP_ARTIFACTS" \
+            --max-artifact-age-days 7 \
+            "${EXTRA_FLAGS[@]}"
