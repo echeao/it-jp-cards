@@ -62,24 +62,50 @@ jobs:
       - name: Set up Gradle (single rolling cache)
         uses: gradle/actions/setup-gradle@v4
         with:
+          gradle-version: wrapper
           cache-read-only: false
           cache-overwrite-existing: true
           cache-cleanup: on-success
 
-      - name: Restore repository debug keystore
+      - name: Restore or generate debug keystore
+        id: keystore
+        env:
+          SECRET_KEYSTORE_B64: ${{ secrets.DEBUG_KEYSTORE_BASE64 }}
         shell: bash
         run: |
           set -euo pipefail
-          test -s debug.keystore.base64
-          tr -d '\r\n' < debug.keystore.base64 | base64 --decode > debug.keystore
+          if [[ -n "${SECRET_KEYSTORE_B64:-}" ]]; then
+            printf '%s' "$SECRET_KEYSTORE_B64" | tr -d '\r\n' | base64 --decode > debug.keystore
+            echo "source=GitHub Secret (DEBUG_KEYSTORE_BASE64 · 固定签名可覆盖安装)" >> "$GITHUB_OUTPUT"
+            echo "is_ephemeral=false" >> "$GITHUB_OUTPUT"
+          elif [[ -s debug.keystore ]]; then
+            echo "source=仓库 debug.keystore (固定签名可覆盖安装)" >> "$GITHUB_OUTPUT"
+            echo "is_ephemeral=false" >> "$GITHUB_OUTPUT"
+          elif [[ -s debug.keystore.base64 ]]; then
+            tr -d '\r\n' < debug.keystore.base64 | base64 --decode > debug.keystore
+            echo "source=仓库 debug.keystore.base64 (固定签名可覆盖安装)" >> "$GITHUB_OUTPUT"
+            echo "is_ephemeral=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::未检测到 debug.keystore.base64 或 DEBUG_KEYSTORE_BASE64 Secret，本次将自动生成临时调试签名（建议在仓库 Secrets 中配置 DEBUG_KEYSTORE_BASE64 以固定签名支持覆盖安装）。"
+            keytool -genkeypair -v \
+              -keystore debug.keystore \
+              -storepass android \
+              -alias androiddebugkey \
+              -keypass android \
+              -keyalg RSA \
+              -keysize 2048 \
+              -validity 10000 \
+              -dname "CN=Android Debug,O=Android,C=US" >/dev/null 2>&1
+            echo "source=CI 临时调试签名（建议配置 DEBUG_KEYSTORE_BASE64 Secret 固定签名）" >> "$GITHUB_OUTPUT"
+            echo "is_ephemeral=true" >> "$GITHUB_OUTPUT"
+          fi
           test -s debug.keystore
 
       - name: Build Debug APK
         shell: bash
         run: |
           set -euo pipefail
-          chmod +x gradlew
-          ./gradlew :app:assembleDebug --no-daemon --stacktrace
+          gradle :app:assembleDebug --no-daemon --stacktrace
 
       - name: Prepare APK artifact & metadata
         id: apk
@@ -108,13 +134,19 @@ jobs:
             echo "build_utc=${BUILD_UTC}"
           } >> "$GITHUB_OUTPUT"
 
+          SIGNING_NOTE="本预发布版本由 GitHub Actions 在每次主分支更新时自动覆盖生成，复用固定调试签名，**手机端可直接覆盖安装，不会清除本地学习进度与词库**。"
+          if [[ "${{ steps.keystore.outputs.is_ephemeral }}" == "true" ]]; then
+            SIGNING_NOTE="本预发布版本由 GitHub Actions 自动生成。由于仓库未包含 \`debug.keystore.base64\` 且未配置 \`DEBUG_KEYSTORE_BASE64\` Secret，本次使用临时调试签名；若希望后续版本直接覆盖安装，请在仓库 \`Settings → Secrets and variables → Actions\` 中添加 \`DEBUG_KEYSTORE_BASE64\`。"
+          fi
+
           cat <<EOF > dist/release_notes.md
           ## IT 日语随身卡 — 最新滚动预发布版
 
-          本预发布版本由 GitHub Actions 在每次主分支更新时自动覆盖生成，复用项目统一调试签名，**手机端可直接覆盖安装，不会清除本地学习进度与词库**。
+          ${SIGNING_NOTE}
 
           - **提交版本**：\`${SHORT_SHA}\`（${COMMIT_MSG}）
           - **构建时间**：\`${BUILD_UTC}\`
+          - **签名来源**：${{ steps.keystore.outputs.source }}
           - **安装包体积**：\`${APK_SIZE}\`
           - **SHA-256**：\`${APK_SHA256}\`
           EOF
@@ -175,6 +207,7 @@ jobs:
 
           - **安装包**：\`${{ steps.apk.outputs.apk_name }}\`（${{ steps.apk.outputs.apk_size }}）
           - **提交**：\`${{ steps.apk.outputs.short_sha }}\`
+          - **签名来源**：${{ steps.keystore.outputs.source }}
           - **SHA-256**：\`${{ steps.apk.outputs.apk_sha256 }}\`
           - **固定预发布下载页**：${{ steps.release.outputs.release_url }}
           EOF
