@@ -86,6 +86,7 @@ import com.example.model.GeminiModelDescriptor
 import com.example.model.GeminiModelOptions
 import com.example.ui.components.SettingsSheetContainer
 import com.example.ui.components.StationeryHaptics
+import com.example.ui.components.formatMixedMonoText
 import com.example.ui.components.pressScale
 import com.example.ui.theme.AppMotion
 import com.example.ui.theme.JetBrainsMonoFontFamily
@@ -493,7 +494,7 @@ internal fun SettingsAiConfigSheetContent(
                 onSaveClick()
             },
             interactionSource = saveInteraction,
-            shape = RoundedCornerShape(12.dp),
+            shape = RoundedCornerShape(14.dp),
             modifier = Modifier
                 .fillMaxWidth()
                 .height(48.dp)
@@ -611,14 +612,16 @@ private fun AiQuotaSummaryCard(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
+                    val remainingLabel = stringResource(
+                        R.string.settings_ai_quota_remaining_fmt,
+                        snapshot.remainingToday,
+                        snapshot.dailyLimit,
+                    )
                     Text(
-                        text = stringResource(
-                            R.string.settings_ai_quota_remaining_fmt,
-                            snapshot.remainingToday,
-                            snapshot.dailyLimit,
-                        ),
+                        text = remember(remainingLabel) {
+                            formatMixedMonoText(remainingLabel, monoFontSize = 12.sp)
+                        },
                         style = MaterialTheme.typography.labelMedium.copy(
-                            fontFamily = JetBrainsMonoFontFamily,
                             fontWeight = FontWeight.SemiBold,
                         ),
                         color = accentColor,
@@ -696,18 +699,20 @@ private fun AiQuotaSummaryCard(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
+                val usedModelText = if (snapshot.hitRateLimitToday) {
+                    stringResource(R.string.settings_ai_quota_hit_429_hint)
+                } else {
+                    stringResource(
+                        R.string.settings_ai_quota_used_model_fmt,
+                        snapshot.usedToday,
+                        GeminiModelOptions.shortDisplayName(snapshot.modelId),
+                    )
+                }
                 Text(
-                    text = if (snapshot.hitRateLimitToday) {
-                        stringResource(R.string.settings_ai_quota_hit_429_hint)
-                    } else {
-                        stringResource(
-                            R.string.settings_ai_quota_used_model_fmt,
-                            snapshot.usedToday,
-                            GeminiModelOptions.shortDisplayName(snapshot.modelId),
-                        )
+                    text = remember(usedModelText) {
+                        formatMixedMonoText(usedModelText, monoFontSize = 11.sp)
                     },
                     style = MaterialTheme.typography.labelSmall.copy(
-                        fontFamily = JetBrainsMonoFontFamily,
                         fontSize = 11.sp,
                     ),
                     color = if (snapshot.hitRateLimitToday) {

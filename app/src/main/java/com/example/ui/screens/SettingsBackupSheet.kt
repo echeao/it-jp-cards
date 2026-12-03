@@ -31,7 +31,6 @@ import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
@@ -51,10 +50,12 @@ import com.example.R
 import com.example.model.FolderSyncStatus
 import com.example.ui.components.SettingsGroupCard
 import com.example.ui.components.SettingsInsetDivider
-import com.example.ui.components.SettingsSectionHeader
 import com.example.ui.components.SettingsSheetContainer
+import com.example.ui.components.SettingsSheetSectionLabel
 import com.example.ui.components.SettingsValueRow
 import com.example.ui.components.StationeryHaptics
+import com.example.ui.components.StationerySwitch
+import com.example.ui.components.formatMixedMonoText
 import com.example.ui.components.pressScale
 import com.example.ui.theme.JetBrainsMonoFontFamily
 import com.example.viewmodel.StudyUiState
@@ -86,46 +87,41 @@ internal fun SettingsBackupSheetContent(
         modifier = Modifier.testTag("backup_sheet_content"),
     ) {
         // 1. Local Folder Auto-Backup & Sync Section
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-            SettingsSectionHeader(
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            SettingsSheetSectionLabel(
                 title = stringResource(R.string.settings_backup_folder_section),
+                trailing = {
+                    Surface(
+                        shape = RoundedCornerShape(999.dp),
+                        color = statusDotColor.copy(alpha = 0.12f),
+                        border = BorderStroke(0.6.dp, statusDotColor.copy(alpha = 0.30f)),
+                        modifier = Modifier.testTag("folder_sync_status_badge"),
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(6.dp)
+                                    .background(statusDotColor, CircleShape),
+                            )
+                            Text(
+                                text = statusLabel,
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium),
+                                color = statusDotColor,
+                                maxLines = 1,
+                                modifier = Modifier.testTag("folder_sync_status_text"),
+                            )
+                        }
+                    }
+                },
             )
-            Surface(
-                shape = RoundedCornerShape(999.dp),
-                color = statusDotColor.copy(alpha = 0.12f),
-                border = BorderStroke(0.6.dp, statusDotColor.copy(alpha = 0.30f)),
-                modifier = Modifier.testTag("folder_sync_status_badge"),
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(5.dp),
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(6.dp)
-                            .background(statusDotColor, CircleShape),
-                    )
-                    Text(
-                        text = statusLabel,
-                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium),
-                        color = statusDotColor,
-                        maxLines = 1,
-                        modifier = Modifier.testTag("folder_sync_status_text"),
-                    )
-                }
-            }
-        }
 
-        SettingsGroupCard(
-            modifier = Modifier.testTag("folder_sync_section_card"),
-        ) {
+            SettingsGroupCard(
+                modifier = Modifier.testTag("folder_sync_section_card"),
+            ) {
             if (!isBound) {
                 Column(
                     modifier = Modifier
@@ -165,7 +161,7 @@ internal fun SettingsBackupSheetContent(
                             onRequestBindFolder()
                         },
                         interactionSource = bindInteraction,
-                        shape = RoundedCornerShape(12.dp),
+                        shape = RoundedCornerShape(14.dp),
                         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
                         modifier = Modifier
                             .fillMaxWidth()
@@ -247,10 +243,10 @@ internal fun SettingsBackupSheetContent(
                                     stringResource(R.string.settings_folder_sync_never_synced)
                                 }
                                 Text(
-                                    text = lastTimeText,
-                                    style = MaterialTheme.typography.labelSmall.copy(
-                                        fontFamily = JetBrainsMonoFontFamily,
-                                    ),
+                                    text = remember(lastTimeText) {
+                                        formatMixedMonoText(lastTimeText, monoFontSize = 11.sp)
+                                    },
+                                    style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     maxLines = 1,
                                     modifier = Modifier.testTag("folder_sync_last_time_text"),
@@ -339,12 +335,9 @@ internal fun SettingsBackupSheetContent(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
-                        Switch(
+                        StationerySwitch(
                             checked = uiState.folderSyncAutoEnabled,
-                            onCheckedChange = { checked ->
-                                StationeryHaptics.lightTap(view)
-                                onSetFolderAutoSyncEnabled(checked)
-                            },
+                            onCheckedChange = onSetFolderAutoSyncEnabled,
                             modifier = Modifier.testTag("folder_auto_sync_switch"),
                         )
                     }
@@ -358,7 +351,7 @@ internal fun SettingsBackupSheetContent(
                                 onRequestBindFolder()
                             },
                             interactionSource = primaryInteraction,
-                            shape = RoundedCornerShape(12.dp),
+                            shape = RoundedCornerShape(14.dp),
                             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 11.dp),
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -385,7 +378,7 @@ internal fun SettingsBackupSheetContent(
                             },
                             enabled = !isSyncing,
                             interactionSource = primaryInteraction,
-                            shape = RoundedCornerShape(12.dp),
+                            shape = RoundedCornerShape(14.dp),
                             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 11.dp),
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -476,28 +469,30 @@ internal fun SettingsBackupSheetContent(
                     }
                 }
             }
+            }
         }
 
         // 2. Manual Single-File JSON Backup / Restore (kept intact)
-        Spacer(modifier = Modifier.height(2.dp))
-        SettingsSectionHeader(title = stringResource(R.string.settings_backup_manual_section))
-        SettingsGroupCard {
-            SettingsValueRow(
-                icon = Icons.Rounded.FileUpload,
-                title = stringResource(R.string.settings_backup_export),
-                valueText = stringResource(R.string.unit_cards, uiState.allCards.size),
-                isMonoValue = true,
-                onClick = onRequestExportBackup,
-                modifier = Modifier.testTag("export_json_button"),
-            )
-            SettingsInsetDivider()
-            SettingsValueRow(
-                icon = Icons.Rounded.FileDownload,
-                title = stringResource(R.string.settings_backup_import_merge),
-                valueText = stringResource(R.string.settings_backup_auto_dedup),
-                onClick = onRequestImportBackup,
-                modifier = Modifier.testTag("import_json_button"),
-            )
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            SettingsSheetSectionLabel(title = stringResource(R.string.settings_backup_manual_section))
+            SettingsGroupCard {
+                SettingsValueRow(
+                    icon = Icons.Rounded.FileUpload,
+                    title = stringResource(R.string.settings_backup_export),
+                    valueText = stringResource(R.string.unit_cards, uiState.allCards.size),
+                    isMonoValue = true,
+                    onClick = onRequestExportBackup,
+                    modifier = Modifier.testTag("export_json_button"),
+                )
+                SettingsInsetDivider()
+                SettingsValueRow(
+                    icon = Icons.Rounded.FileDownload,
+                    title = stringResource(R.string.settings_backup_import_merge),
+                    valueText = stringResource(R.string.settings_backup_auto_dedup),
+                    onClick = onRequestImportBackup,
+                    modifier = Modifier.testTag("import_json_button"),
+                )
+            }
         }
     }
 }

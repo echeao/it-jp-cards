@@ -41,7 +41,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TimePicker
@@ -67,6 +66,7 @@ import com.example.ui.components.SettingsInsetDivider
 import com.example.ui.components.SettingsSectionHeader
 import com.example.ui.components.SettingsValueRow
 import com.example.ui.components.StationeryHaptics
+import com.example.ui.components.StationerySwitch
 import com.example.ui.components.TopicAudioPrecacheCard
 import com.example.ui.components.pressScale
 import com.example.ui.theme.AppMotion
@@ -159,13 +159,14 @@ internal fun SettingsMaintenanceScreen(
                     .fillMaxSize()
                     .verticalScroll(rememberScrollState())
                     .padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 20.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
                 // 1. Offline Decks & Prefetch
-                SettingsSectionHeader(title = stringResource(R.string.settings_maint_offline_section))
-                SettingsGroupCard(
-                    modifier = Modifier.testTag("offline_prefetch_card"),
-                ) {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    SettingsSectionHeader(title = stringResource(R.string.settings_maint_offline_section))
+                    SettingsGroupCard(
+                        modifier = Modifier.testTag("offline_prefetch_card"),
+                    ) {
                     // Compact 3-column tappable inventory strip
                     Row(
                         modifier = Modifier
@@ -282,43 +283,48 @@ internal fun SettingsMaintenanceScreen(
                         onClick = onRequestImportOfflineDeck,
                         modifier = Modifier.testTag("import_offline_deck_button"),
                     )
+                    }
                 }
 
                 // 1.5 Topic Pack On-Demand Gemini TTS Pre-Caching (Option B)
-                SettingsSectionHeader(title = stringResource(R.string.settings_maint_group_topic_audio))
-                TopicAudioPrecacheCard(
-                    packs = uiState.topicAudioPacks,
-                    isLoadingPacks = uiState.isLoadingTopicAudioPacks,
-                    activeProgress = uiState.audioPackPrecache,
-                    geminiVoice = uiState.geminiTtsVoice,
-                    isOnline = uiState.isOnline,
-                    isApiConfigured = uiState.apiKey.isNotBlank(),
-                    onRefreshCoverage = onRefreshTopicAudioCoverage,
-                    onStartPrecachePack = onStartTopicPackAudioPrecache,
-                    onCancelPrecache = onCancelTopicPackAudioPrecache,
-                )
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    SettingsSectionHeader(title = stringResource(R.string.settings_maint_group_topic_audio))
+                    TopicAudioPrecacheCard(
+                        packs = uiState.topicAudioPacks,
+                        isLoadingPacks = uiState.isLoadingTopicAudioPacks,
+                        activeProgress = uiState.audioPackPrecache,
+                        geminiVoice = uiState.geminiTtsVoice,
+                        isOnline = uiState.isOnline,
+                        isApiConfigured = uiState.apiKey.isNotBlank(),
+                        onRefreshCoverage = onRefreshTopicAudioCoverage,
+                        onStartPrecachePack = onStartTopicPackAudioPrecache,
+                        onCancelPrecache = onCancelTopicPackAudioPrecache,
+                    )
+                }
 
                 // 2. Tools & Utilities
-                SettingsSectionHeader(title = stringResource(R.string.settings_maint_tools_section))
-                SettingsGroupCard(
-                    modifier = Modifier.testTag("sample_data_card"),
-                ) {
-                    SettingsValueRow(
-                        icon = Icons.Rounded.Science,
-                        title = stringResource(R.string.settings_maint_load_sample),
-                        valueText = stringResource(R.string.unit_cards, 16),
-                        isMonoValue = true,
-                        onClick = onLoadSampleTestData,
-                        modifier = Modifier.testTag("load_sample_data_button"),
-                    )
-                    SettingsInsetDivider()
-                    SettingsValueRow(
-                        icon = Icons.Rounded.Send,
-                        title = stringResource(R.string.settings_maint_send_test_notify),
-                        valueText = stringResource(R.string.settings_maint_verify_channel),
-                        onClick = onSendTestReminderClick,
-                        modifier = Modifier.testTag("test_reminder_button"),
-                    )
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    SettingsSectionHeader(title = stringResource(R.string.settings_maint_tools_section))
+                    SettingsGroupCard(
+                        modifier = Modifier.testTag("sample_data_card"),
+                    ) {
+                        SettingsValueRow(
+                            icon = Icons.Rounded.Science,
+                            title = stringResource(R.string.settings_maint_load_sample),
+                            valueText = stringResource(R.string.unit_cards, 16),
+                            isMonoValue = true,
+                            onClick = onLoadSampleTestData,
+                            modifier = Modifier.testTag("load_sample_data_button"),
+                        )
+                        SettingsInsetDivider()
+                        SettingsValueRow(
+                            icon = Icons.Rounded.Send,
+                            title = stringResource(R.string.settings_maint_send_test_notify),
+                            valueText = stringResource(R.string.settings_maint_verify_channel),
+                            onClick = onSendTestReminderClick,
+                            modifier = Modifier.testTag("test_reminder_button"),
+                        )
+                    }
                 }
 
                 // 3. Cleanup & Reset (Danger Zone — strictly conditional with smooth collapse)
@@ -329,7 +335,7 @@ internal fun SettingsMaintenanceScreen(
                     exit = fadeOut(tween(140, easing = AppMotion.EmphasizedAccelerate)) +
                         shrinkVertically(tween(200, easing = AppMotion.EmphasizedAccelerate)),
                 ) {
-                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         SettingsSectionHeader(title = stringResource(R.string.settings_maint_danger_section))
                         SettingsGroupCard(
                             modifier = Modifier.testTag("maintenance_danger_zone_card"),
@@ -654,7 +660,7 @@ internal fun ReminderTimePickerDialog(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
-                        Switch(
+                        StationerySwitch(
                             checked = skipWhenCompleted,
                             onCheckedChange = onSetSkipWhenCompleted,
                             modifier = Modifier.testTag("reminder_smart_skip_switch"),

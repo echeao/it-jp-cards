@@ -186,7 +186,7 @@ python3 scripts/generate_bundled_audio.py --engine edge --edge-voice ja-JP-Nanam
 
 ### 设置与备份页 & 统一危险操作弹窗（`SettingsScreen.kt` & `SettingsWidgetSheet.kt` & `SettingsAiConfigSheet.kt` & `SettingsBackupSheet.kt` & `SettingsTtsAndApiSections.kt` & `SettingsDataAndReminderSections.kt` & `SettingsComponents.kt` & `DangerousActionDialog.kt`）
 
-- **设置首页**：`settings_overview_header`（单行品牌状态栏）、`appearance_settings_card`、`appearance_settings_row`、`tts_settings_card`、`test_tts_voice_button`、`daily_reminder_card`、`reminder_time_row`、`reminder_time_text`、`daily_reminder_switch`、`widget_settings_row`、`api_config_expand_row`、`open_deck_browser_button`、`backup_sheet_row`、`advanced_maintenance_row`
+- **设置首页**：`settings_overview_header`（单行品牌状态栏）、`settings_header_mastery_badge`（顶部掌握率徽章）、`settings_header_mastery_bar`（顶部 2.5dp 掌握进度发丝线）、`appearance_settings_card`、`appearance_settings_row`、`tts_settings_card`、`test_tts_voice_button`、`daily_reminder_card`、`reminder_time_row`、`reminder_time_text`、`daily_reminder_switch`、`widget_settings_row`、`api_config_expand_row`、`open_deck_browser_button`、`backup_sheet_row`、`advanced_maintenance_row`
 - **底部弹窗（ModalBottomSheet）**：
   - 显示与语言（原外观与字号）：`appearance_sheet_content`、`app_language_segmented`、`app_language_system/zh/ja`、`theme_mode_segmented`、`theme_mode_system/light/dark`、`font_scale_segmented`、`font_scale_standard/large`
   - 日语语音：`voice_sheet_content`、`sheet_test_tts_voice_button`、`bundled_audio_pack_status`、`active_fallback_tts_status`、`tts_speed_segmented`、`tts_speed_slow/natural/native`、`tts_mode_segmented`、`tts_mode_auto/cloud_free/system_only`、`gemini_tts_voice_dropdown`、`tts_voice_dropdown`、`sheet_clear_tts_cache_button`、`open_tts_system_settings_button`

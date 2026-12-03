@@ -663,7 +663,9 @@
     <string name="settings_voice_builtin_offline">内蔵オフライン</string>
     <string name="settings_voice_testing">試聴中</string>
     <string name="settings_row_ai_engine">Gemini AI エンジン</string>
-    <string name="settings_ai_row_value">%1$s · 残 %2$d/%3$d</string>
+    <string name="settings_ai_row_value">%1$s · %2$d/%3$d</string>
+    <string name="settings_ai_row_exhausted">%1$s · 上限到達</string>
+    <string name="theme_mode_system_short">自動</string>
     <string name="settings_row_all_decks">すべてのデッキ</string>
     <string name="settings_all_decks_value">未学習 %1$d/%2$d</string>
     <string name="settings_group_data_maintenance">データとメンテナンス</string>

@@ -75,11 +75,13 @@ import com.example.tts.TtsEngineStatus
 import com.example.ui.components.SettingsGroupCard
 import com.example.ui.components.SettingsInsetDivider
 import com.example.ui.components.SettingsSheetContainer
+import com.example.ui.components.SettingsSheetSectionLabel
 import com.example.ui.components.SettingsValueRow
 import com.example.ui.components.FuriganaText
 import com.example.ui.components.StationeryAudioWave
 import com.example.ui.components.StationeryHaptics
 import com.example.ui.components.StationerySegmentedControl
+import com.example.ui.components.formatMixedMonoText
 import com.example.ui.components.pressScale
 import com.example.ui.theme.AppMotion
 import com.example.ui.theme.JetBrainsMonoFontFamily
@@ -173,11 +175,7 @@ internal fun SettingsAppearanceSheetContent(
         }
 
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(
-                text = stringResource(R.string.settings_language_section),
-                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+            SettingsSheetSectionLabel(title = stringResource(R.string.settings_language_section))
             StationerySegmentedControl(
                 options = AppLanguage.entries,
                 selectedOption = appLanguage,
@@ -194,11 +192,7 @@ internal fun SettingsAppearanceSheetContent(
         }
 
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(
-                text = stringResource(R.string.settings_theme_section),
-                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+            SettingsSheetSectionLabel(title = stringResource(R.string.settings_theme_section))
             StationerySegmentedControl(
                 options = AppThemeMode.entries,
                 selectedOption = themeMode,
@@ -210,11 +204,7 @@ internal fun SettingsAppearanceSheetContent(
         }
 
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(
-                text = stringResource(R.string.settings_font_section),
-                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+            SettingsSheetSectionLabel(title = stringResource(R.string.settings_font_section))
             StationerySegmentedControl(
                 options = ReadingFontScale.entries,
                 selectedOption = fontScale,
@@ -346,22 +336,22 @@ internal fun SettingsVoiceSheetContent(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 if (ttsStatus.bundledAudioCount > 0) {
+                    val bundledText = stringResource(R.string.settings_voice_bundled_strip, ttsStatus.bundledAudioCount)
                     Text(
-                        text = stringResource(R.string.settings_voice_bundled_strip, ttsStatus.bundledAudioCount),
-                        style = MaterialTheme.typography.labelMedium.copy(
-                            fontFamily = JetBrainsMonoFontFamily,
-                        ),
+                        text = remember(bundledText) { formatMixedMonoText(bundledText, monoFontSize = 11.5.sp) },
+                        style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.secondary,
                         maxLines = 1,
                         modifier = Modifier.testTag("bundled_audio_pack_status"),
                     )
                 }
+                val fallbackStripText = if (isTestingSample && !ttsStatus.lastPlayedSourceLabel.isNullOrBlank()) {
+                    stringResource(R.string.settings_voice_playing_strip, ttsStatus.lastPlayedSourceLabel)
+                } else {
+                    stringResource(R.string.settings_voice_fallback_strip, ttsStatus.fallbackEngineBadge)
+                }
                 Text(
-                    text = if (isTestingSample && !ttsStatus.lastPlayedSourceLabel.isNullOrBlank()) {
-                        stringResource(R.string.settings_voice_playing_strip, ttsStatus.lastPlayedSourceLabel)
-                    } else {
-                        stringResource(R.string.settings_voice_fallback_strip, ttsStatus.fallbackEngineBadge)
-                    },
+                    text = remember(fallbackStripText) { formatMixedMonoText(fallbackStripText, monoFontSize = 11.5.sp) },
                     style = MaterialTheme.typography.labelMedium,
                     color = if (isTestingSample) {
                         MaterialTheme.colorScheme.primary
@@ -377,24 +367,18 @@ internal fun SettingsVoiceSheetContent(
 
         // Speech Speed
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = stringResource(R.string.settings_voice_speed_section),
-                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Text(
-                    text = uiState.ttsSpeechSpeed.rateBadge,
-                    style = MaterialTheme.typography.labelSmall.copy(
-                        fontFamily = JetBrainsMonoFontFamily,
-                    ),
-                    color = MaterialTheme.colorScheme.primary,
-                )
-            }
+            SettingsSheetSectionLabel(
+                title = stringResource(R.string.settings_voice_speed_section),
+                trailing = {
+                    Text(
+                        text = uiState.ttsSpeechSpeed.rateBadge,
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontFamily = JetBrainsMonoFontFamily,
+                        ),
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                },
+            )
             StationerySegmentedControl(
                 options = TtsSpeechSpeed.entries,
                 selectedOption = uiState.ttsSpeechSpeed,
@@ -407,11 +391,7 @@ internal fun SettingsVoiceSheetContent(
 
         // Supplement Engine
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text(
-                text = stringResource(R.string.settings_voice_fallback_engine_section),
-                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+            SettingsSheetSectionLabel(title = stringResource(R.string.settings_voice_fallback_engine_section))
             StationerySegmentedControl(
                 options = availableModes,
                 selectedOption = effectiveMode,

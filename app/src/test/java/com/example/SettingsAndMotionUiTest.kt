@@ -36,11 +36,14 @@ import com.example.model.StudyScenario
 import com.example.tts.TtsEngineStatus
 import com.example.ui.components.ParsedCardsReviewContent
 import com.example.ui.components.StationerySegmentedControl
+import com.example.ui.components.formatMixedMonoText
 import com.example.ui.screens.FavoritesScreen
 import com.example.ui.screens.GeneratorBottomSheet
 import com.example.ui.screens.SettingsScreen
 import com.example.ui.screens.TodayCardsScreen
+import com.example.ui.screens.formatDisplayAndLanguageSummary
 import com.example.ui.theme.ItJapaneseCardsTheme
+import com.example.ui.theme.JetBrainsMonoFontFamily
 import com.example.viewmodel.StudyUiState
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -735,5 +738,123 @@ class SettingsAndMotionUiTest {
         assertTrue(AppThemeManager.resolveDarkTheme(AppThemeMode.SYSTEM, isSystemDark = true))
         assertFalse(AppThemeManager.resolveDarkTheme(AppThemeMode.SYSTEM, isSystemDark = false))
     }
+
+    @Test
+    fun `formatDisplayAndLanguageSummary deduplicates double system and compacts explicit locales`() {
+        assertEquals(
+            "跟随系统 · 1.0×",
+            formatDisplayAndLanguageSummary(
+                themeMode = AppThemeMode.SYSTEM,
+                appLanguage = AppLanguage.SYSTEM,
+                fontScale = ReadingFontScale.STANDARD,
+                themeFullLabel = "跟随系统",
+                themeSystemShortLabel = "自动",
+                languageLabel = "跟随系统",
+            ),
+        )
+        assertEquals(
+            "自动 · 1.16× · 日本語",
+            formatDisplayAndLanguageSummary(
+                themeMode = AppThemeMode.SYSTEM,
+                appLanguage = AppLanguage.JA,
+                fontScale = ReadingFontScale.LARGE,
+                themeFullLabel = "跟随系统",
+                themeSystemShortLabel = "自动",
+                languageLabel = "日本語",
+            ),
+        )
+        assertEquals(
+            "深色 · 1.0× · 中文",
+            formatDisplayAndLanguageSummary(
+                themeMode = AppThemeMode.DARK,
+                appLanguage = AppLanguage.ZH,
+                fontScale = ReadingFontScale.STANDARD,
+                themeFullLabel = "深色",
+                themeSystemShortLabel = "自动",
+                languageLabel = "中文",
+            ),
+        )
+    }
+
+    @Test
+    fun `formatMixedMonoText styles numeric and model tokens in monospace while keeping CJK middots sans`() {
+        val formatted = formatMixedMonoText("已学 136 · 掌握 20")
+        assertEquals(2, formatted.spanStyles.size)
+        val firstSpan = formatted.spanStyles[0]
+        val secondSpan = formatted.spanStyles[1]
+        assertEquals("136", formatted.text.substring(firstSpan.start, firstSpan.end))
+        assertEquals(JetBrainsMonoFontFamily, firstSpan.item.fontFamily)
+        assertEquals("20", formatted.text.substring(secondSpan.start, secondSpan.end))
+        assertEquals(JetBrainsMonoFontFamily, secondSpan.item.fontFamily)
+
+        val aiFormatted = formatMixedMonoText("3.5-flash-lite · 18/20")
+        assertEquals(2, aiFormatted.spanStyles.size)
+        assertEquals("3.5-flash-lite", aiFormatted.text.substring(aiFormatted.spanStyles[0].start, aiFormatted.spanStyles[0].end))
+        assertEquals("18/20", aiFormatted.text.substring(aiFormatted.spanStyles[1].start, aiFormatted.spanStyles[1].end))
+    }
+
+    @Test
+    fun `SettingsScreen renders mastery progress hairline deduped header and compact value echoes`() {
+        val sampleCards = SampleTestDataProvider.buildSampleCards().take(4).mapIndexed { index, card ->
+            card.copy(isMastered = index < 2)
+        }
+        val ledger = com.example.data.AiQuotaLedger(
+            quotaDatePt = "2026-12-03",
+            usedByModel = mapOf("gemini-3.5-flash-lite" to 2),
+        )
+        composeTestRule.setContent {
+            ItJapaneseCardsTheme(darkTheme = true) {
+                SettingsScreen(
+                    uiState = StudyUiState(
+                        allCards = sampleCards,
+                        apiKey = "AIzaConfiguredKey",
+                        modelName = "gemini-3.5-flash-lite",
+                        aiQuotaLedger = ledger,
+                        quotaDatePt = "2026-12-03",
+                        isOnline = true,
+                        appLanguage = AppLanguage.SYSTEM,
+                        themeMode = AppThemeMode.SYSTEM,
+                        fontScale = ReadingFontScale.STANDARD,
+                    ).withRefreshedMemo(),
+                    ttsStatus = TtsEngineStatus(bundledAudioCount = 1123),
+                    speakingText = null,
+                    onSaveApiConfig = { _, _ -> },
+                    onSelectAppLanguage = {},
+                    onSelectThemeMode = {},
+                    onSelectFontScale = {},
+                    onSelectTtsSpeechSpeed = {},
+                    onSelectTtsPreferredVoice = {},
+                    onSelectTtsPlaybackMode = {},
+                    onSelectGeminiTtsVoice = {},
+                    onTestTtsVoice = {},
+                    onClearTtsAudioCache = {},
+                    onOpenSystemTtsSettings = {},
+                    onSetReminderEnabled = {},
+                    onSetReminderTime = { _, _ -> },
+                    onSendTestReminder = {},
+                    onNotificationPermissionDenied = {},
+                    onPrefetchOfflineCards = {},
+                    onClearPrefetchQueue = {},
+                    onOpenDeckBrowser = {},
+                    onImportOfflineDeckUri = {},
+                    onClearCustomOfflineDeck = {},
+                    onExportBackupUri = {},
+                    onImportBackupUri = {},
+                    onLoadSampleTestData = {},
+                    onClearAllCards = {},
+                )
+            }
+        }
+
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("settings_header_mastery_bar").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("settings_header_mastery_badge").assertIsDisplayed().assertTextContains("50%")
+        composeTestRule.onNodeWithText("AI 已就绪").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("appearance_settings_row").assertTextContains("跟随系统 · 1.0×")
+        composeTestRule.onNodeWithTag("api_config_expand_row")
+            .performScrollTo()
+            .assertTextContains("3.5-flash-lite · ", substring = true)
+    }
 }
+
 

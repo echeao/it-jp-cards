@@ -13,6 +13,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -20,6 +21,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -40,14 +42,10 @@ import androidx.compose.material.icons.rounded.SyncAlt
 import androidx.compose.material.icons.rounded.Widgets
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
-import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -58,12 +56,13 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.draw.scale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
@@ -74,6 +73,7 @@ import com.example.data.CardJsonCodec
 import com.example.data.labelRes
 import com.example.data.segmentLabelRes
 import com.example.data.shortLabelRes
+import com.example.model.AiQuotaStatusLevel
 import com.example.model.AppLanguage
 import com.example.model.AppThemeMode
 import com.example.model.DeckSourceFilter
@@ -95,6 +95,7 @@ import com.example.ui.components.SettingsSectionHeader
 import com.example.ui.components.SettingsValueRow
 import com.example.ui.components.StationeryAudioWave
 import com.example.ui.components.StationeryHaptics
+import com.example.ui.components.StationerySwitch
 import com.example.ui.components.pressScale
 import com.example.ui.theme.AppMotion
 import com.example.ui.theme.JetBrainsMonoFontFamily
@@ -518,6 +519,27 @@ fun SettingsScreen(
     )
 }
 
+/**
+ * Smart compaction for the "Display & Language" home value-echo:
+ * - Deduplicates double "System" (e.g. `跟随系统 · 1.0×` instead of `跟随系统 · 1.0× · 跟随系统`).
+ * - Shortens system theme label when an explicit language is selected (e.g. `自动 · 1.0× · 日本語`).
+ */
+internal fun formatDisplayAndLanguageSummary(
+    themeMode: AppThemeMode,
+    appLanguage: AppLanguage,
+    fontScale: ReadingFontScale,
+    themeFullLabel: String,
+    themeSystemShortLabel: String,
+    languageLabel: String,
+): String {
+    val scaleBadge = if (fontScale == ReadingFontScale.LARGE) "1.16×" else "1.0×"
+    if (appLanguage == AppLanguage.SYSTEM) {
+        return "$themeFullLabel · $scaleBadge"
+    }
+    val compactTheme = if (themeMode == AppThemeMode.SYSTEM) themeSystemShortLabel else themeFullLabel
+    return "$compactTheme · $scaleBadge · $languageLabel"
+}
+
 @Composable
 private fun SettingsHomeContent(
     uiState: StudyUiState,
@@ -535,9 +557,14 @@ private fun SettingsHomeContent(
     onOpenMaintenance: () -> Unit,
 ) {
     val isTestingSample = speakingText == JapaneseTtsManager.SAMPLE_IT_JAPANESE_SENTENCE
-    val fontScaleShort = if (uiState.fontScale == ReadingFontScale.LARGE) "1.16×" else "1.0×"
-    val themeLabel = stringResource(uiState.themeMode.labelRes())
-    val languageShort = stringResource(uiState.appLanguage.segmentLabelRes())
+    val displaySummary = formatDisplayAndLanguageSummary(
+        themeMode = uiState.themeMode,
+        appLanguage = uiState.appLanguage,
+        fontScale = uiState.fontScale,
+        themeFullLabel = stringResource(uiState.themeMode.labelRes()),
+        themeSystemShortLabel = stringResource(R.string.theme_mode_system_short),
+        languageLabel = stringResource(uiState.appLanguage.segmentLabelRes()),
+    )
     val voicePrimaryLabel = if (ttsStatus.bundledAudioCount > 0) {
         stringResource(R.string.settings_voice_builtin_offline)
     } else {
@@ -572,10 +599,10 @@ private fun SettingsHomeContent(
             .fillMaxSize()
             .widthIn(max = 640.dp)
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 16.dp, vertical = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+            .padding(horizontal = 16.dp, vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        // 1. Slim Single-Row Brand & Status Header
+        // 1. Slim Single-Row Brand & Mastery Progress Header
         SettingsOverviewHeader(
             totalCards = uiState.allCards.size,
             masteredCards = uiState.totalMasteredCount,
@@ -584,279 +611,302 @@ private fun SettingsHomeContent(
             onAiStatusClick = onOpenAiConfigSheet,
         )
 
-        // 2. Group 1 — Study Experience
-        SettingsSectionHeader(title = stringResource(R.string.settings_group_experience))
-        SettingsGroupCard(
-            modifier = Modifier.testTag("appearance_settings_card"),
-        ) {
-            SettingsValueRow(
-                icon = Icons.Rounded.Contrast,
-                title = stringResource(R.string.settings_row_display_language),
-                valueText = "$themeLabel · $fontScaleShort · $languageShort",
-                onClick = onOpenAppearanceSheet,
-                modifier = Modifier.testTag("appearance_settings_row"),
-            )
+        // 2. Group 1 — Study Experience (Gestalt: 16dp between groups, 6dp header-to-card)
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            SettingsSectionHeader(title = stringResource(R.string.settings_group_experience))
+            SettingsGroupCard(
+                modifier = Modifier.testTag("appearance_settings_card"),
+            ) {
+                SettingsValueRow(
+                    icon = Icons.Rounded.Contrast,
+                    title = stringResource(R.string.settings_row_display_language),
+                    valueText = displaySummary,
+                    onClick = onOpenAppearanceSheet,
+                    modifier = Modifier.testTag("appearance_settings_row"),
+                )
 
-            SettingsInsetDivider()
+                SettingsInsetDivider()
 
-            SettingsValueRow(
-                icon = Icons.Rounded.RecordVoiceOver,
-                title = stringResource(R.string.settings_row_voice),
-                valueText = if (isTestingSample) {
-                    stringResource(R.string.settings_voice_testing)
-                } else {
-                    "$voicePrimaryLabel · ${uiState.ttsSpeechSpeed.rateBadge}"
-                },
-                valueColor = if (isTestingSample) {
-                    MaterialTheme.colorScheme.primary
-                } else {
-                    MaterialTheme.colorScheme.onSurfaceVariant
-                },
-                trailing = {
-                    val view = LocalView.current
-                    val testBtnInteraction = remember { MutableInteractionSource() }
-                    val testTtsCd = stringResource(R.string.cd_test_tts_voice)
-                    Surface(
-                        shape = CircleShape,
-                        color = if (isTestingSample) {
-                            MaterialTheme.colorScheme.primaryContainer
-                        } else {
-                            MaterialTheme.colorScheme.surfaceContainerLow
-                        },
-                        border = BorderStroke(
-                            width = 0.6.dp,
-                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f),
-                        ),
-                        modifier = Modifier
-                            .size(32.dp)
-                            .pressScale(testBtnInteraction, pressedScale = 0.90f),
-                    ) {
-                        IconButton(
-                            onClick = {
-                                StationeryHaptics.lightTap(view)
-                                onTestTtsVoice()
-                            },
-                            interactionSource = testBtnInteraction,
+                SettingsValueRow(
+                    icon = Icons.Rounded.RecordVoiceOver,
+                    title = stringResource(R.string.settings_row_voice),
+                    valueText = if (isTestingSample) {
+                        stringResource(R.string.settings_voice_testing)
+                    } else {
+                        "$voicePrimaryLabel · ${uiState.ttsSpeechSpeed.rateBadge}"
+                    },
+                    valueColor = if (isTestingSample) {
+                        MaterialTheme.colorScheme.primary
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    },
+                    trailing = {
+                        val view = LocalView.current
+                        val testBtnInteraction = remember { MutableInteractionSource() }
+                        val testTtsCd = stringResource(R.string.cd_test_tts_voice)
+                        // Outer 48dp accessible hit box + inner crisp 30dp circular surface (no double-ring/ripple clipping)
+                        Box(
+                            contentAlignment = Alignment.Center,
                             modifier = Modifier
-                                .minimumInteractiveComponentSize()
+                                .size(48.dp)
+                                .clip(CircleShape)
+                                .clickable(
+                                    interactionSource = testBtnInteraction,
+                                    indication = androidx.compose.material3.ripple(bounded = false, radius = 20.dp),
+                                    role = Role.Button,
+                                    onClick = {
+                                        StationeryHaptics.lightTap(view)
+                                        onTestTtsVoice()
+                                    },
+                                )
+                                .semantics { contentDescription = testTtsCd }
                                 .testTag("test_tts_voice_button"),
                         ) {
-                            AnimatedContent(
-                                targetState = isTestingSample,
-                                transitionSpec = {
-                                    fadeIn(tween(140)) togetherWith fadeOut(tween(110))
-                                },
-                                label = "settings_tts_sample_icon",
-                            ) { speaking ->
-                                if (speaking) {
-                                    StationeryAudioWave(
-                                        isPlaying = true,
-                                        color = MaterialTheme.colorScheme.primary,
-                                        size = 15.dp,
-                                        modifier = Modifier.semantics {
-                                            contentDescription = testTtsCd
-                                        },
-                                    )
+                            Surface(
+                                shape = CircleShape,
+                                color = if (isTestingSample) {
+                                    MaterialTheme.colorScheme.primaryContainer
                                 } else {
-                                    Icon(
-                                        imageVector = Icons.AutoMirrored.Rounded.VolumeUp,
-                                        contentDescription = testTtsCd,
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.size(16.dp),
-                                    )
+                                    MaterialTheme.colorScheme.surfaceContainerLow
+                                },
+                                border = BorderStroke(
+                                    width = 0.55.dp,
+                                    color = if (isTestingSample) {
+                                        MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)
+                                    } else {
+                                        MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.48f)
+                                    },
+                                ),
+                                modifier = Modifier
+                                    .size(30.dp)
+                                    .pressScale(testBtnInteraction, pressedScale = 0.90f),
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    AnimatedContent(
+                                        targetState = isTestingSample,
+                                        transitionSpec = {
+                                            fadeIn(tween(140)) togetherWith fadeOut(tween(110))
+                                        },
+                                        label = "settings_tts_sample_icon",
+                                    ) { speaking ->
+                                        if (speaking) {
+                                            StationeryAudioWave(
+                                                isPlaying = true,
+                                                color = MaterialTheme.colorScheme.primary,
+                                                size = 14.dp,
+                                            )
+                                        } else {
+                                            Icon(
+                                                imageVector = Icons.AutoMirrored.Rounded.VolumeUp,
+                                                contentDescription = null,
+                                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                modifier = Modifier.size(15.dp),
+                                            )
+                                        }
+                                    }
                                 }
                             }
                         }
-                    }
-                },
-                onClick = onOpenVoiceSheet,
-                modifier = Modifier.testTag("tts_settings_card"),
-            )
+                    },
+                    onClick = onOpenVoiceSheet,
+                    modifier = Modifier.testTag("tts_settings_card"),
+                )
 
-            SettingsInsetDivider()
+                SettingsInsetDivider()
 
-            // Integrated single-row Daily Reminder (Time Pill + Switch)
-            SettingsValueRow(
-                icon = if (uiState.reminderEnabled) {
-                    Icons.Rounded.NotificationsActive
-                } else {
-                    Icons.Rounded.NotificationsNone
-                },
-                title = stringResource(R.string.settings_row_reminder),
-                showChevron = false,
-                trailing = {
-                    val view = LocalView.current
-                    val timePillInteraction = remember { MutableInteractionSource() }
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        Surface(
-                            onClick = {
-                                StationeryHaptics.lightTap(view)
-                                onOpenTimePicker()
-                            },
-                            interactionSource = timePillInteraction,
-                            shape = RoundedCornerShape(9.dp),
-                            color = MaterialTheme.colorScheme.surfaceContainerLow,
-                            border = BorderStroke(
-                                width = 0.6.dp,
-                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
-                            ),
-                            modifier = Modifier
-                                .minimumInteractiveComponentSize()
-                                .pressScale(timePillInteraction, pressedScale = 0.94f)
-                                .testTag("reminder_time_row"),
+                // Integrated single-row Daily Reminder (Time Pill + Switch) aligned strictly to 54dp rhythm
+                SettingsValueRow(
+                    icon = if (uiState.reminderEnabled) {
+                        Icons.Rounded.NotificationsActive
+                    } else {
+                        Icons.Rounded.NotificationsNone
+                    },
+                    title = stringResource(R.string.settings_row_reminder),
+                    showChevron = false,
+                    trailing = {
+                        val view = LocalView.current
+                        val timePillInteraction = remember { MutableInteractionSource() }
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            Text(
-                                text = DailyReminderScheduler.formatTime(
-                                    uiState.reminderHour,
-                                    uiState.reminderMinute,
-                                ),
-                                style = MaterialTheme.typography.labelMedium.copy(
-                                    fontFamily = JetBrainsMonoFontFamily,
-                                ),
-                                color = if (uiState.reminderEnabled) {
-                                    MaterialTheme.colorScheme.onSurface
-                                } else {
-                                    MaterialTheme.colorScheme.onSurfaceVariant
-                                },
+                            Box(
+                                contentAlignment = Alignment.Center,
                                 modifier = Modifier
-                                    .padding(horizontal = 9.dp, vertical = 5.dp)
-                                    .testTag("reminder_time_text"),
+                                    .heightIn(min = 48.dp)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .clickable(
+                                        interactionSource = timePillInteraction,
+                                        indication = null,
+                                        role = Role.Button,
+                                        onClick = {
+                                            StationeryHaptics.lightTap(view)
+                                            onOpenTimePicker()
+                                        },
+                                    )
+                                    .testTag("reminder_time_row"),
+                            ) {
+                                Surface(
+                                    shape = RoundedCornerShape(9.dp),
+                                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                                    border = BorderStroke(
+                                        width = 0.55.dp,
+                                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
+                                    ),
+                                    modifier = Modifier.pressScale(timePillInteraction, pressedScale = 0.94f),
+                                ) {
+                                    Text(
+                                        text = DailyReminderScheduler.formatTime(
+                                            uiState.reminderHour,
+                                            uiState.reminderMinute,
+                                        ),
+                                        style = MaterialTheme.typography.labelMedium.copy(
+                                            fontFamily = JetBrainsMonoFontFamily,
+                                        ),
+                                        color = if (uiState.reminderEnabled) {
+                                            MaterialTheme.colorScheme.onSurface
+                                        } else {
+                                            MaterialTheme.colorScheme.onSurfaceVariant
+                                        },
+                                        modifier = Modifier
+                                            .padding(horizontal = 9.dp, vertical = 5.dp)
+                                            .testTag("reminder_time_text"),
+                                    )
+                                }
+                            }
+                            StationerySwitch(
+                                checked = uiState.reminderEnabled,
+                                onCheckedChange = onToggleReminder,
+                                modifier = Modifier.testTag("daily_reminder_switch"),
                             )
                         }
-                        Switch(
-                            checked = uiState.reminderEnabled,
-                            onCheckedChange = { checked ->
-                                StationeryHaptics.lightTap(view)
-                                onToggleReminder(checked)
-                            },
-                            colors = SwitchDefaults.colors(
-                                uncheckedBorderColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.8f),
-                                uncheckedTrackColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                                uncheckedThumbColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f),
-                            ),
-                            modifier = Modifier
-                                .scale(0.84f)
-                                .testTag("daily_reminder_switch"),
-                        )
-                    }
-                },
-                modifier = Modifier.testTag("daily_reminder_card"),
-            )
+                    },
+                    modifier = Modifier.testTag("daily_reminder_card"),
+                )
 
-            SettingsInsetDivider()
+                SettingsInsetDivider()
 
-            val widgetFeedShort = stringResource(uiState.widgetFeedMode.shortLabelRes())
-            val widgetRowValue = if (uiState.activeWidgetCount > 0) {
-                stringResource(R.string.settings_widget_value_added, uiState.activeWidgetCount, widgetFeedShort)
-            } else {
-                stringResource(R.string.settings_widget_value_unadded, widgetFeedShort)
-            }
-            SettingsValueRow(
-                icon = Icons.Rounded.Widgets,
-                title = stringResource(R.string.settings_row_widget),
-                valueText = widgetRowValue,
-                valueDotColor = if (uiState.activeWidgetCount > 0) {
-                    MaterialTheme.colorScheme.secondary
+                val widgetFeedShort = stringResource(uiState.widgetFeedMode.shortLabelRes())
+                val widgetRowValue = if (uiState.activeWidgetCount > 0) {
+                    stringResource(R.string.settings_widget_value_added, uiState.activeWidgetCount, widgetFeedShort)
                 } else {
-                    null
-                },
-                onClick = onOpenWidgetSheet,
-                modifier = Modifier.testTag("widget_settings_row"),
-            )
+                    stringResource(R.string.settings_widget_value_unadded, widgetFeedShort)
+                }
+                SettingsValueRow(
+                    icon = Icons.Rounded.Widgets,
+                    title = stringResource(R.string.settings_row_widget),
+                    valueText = widgetRowValue,
+                    valueDotColor = if (uiState.activeWidgetCount > 0) {
+                        MaterialTheme.colorScheme.secondary
+                    } else {
+                        null
+                    },
+                    onClick = onOpenWidgetSheet,
+                    modifier = Modifier.testTag("widget_settings_row"),
+                )
+            }
         }
 
         // 3. Group 2 — AI & Vocabulary Decks
-        SettingsSectionHeader(title = stringResource(R.string.settings_group_ai_deck))
-        SettingsGroupCard {
-            val currentQuota = uiState.currentModelQuota
-            val aiRowValue = if (uiState.apiKey.isNotBlank()) {
-                stringResource(
-                    R.string.settings_ai_row_value,
-                    shortModelLabel,
-                    currentQuota.remainingToday,
-                    currentQuota.dailyLimit,
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            SettingsSectionHeader(title = stringResource(R.string.settings_group_ai_deck))
+            SettingsGroupCard {
+                val currentQuota = uiState.currentModelQuota
+                val isAiConfigured = uiState.apiKey.isNotBlank()
+                val isAiExhausted = isAiConfigured && currentQuota.statusLevel == AiQuotaStatusLevel.EXHAUSTED
+                val aiRowValue = when {
+                    !isAiConfigured -> stringResource(R.string.settings_value_ai_not_configured)
+                    isAiExhausted -> stringResource(R.string.settings_ai_row_exhausted, shortModelLabel)
+                    else -> stringResource(
+                        R.string.settings_ai_row_value,
+                        shortModelLabel,
+                        currentQuota.remainingToday,
+                        currentQuota.dailyLimit,
+                    )
+                }
+                val aiDotColor = if (isAiConfigured) {
+                    quotaStatusAccentColor(currentQuota.statusLevel)
+                } else {
+                    MaterialTheme.colorScheme.tertiary
+                }
+                SettingsValueRow(
+                    icon = Icons.Rounded.AutoAwesome,
+                    title = stringResource(R.string.settings_row_ai_engine),
+                    valueText = aiRowValue,
+                    isMonoValue = isAiConfigured,
+                    valueColor = if (isAiExhausted) {
+                        MaterialTheme.colorScheme.tertiary
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    },
+                    valueDotColor = aiDotColor,
+                    onClick = onOpenAiConfigSheet,
+                    modifier = Modifier.testTag("api_config_expand_row"),
                 )
-            } else {
-                stringResource(R.string.settings_value_ai_not_configured)
-            }
-            val aiDotColor = if (uiState.apiKey.isNotBlank()) {
-                quotaStatusAccentColor(currentQuota.statusLevel)
-            } else {
-                MaterialTheme.colorScheme.tertiary
-            }
-            SettingsValueRow(
-                icon = Icons.Rounded.AutoAwesome,
-                title = stringResource(R.string.settings_row_ai_engine),
-                valueText = aiRowValue,
-                isMonoValue = uiState.apiKey.isNotBlank(),
-                valueDotColor = aiDotColor,
-                onClick = onOpenAiConfigSheet,
-                modifier = Modifier.testTag("api_config_expand_row"),
-            )
 
-            SettingsInsetDivider()
+                SettingsInsetDivider()
 
-            SettingsValueRow(
-                icon = Icons.Rounded.LibraryBooks,
-                title = stringResource(R.string.settings_row_all_decks),
-                valueText = stringResource(
-                    R.string.settings_all_decks_value,
-                    uiState.totalOfflineAvailableCount,
-                    totalDeckPool,
-                ),
-                isMonoValue = true,
-                onClick = onOpenDeckBrowser,
-                modifier = Modifier.testTag("open_deck_browser_button"),
-            )
+                SettingsValueRow(
+                    icon = Icons.Rounded.LibraryBooks,
+                    title = stringResource(R.string.settings_row_all_decks),
+                    valueText = stringResource(
+                        R.string.settings_all_decks_value,
+                        uiState.totalOfflineAvailableCount,
+                        totalDeckPool,
+                    ),
+                    isMonoValue = true,
+                    onClick = onOpenDeckBrowser,
+                    modifier = Modifier.testTag("open_deck_browser_button"),
+                )
+            }
         }
 
         // 4. Group 3 — Data & Maintenance
-        SettingsSectionHeader(title = stringResource(R.string.settings_group_data_maintenance))
-        SettingsGroupCard {
-            val backupRowValue = when {
-                !uiState.isFolderSyncBound ->
-                    stringResource(R.string.settings_backup_local_cards, uiState.allCards.size)
-                uiState.folderSyncStatus == FolderSyncStatus.SYNCING ->
-                    stringResource(R.string.settings_folder_sync_row_syncing)
-                uiState.folderSyncStatus == FolderSyncStatus.PERMISSION_LOST ->
-                    stringResource(R.string.settings_folder_sync_row_permission_lost)
-                uiState.folderSyncStatus == FolderSyncStatus.ERROR ->
-                    stringResource(R.string.settings_folder_sync_row_error)
-                uiState.folderSyncAutoEnabled && uiState.folderSyncLastSyncedAtMillis > 0L ->
-                    stringResource(
-                        R.string.settings_folder_sync_row_auto_time,
-                        formatSyncShortTime(uiState.folderSyncLastSyncedAtMillis),
-                    )
-                else -> stringResource(R.string.settings_folder_sync_row_bound)
-            }
-            val backupDotColor = if (uiState.isFolderSyncBound) {
-                folderSyncStatusColor(uiState.folderSyncStatus)
-            } else {
-                null
-            }
-            SettingsValueRow(
-                icon = Icons.Rounded.SyncAlt,
-                title = stringResource(R.string.settings_row_backup_restore),
-                valueText = backupRowValue,
-                isMonoValue = !uiState.isFolderSyncBound ||
-                    (uiState.folderSyncAutoEnabled && uiState.folderSyncLastSyncedAtMillis > 0L),
-                valueDotColor = backupDotColor,
-                onClick = onOpenBackupSheet,
-                modifier = Modifier.testTag("backup_sheet_row"),
-            )
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            SettingsSectionHeader(title = stringResource(R.string.settings_group_data_maintenance))
+            SettingsGroupCard {
+                val backupRowValue = when {
+                    !uiState.isFolderSyncBound ->
+                        stringResource(R.string.settings_backup_local_cards, uiState.allCards.size)
+                    uiState.folderSyncStatus == FolderSyncStatus.SYNCING ->
+                        stringResource(R.string.settings_folder_sync_row_syncing)
+                    uiState.folderSyncStatus == FolderSyncStatus.PERMISSION_LOST ->
+                        stringResource(R.string.settings_folder_sync_row_permission_lost)
+                    uiState.folderSyncStatus == FolderSyncStatus.ERROR ->
+                        stringResource(R.string.settings_folder_sync_row_error)
+                    uiState.folderSyncAutoEnabled && uiState.folderSyncLastSyncedAtMillis > 0L ->
+                        stringResource(
+                            R.string.settings_folder_sync_row_auto_time,
+                            formatSyncShortTime(uiState.folderSyncLastSyncedAtMillis),
+                        )
+                    else -> stringResource(R.string.settings_folder_sync_row_bound)
+                }
+                val backupDotColor = if (uiState.isFolderSyncBound) {
+                    folderSyncStatusColor(uiState.folderSyncStatus)
+                } else {
+                    null
+                }
+                SettingsValueRow(
+                    icon = Icons.Rounded.SyncAlt,
+                    title = stringResource(R.string.settings_row_backup_restore),
+                    valueText = backupRowValue,
+                    isMonoValue = !uiState.isFolderSyncBound ||
+                        (uiState.folderSyncAutoEnabled && uiState.folderSyncLastSyncedAtMillis > 0L),
+                    valueDotColor = backupDotColor,
+                    onClick = onOpenBackupSheet,
+                    modifier = Modifier.testTag("backup_sheet_row"),
+                )
 
-            SettingsInsetDivider()
+                SettingsInsetDivider()
 
-            SettingsValueRow(
-                icon = Icons.Rounded.Storage,
-                title = stringResource(R.string.settings_row_advanced_maintenance),
-                valueText = maintenanceValue,
-                onClick = onOpenMaintenance,
-                modifier = Modifier.testTag("advanced_maintenance_row"),
-            )
+                SettingsValueRow(
+                    icon = Icons.Rounded.Storage,
+                    title = stringResource(R.string.settings_row_advanced_maintenance),
+                    valueText = maintenanceValue,
+                    onClick = onOpenMaintenance,
+                    modifier = Modifier.testTag("advanced_maintenance_row"),
+                )
+            }
         }
 
         // Quiet Stationery Colophon
@@ -866,11 +916,11 @@ private fun SettingsHomeContent(
                 fontSize = 10.sp,
                 letterSpacing = 0.8.sp,
             ),
-            color = MaterialTheme.colorScheme.outline.copy(alpha = 0.65f),
+            color = MaterialTheme.colorScheme.outline.copy(alpha = 0.58f),
             textAlign = TextAlign.Center,
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(top = 6.dp, bottom = 14.dp),
+                .padding(top = 0.dp, bottom = 10.dp),
         )
     }
 }

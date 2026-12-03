@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -26,6 +27,7 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -37,6 +39,8 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
@@ -46,6 +50,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -60,9 +65,14 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
@@ -71,8 +81,94 @@ import com.example.ui.theme.JetBrainsMonoFontFamily
 import com.example.ui.theme.LocalReducedMotion
 import kotlin.math.roundToInt
 
+private val MIXED_MONO_TOKEN_REGEX = Regex("""[A-Za-z0-9][A-Za-z0-9./:×%_-]*""")
+
 /**
- * Slim single-row stationery brand & live status header (~60dp) replacing the tall 3-column metrics banner.
+ * Applies [JetBrainsMonoFontFamily] exclusively to ASCII numeric/model tokens while preserving
+ * the clean sans-serif font for CJK text and middots (`·`), preventing oversized middot gaps.
+ */
+fun formatMixedMonoText(
+    text: String,
+    monoFontSize: TextUnit = TextUnit.Unspecified,
+): AnnotatedString = buildAnnotatedString {
+    append(text)
+    val monoSpan = SpanStyle(
+        fontFamily = JetBrainsMonoFontFamily,
+        fontSize = monoFontSize,
+    )
+    MIXED_MONO_TOKEN_REGEX.findAll(text).forEach { match ->
+        addStyle(
+            style = monoSpan,
+            start = match.range.first,
+            end = match.range.last + 1,
+        )
+    }
+}
+
+/**
+ * Unified refined toggle switch matching the Tokyo Tech Stationery × HyperOS 4 visual weight
+ * across Settings home and all configuration bottom sheets.
+ */
+@Composable
+fun StationerySwitch(
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+) {
+    val view = LocalView.current
+    Switch(
+        checked = checked,
+        onCheckedChange = { next ->
+            StationeryHaptics.lightTap(view)
+            onCheckedChange(next)
+        },
+        enabled = enabled,
+        colors = SwitchDefaults.colors(
+            uncheckedBorderColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.72f),
+            uncheckedTrackColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            uncheckedThumbColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.76f),
+        ),
+        modifier = modifier.scale(0.84f),
+    )
+}
+
+/**
+ * Consistent section label inside Settings modal sheets, with an optional right-aligned badge/action.
+ */
+@Composable
+fun SettingsSheetSectionLabel(
+    title: String,
+    modifier: Modifier = Modifier,
+    trailing: (@Composable () -> Unit)? = null,
+) {
+    Row(
+        modifier = modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.labelMedium.copy(
+                fontWeight = FontWeight.SemiBold,
+                letterSpacing = 0.3.sp,
+            ),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+        if (trailing != null) {
+            Spacer(modifier = Modifier.size(8.dp))
+            trailing()
+        }
+    }
+}
+
+/**
+ * Slim single-row stationery brand & mastery overview header with an integrated 2.5dp mastery
+ * progress hairline and non-redundant status surfacing (shows mastery % when healthy; surfaces
+ * actionable pills only when offline or API key is missing).
  */
 @Composable
 fun SettingsOverviewHeader(
@@ -87,7 +183,25 @@ fun SettingsOverviewHeader(
     val isDarkSurface = surfaceColor.luminance() < 0.5f
     val primaryColor = MaterialTheme.colorScheme.primary
     val primaryContainer = MaterialTheme.colorScheme.primaryContainer
+    val secondaryColor = MaterialTheme.colorScheme.secondary
     val outlineVariant = MaterialTheme.colorScheme.outlineVariant
+    val reducedMotion = LocalReducedMotion.current
+
+    val masteryFraction = if (totalCards > 0) {
+        (masteredCards.toFloat() / totalCards.toFloat()).coerceIn(0f, 1f)
+    } else {
+        0f
+    }
+    val masteryPercent = (masteryFraction * 100f).roundToInt()
+    val animatedProgress by animateFloatAsState(
+        targetValue = masteryFraction,
+        animationSpec = if (reducedMotion) {
+            tween(AppMotion.DURATION_INSTANT)
+        } else {
+            tween(AppMotion.DURATION_MEDIUM, easing = AppMotion.EmphasizedDecelerate)
+        },
+        label = "settings_header_mastery_progress",
+    )
 
     Surface(
         modifier = modifier
@@ -99,10 +213,10 @@ fun SettingsOverviewHeader(
         shadowElevation = if (isDarkSurface) 0.dp else 0.5.dp,
         border = BorderStroke(
             width = 0.85.dp,
-            color = outlineVariant.copy(alpha = if (isDarkSurface) 0.4f else 0.52f),
+            color = outlineVariant.copy(alpha = if (isDarkSurface) 0.38f else 0.52f),
         ),
     ) {
-        Row(
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .drawBehind {
@@ -111,8 +225,8 @@ fun SettingsOverviewHeader(
                     drawRect(
                         brush = Brush.radialGradient(
                             colors = listOf(
-                                primaryColor.copy(alpha = if (isDarkSurface) 0.14f else 0.06f),
-                                primaryContainer.copy(alpha = if (isDarkSurface) 0.06f else 0.18f),
+                                primaryColor.copy(alpha = if (isDarkSurface) 0.13f else 0.06f),
+                                primaryContainer.copy(alpha = if (isDarkSurface) 0.05f else 0.16f),
                                 Color.Transparent,
                             ),
                             center = glowCenter,
@@ -121,93 +235,163 @@ fun SettingsOverviewHeader(
                     )
                     val arcCenter = Offset(size.width * 0.96f, -size.height * 0.10f)
                     drawCircle(
-                        color = primaryColor.copy(alpha = if (isDarkSurface) 0.11f else 0.07f),
-                        radius = size.height * 1.15f,
+                        color = primaryColor.copy(alpha = if (isDarkSurface) 0.10f else 0.065f),
+                        radius = size.height * 1.12f,
                         center = arcCenter,
                         style = Stroke(width = 0.75.dp.toPx()),
                     )
-                }
-                .padding(horizontal = 14.dp, vertical = 12.dp),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-            verticalAlignment = Alignment.CenterVertically,
+                },
         ) {
-            Surface(
-                modifier = Modifier.size(36.dp),
-                shape = RoundedCornerShape(10.dp),
-                color = Color.Transparent,
-                border = BorderStroke(
-                    width = 0.65.dp,
-                    color = if (isDarkSurface) {
-                        primaryColor.copy(alpha = 0.28f)
-                    } else {
-                        outlineVariant.copy(alpha = 0.65f)
-                    },
-                ),
-            ) {
-                Image(
-                    painter = painterResource(id = R.drawable.app_icon_hyperos4_pro),
-                    contentDescription = null,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.clip(RoundedCornerShape(10.dp)),
-                )
-            }
-
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(2.dp),
-            ) {
-                Text(
-                    text = stringResource(R.string.app_name),
-                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Text(
-                    text = stringResource(R.string.settings_header_stats, totalCards, masteredCards),
-                    style = MaterialTheme.typography.labelSmall.copy(
-                        fontFamily = JetBrainsMonoFontFamily,
-                        fontSize = 11.sp,
-                    ),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-
             Row(
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 14.dp, end = 14.dp, top = 12.dp, bottom = 10.dp),
+                horizontalArrangement = Arrangement.spacedBy(11.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                StatusDotPill(
-                    label = if (isApiConfigured) {
-                        stringResource(R.string.settings_status_ai_ready)
-                    } else {
-                        stringResource(R.string.settings_status_no_key)
-                    },
-                    dotColor = if (isApiConfigured) {
-                        MaterialTheme.colorScheme.secondary
-                    } else {
-                        MaterialTheme.colorScheme.tertiary
-                    },
-                    containerColor = if (isApiConfigured) {
-                        MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.65f)
-                    } else {
-                        MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.65f)
-                    },
-                    contentColor = if (isApiConfigured) {
-                        MaterialTheme.colorScheme.onSecondaryContainer
-                    } else {
-                        MaterialTheme.colorScheme.onTertiaryContainer
-                    },
-                    onClick = onAiStatusClick,
-                )
-                if (!isOnline) {
-                    StatusDotPill(
-                        label = stringResource(R.string.settings_status_offline),
-                        dotColor = MaterialTheme.colorScheme.outline,
-                        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                        contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                Surface(
+                    modifier = Modifier.size(36.dp),
+                    shape = RoundedCornerShape(10.dp),
+                    color = Color.Transparent,
+                    border = BorderStroke(
+                        width = 0.65.dp,
+                        color = if (isDarkSurface) {
+                            outlineVariant.copy(alpha = 0.42f)
+                        } else {
+                            outlineVariant.copy(alpha = 0.65f)
+                        },
+                    ),
+                ) {
+                    Box(modifier = Modifier.fillMaxSize()) {
+                        Image(
+                            painter = painterResource(id = R.drawable.app_icon_hyperos4_pro),
+                            contentDescription = null,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .clip(RoundedCornerShape(10.dp)),
+                        )
+                        if (isDarkSurface) {
+                            // Subtle dark veil to temper ceramic-white icon glare on midnight cards
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .background(Color.Black.copy(alpha = 0.07f)),
+                            )
+                        }
+                    }
+                }
+
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    Text(
+                        text = stringResource(R.string.app_name),
+                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    val statsText = stringResource(R.string.settings_header_stats, totalCards, masteredCards)
+                    Text(
+                        text = remember(statsText) {
+                            formatMixedMonoText(statsText, monoFontSize = 11.5.sp)
+                        },
+                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.5.sp),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (!isOnline) {
+                        StatusDotPill(
+                            label = stringResource(R.string.settings_status_offline),
+                            dotColor = MaterialTheme.colorScheme.outline,
+                            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                            contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    if (!isApiConfigured) {
+                        StatusDotPill(
+                            label = stringResource(R.string.settings_status_no_key),
+                            dotColor = MaterialTheme.colorScheme.tertiary,
+                            containerColor = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.65f),
+                            contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+                            onClick = onAiStatusClick,
+                        )
+                    } else if (totalCards > 0) {
+                        Surface(
+                            shape = RoundedCornerShape(50),
+                            color = MaterialTheme.colorScheme.secondaryContainer.copy(
+                                alpha = if (isDarkSurface) 0.36f else 0.55f,
+                            ),
+                            border = BorderStroke(
+                                width = 0.6.dp,
+                                color = secondaryColor.copy(alpha = if (isDarkSurface) 0.24f else 0.22f),
+                            ),
+                            modifier = Modifier
+                                .semantics(mergeDescendants = true) {}
+                                .testTag("settings_header_mastery_badge"),
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.5.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(5.dp)
+                                        .clip(CircleShape)
+                                        .background(secondaryColor),
+                                )
+                                Text(
+                                    text = "$masteryPercent%",
+                                    style = MaterialTheme.typography.labelSmall.copy(
+                                        fontFamily = JetBrainsMonoFontFamily,
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                    ),
+                                    color = if (isDarkSurface) {
+                                        secondaryColor
+                                    } else {
+                                        MaterialTheme.colorScheme.onSecondaryContainer
+                                    },
+                                    maxLines = 1,
+                                    softWrap = false,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 2.5dp mastery progress hairline anchored to the bottom of the header card
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 14.dp, end = 14.dp, bottom = 9.dp)
+                    .height(2.5.dp)
+                    .clip(RoundedCornerShape(999.dp))
+                    .background(
+                        MaterialTheme.colorScheme.surfaceContainerHigh.copy(
+                            alpha = if (isDarkSurface) 0.85f else 0.9f,
+                        ),
+                    )
+                    .testTag("settings_header_mastery_bar"),
+            ) {
+                if (animatedProgress > 0f) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth(animatedProgress.coerceAtLeast(0.02f))
+                            .height(2.5.dp)
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(secondaryColor.copy(alpha = if (isDarkSurface) 0.88f else 0.85f)),
                     )
                 }
             }
@@ -297,7 +481,7 @@ fun SettingsSectionHeader(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .padding(start = 6.dp, end = 6.dp, top = 6.dp, bottom = 2.dp),
+            .padding(start = 6.dp, end = 6.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -305,9 +489,9 @@ fun SettingsSectionHeader(
             text = title,
             style = MaterialTheme.typography.labelMedium.copy(
                 fontWeight = FontWeight.SemiBold,
-                letterSpacing = 0.4.sp,
+                letterSpacing = 0.35.sp,
             ),
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.92f),
         )
         if (!trailing.isNullOrBlank()) {
             Text(
@@ -334,7 +518,7 @@ fun SettingsGroupCard(
         border = BorderStroke(
             width = 0.85.dp,
             color = MaterialTheme.colorScheme.outlineVariant.copy(
-                alpha = if (isDarkSurface) 0.36f else 0.5f,
+                alpha = if (isDarkSurface) 0.34f else 0.48f,
             ),
         ),
     ) {
@@ -350,13 +534,16 @@ fun SettingsInsetDivider(
     modifier: Modifier = Modifier,
     insetStart: Boolean = true,
 ) {
+    val isDarkSurface = MaterialTheme.colorScheme.surface.luminance() < 0.5f
     HorizontalDivider(
         modifier = modifier.padding(
             start = if (insetStart) 56.dp else 16.dp,
             end = 16.dp,
         ),
-        thickness = 0.6.dp,
-        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.48f),
+        thickness = 0.55.dp,
+        color = MaterialTheme.colorScheme.outlineVariant.copy(
+            alpha = if (isDarkSurface) 0.34f else 0.46f,
+        ),
     )
 }
 
@@ -364,16 +551,28 @@ fun SettingsInsetDivider(
 fun SettingsIconBadge(
     icon: ImageVector,
     tint: Color = MaterialTheme.colorScheme.onSurfaceVariant,
-    containerColor: Color = MaterialTheme.colorScheme.surfaceContainerLow,
+    containerColor: Color = Color.Unspecified,
     modifier: Modifier = Modifier,
 ) {
+    val isDarkSurface = MaterialTheme.colorScheme.surface.luminance() < 0.5f
+    val resolvedContainer = if (containerColor != Color.Unspecified) {
+        containerColor
+    } else if (isDarkSurface) {
+        MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.52f)
+    } else {
+        MaterialTheme.colorScheme.surfaceContainerLow
+    }
     Surface(
-        modifier = modifier.size(30.dp),
-        shape = RoundedCornerShape(9.dp),
-        color = containerColor,
+        modifier = modifier.size(28.dp),
+        shape = RoundedCornerShape(8.dp),
+        color = resolvedContainer,
         border = BorderStroke(
-            width = 0.5.dp,
-            color = tint.copy(alpha = 0.14f),
+            width = 0.45.dp,
+            color = if (containerColor != Color.Unspecified) {
+                tint.copy(alpha = 0.16f)
+            } else {
+                MaterialTheme.colorScheme.outlineVariant.copy(alpha = if (isDarkSurface) 0.26f else 0.40f)
+            },
         ),
     ) {
         Box(contentAlignment = Alignment.Center) {
@@ -381,14 +580,18 @@ fun SettingsIconBadge(
                 imageVector = icon,
                 contentDescription = null,
                 tint = tint,
-                modifier = Modifier.size(16.dp),
+                modifier = Modifier.size(15.5.dp),
             )
         }
     }
 }
 
 /**
- * Ultra-clean Value-Echo row: restrained monochrome icon + concise title + right-aligned current value + optional trailing action/chevron.
+ * Precision Value-Echo row:
+ * - Uniform 54dp rhythm across plain rows and rows hosting 48dp interactive trailing controls.
+ * - Natural-width title + right-aligned flexible value slot (`weight(1f)` with `Alignment.End`)
+ *   so trailing chevrons (`>`) lock to a razor-sharp vertical rail across every group card.
+ * - Mixed-script monospace rendering for numerals/model IDs with crisp sans-serif CJK middots.
  */
 @Composable
 fun SettingsValueRow(
@@ -400,7 +603,7 @@ fun SettingsValueRow(
     valueColor: Color = MaterialTheme.colorScheme.onSurfaceVariant,
     valueDotColor: Color? = null,
     iconTint: Color = MaterialTheme.colorScheme.onSurfaceVariant,
-    iconContainerColor: Color = MaterialTheme.colorScheme.surfaceContainerLow,
+    iconContainerColor: Color = Color.Unspecified,
     titleColor: Color = MaterialTheme.colorScheme.onSurface,
     enabled: Boolean = true,
     showChevron: Boolean = true,
@@ -416,6 +619,8 @@ fun SettingsValueRow(
         animationSpec = AppMotion.pressSpring(),
         label = "settings_value_chevron_nudge",
     )
+    val hasValue = !valueText.isNullOrBlank()
+    val verticalPadding = if (trailing != null) 3.dp else 10.dp
 
     val rowModifier = modifier
         .fillMaxWidth()
@@ -438,12 +643,11 @@ fun SettingsValueRow(
                 base
             }
         }
-        .padding(horizontal = 16.dp, vertical = 11.dp)
+        .padding(horizontal = 16.dp, vertical = verticalPadding)
 
     Row(
         modifier = rowModifier,
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(11.dp),
     ) {
         SettingsIconBadge(
             icon = icon,
@@ -455,20 +659,30 @@ fun SettingsValueRow(
             },
         )
 
+        Spacer(modifier = Modifier.size(12.dp))
+
         Text(
             text = title,
-            style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium),
+            style = MaterialTheme.typography.bodyLarge.copy(
+                fontSize = 15.sp,
+                fontWeight = FontWeight.Medium,
+            ),
             color = if (enabled) titleColor else MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f),
+            modifier = if (hasValue) {
+                Modifier.widthIn(max = 156.dp)
+            } else {
+                Modifier.weight(1f)
+            },
         )
 
-        if (!valueText.isNullOrBlank()) {
+        if (hasValue) {
+            Spacer(modifier = Modifier.size(10.dp))
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(5.dp, Alignment.End),
-                modifier = Modifier.weight(1.15f, fill = false),
+                modifier = Modifier.weight(1f),
             ) {
                 if (valueDotColor != null) {
                     val animatedDot by animateColorAsState(
@@ -478,30 +692,31 @@ fun SettingsValueRow(
                     )
                     Box(
                         modifier = Modifier
-                            .size(6.dp)
+                            .size(5.5.dp)
                             .clip(CircleShape)
                             .background(animatedDot),
                     )
                 }
                 AnimatedContent(
-                    targetState = valueText,
+                    targetState = valueText.orEmpty(),
+                    contentAlignment = Alignment.CenterEnd,
                     transitionSpec = {
                         fadeIn(tween(150, easing = AppMotion.EmphasizedDecelerate)) togetherWith
                             fadeOut(tween(90, easing = AppMotion.EmphasizedAccelerate))
                     },
                     label = "settings_value_text_fade",
                 ) { currentVal ->
+                    val styledVal = remember(currentVal, isMonoValue) {
+                        formatMixedMonoText(
+                            text = currentVal,
+                            monoFontSize = if (isMonoValue) 12.sp else 12.2.sp,
+                        )
+                    }
                     Text(
-                        text = currentVal,
-                        style = if (isMonoValue) {
-                            MaterialTheme.typography.labelMedium.copy(
-                                fontFamily = JetBrainsMonoFontFamily,
-                            )
-                        } else {
-                            MaterialTheme.typography.bodySmall.copy(
-                                fontSize = 12.5.sp,
-                            )
-                        },
+                        text = styledVal,
+                        style = MaterialTheme.typography.bodySmall.copy(
+                            fontSize = 12.5.sp,
+                        ),
                         color = valueColor,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -511,14 +726,16 @@ fun SettingsValueRow(
         }
 
         if (trailing != null) {
+            Spacer(modifier = Modifier.size(if (hasValue) 4.dp else 10.dp))
             trailing()
         }
 
         if (showChevron && onClick != null) {
+            Spacer(modifier = Modifier.size(if (trailing != null) 2.dp else 6.dp))
             Icon(
                 imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
                 contentDescription = null,
-                tint = MaterialTheme.colorScheme.outline.copy(alpha = 0.8f),
+                tint = MaterialTheme.colorScheme.outline.copy(alpha = 0.72f),
                 modifier = Modifier
                     .size(18.dp)
                     .graphicsLayer { translationX = chevronOffset.dp.toPx() },

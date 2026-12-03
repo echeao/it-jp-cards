@@ -34,7 +34,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -63,8 +62,10 @@ import com.example.model.StudyCard
 import com.example.model.WidgetFeedMode
 import com.example.model.WidgetVisualStyle
 import com.example.ui.components.SettingsSheetContainer
+import com.example.ui.components.SettingsSheetSectionLabel
 import com.example.ui.components.StationeryHaptics
 import com.example.ui.components.StationerySegmentedControl
+import com.example.ui.components.StationerySwitch
 import com.example.ui.components.pressScale
 import com.example.ui.theme.AppMotion
 import com.example.ui.theme.JetBrainsMonoFontFamily
@@ -148,11 +149,7 @@ internal fun SettingsWidgetSheetContent(
 
         // 3. Feed Mode Selector
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(
-                text = stringResource(R.string.widget_sheet_feed_label),
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+            SettingsSheetSectionLabel(title = stringResource(R.string.widget_sheet_feed_label))
             StationerySegmentedControl(
                 options = WidgetFeedMode.entries,
                 selectedOption = uiState.widgetFeedMode,
@@ -165,11 +162,7 @@ internal fun SettingsWidgetSheetContent(
 
         // 4. Visual Style Selector
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(
-                text = stringResource(R.string.widget_sheet_style_label),
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+            SettingsSheetSectionLabel(title = stringResource(R.string.widget_sheet_style_label))
             StationerySegmentedControl(
                 options = WidgetVisualStyle.entries,
                 selectedOption = uiState.widgetVisualStyle,
@@ -182,11 +175,7 @@ internal fun SettingsWidgetSheetContent(
 
         // 5. Study Assist Toggles
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(
-                text = stringResource(R.string.widget_sheet_toggles_label),
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+            SettingsSheetSectionLabel(title = stringResource(R.string.widget_sheet_toggles_label))
             Surface(
                 shape = RoundedCornerShape(16.dp),
                 color = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -636,12 +625,9 @@ private fun WidgetSwitchRow(
                 )
             }
         }
-        Switch(
+        StationerySwitch(
             checked = checked,
-            onCheckedChange = { next ->
-                StationeryHaptics.lightTap(view)
-                onCheckedChange(next)
-            },
+            onCheckedChange = onCheckedChange,
             modifier = Modifier.testTag(switchTag),
         )
     }

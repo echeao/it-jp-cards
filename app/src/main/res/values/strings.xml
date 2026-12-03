@@ -663,7 +663,9 @@
     <string name="settings_voice_builtin_offline">内置离线</string>
     <string name="settings_voice_testing">试听中</string>
     <string name="settings_row_ai_engine">Gemini AI 引擎</string>
-    <string name="settings_ai_row_value">%1$s · 余 %2$d/%3$d</string>
+    <string name="settings_ai_row_value">%1$s · %2$d/%3$d</string>
+    <string name="settings_ai_row_exhausted">%1$s · 已用尽</string>
+    <string name="theme_mode_system_short">自动</string>
     <string name="settings_row_all_decks">全部词库</string>
     <string name="settings_all_decks_value">待学 %1$d/%2$d</string>
     <string name="settings_group_data_maintenance">数据与维护</string>
