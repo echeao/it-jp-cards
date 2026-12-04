@@ -109,7 +109,8 @@ app/src/main/
 
 scripts/
 ├── generate_offline_deck.py             # 零三方依赖 Python 3 批量造库与全库质量门禁脚本（支持 --validate-all-builtin、--rebalance-quizzes、断点续跑与自动去重）
-└── generate_bundled_audio.py            # 自动化离线真人语音包批量生成与 ffmpeg 28kbps .m4a 压制脚本（覆盖 1,123 条，支持 Gemini TTS 与 Edge Neural TTS，断点续跑）
+├── generate_bundled_audio.py            # 自动化离线真人语音包批量生成与 ffmpeg 28kbps .m4a 压制脚本（覆盖 1,123 条，支持 Gemini TTS 与 Edge Neural TTS，断点续跑）
+└── sync-drive.ps1                       # Windows 原生 robocopy 云盘干净源码同步脚本（Push/Pull/Status/-DryRun，排除 .git/构建产物/密钥，同步至 J:\我的云端硬盘\shareCode\it-jp-cards 并写入 .sync-meta.json）
 ```
 
 ---

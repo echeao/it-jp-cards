@@ -65,6 +65,8 @@ public/assets/aistudio/
 ._*
 Thumbs.db
 Desktop.ini
+.tmp.driveupload/
+.tmp.drivedownload/
 *.log
 *.tmp
 *.swp
