@@ -9,6 +9,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -22,6 +23,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
@@ -45,6 +47,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalView
@@ -119,8 +122,8 @@ internal fun DeckCatalogCardItem(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(start = 14.dp, top = 11.dp, end = 6.dp, bottom = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(5.dp),
+                .padding(start = 14.dp, top = 8.dp, end = 6.dp, bottom = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -132,89 +135,78 @@ internal fun DeckCatalogCardItem(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     modifier = Modifier.weight(1f),
                 ) {
+                    // 统一全应用「带语义色圆点的细框胶囊」，与主闪卡/历史/收藏页 100% 同源
                     Surface(
-                        shape = RoundedCornerShape(6.dp),
-                        color = scenarioColors.container,
-                        contentColor = scenarioColors.content,
+                        shape = RoundedCornerShape(50),
+                        color = MaterialTheme.colorScheme.surface,
+                        border = BorderStroke(
+                            width = 0.7.dp,
+                            color = scenarioColors.accent.copy(alpha = if (isDarkSurface) 0.38f else 0.28f),
+                        ),
                     ) {
-                        Text(
-                            text = card.category,
-                            style = MaterialTheme.typography.labelSmall,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.5.dp),
-                        )
+                        Row(
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.5.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(5.5.dp)
+                                    .clip(CircleShape)
+                                    .background(scenarioColors.accent),
+                            )
+                            Text(
+                                text = card.category,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = scenarioColors.content,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
                     }
 
-                    Text(
-                        text = stringResource(entry.origin.labelRes()),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f),
-                        maxLines = 1,
-                        softWrap = false,
-                    )
-
+                    // 来源与学习状态统一降噪为轻量次级元数据，消除三种边框混搭的杂乱感
+                    val originText = stringResource(entry.origin.labelRes())
                     when {
                         entry.isMastered -> {
-                            Surface(
-                                shape = RoundedCornerShape(6.dp),
-                                color = MaterialTheme.colorScheme.secondaryContainer,
-                                contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(3.dp),
                             ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(3.dp),
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.CheckCircle,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(11.dp),
-                                    )
-                                    Text(
-                                        text = stringResource(R.string.badge_mastered),
-                                        style = MaterialTheme.typography.labelSmall,
-                                        maxLines = 1,
-                                        softWrap = false,
-                                    )
-                                }
+                                Icon(
+                                    imageVector = Icons.Rounded.CheckCircle,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.secondary,
+                                    modifier = Modifier.size(12.dp),
+                                )
+                                Text(
+                                    text = "$originText · ${stringResource(R.string.badge_mastered)}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.secondary,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                )
                             }
                         }
 
                         entry.isLearned -> {
-                            Surface(
-                                shape = RoundedCornerShape(6.dp),
-                                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.75f),
-                                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                            ) {
-                                Text(
-                                    text = stringResource(R.string.deck_status_learning),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    maxLines = 1,
-                                    softWrap = false,
-                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                                )
-                            }
+                            Text(
+                                text = "$originText · ${stringResource(R.string.deck_status_learning)}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.85f),
+                                maxLines = 1,
+                                softWrap = false,
+                            )
                         }
 
                         else -> {
-                            Surface(
-                                shape = RoundedCornerShape(6.dp),
-                                color = Color.Transparent,
-                                border = BorderStroke(
-                                    width = 0.7.dp,
-                                    color = MaterialTheme.colorScheme.outlineVariant,
-                                ),
-                            ) {
-                                Text(
-                                    text = stringResource(R.string.deck_status_unlearned),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 1,
-                                    softWrap = false,
-                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                                )
-                            }
+                            Text(
+                                text = "$originText · ${stringResource(R.string.deck_status_unlearned)}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f),
+                                maxLines = 1,
+                                softWrap = false,
+                            )
                         }
                     }
                 }
@@ -385,77 +377,71 @@ internal fun DeckEntryPreviewView(
         modifier = modifier.fillMaxSize(),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Surface(
-            color = MaterialTheme.colorScheme.inverseSurface,
-            contentColor = MaterialTheme.colorScheme.inverseOnSurface,
+        // 与历史单卡复习、词库总览页完全对齐的无框和纸返回顶行，彻底告别深色反色横条
+        Row(
             modifier = Modifier
                 .fillMaxWidth()
+                .widthIn(max = 640.dp)
+                .padding(start = 6.dp, end = 14.dp, top = 6.dp, bottom = 2.dp)
                 .testTag("deck_preview_banner"),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            Row(
+            val backInteraction = remember { MutableInteractionSource() }
+            IconButton(
+                onClick = {
+                    StationeryHaptics.lightTap(view)
+                    onBack()
+                },
+                interactionSource = backInteraction,
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .widthIn(max = 640.dp)
-                    .padding(horizontal = 8.dp, vertical = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    .minimumInteractiveComponentSize()
+                    .pressScale(backInteraction, pressedScale = 0.90f)
+                    .testTag("deck_preview_back_button"),
             ) {
-                val backInteraction = remember { MutableInteractionSource() }
-                IconButton(
-                    onClick = {
-                        StationeryHaptics.lightTap(view)
-                        onBack()
-                    },
-                    interactionSource = backInteraction,
-                    modifier = Modifier
-                        .minimumInteractiveComponentSize()
-                        .pressScale(backInteraction, pressedScale = 0.90f)
-                        .testTag("deck_preview_back_button"),
-                ) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                        contentDescription = stringResource(R.string.cd_back_to_deck_list),
-                    )
-                }
-
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(1.dp),
-                ) {
-                    Text(
-                        text = stringResource(
-                            R.string.deck_preview_title,
-                            stringResource(entry.origin.labelRes()),
-                        ),
-                        style = MaterialTheme.typography.titleSmall,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Text(
-                        text = when {
-                            entry.isMastered -> stringResource(R.string.deck_preview_status_mastered)
-                            entry.isLearned -> stringResource(R.string.deck_preview_status_learning)
-                            else -> stringResource(R.string.deck_preview_status_unlearned)
-                        },
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.inverseOnSurface.copy(alpha = 0.78f),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-
-                KanaTogglePill(
-                    showKana = uiState.showKana,
-                    onToggle = onToggleGlobalKana,
-                    onInverseSurface = true,
-                )
-
-                RecallMaskTogglePill(
-                    isRecallMaskEnabled = uiState.isRecallMaskEnabled,
-                    onToggle = onToggleRecallMask,
-                    onInverseSurface = true,
+                Icon(
+                    imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                    contentDescription = stringResource(R.string.cd_back_to_deck_list),
+                    tint = MaterialTheme.colorScheme.onSurface,
                 )
             }
+
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(1.dp),
+            ) {
+                Text(
+                    text = stringResource(
+                        R.string.deck_preview_title,
+                        stringResource(entry.origin.labelRes()),
+                    ),
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = when {
+                        entry.isMastered -> stringResource(R.string.deck_preview_status_mastered)
+                        entry.isLearned -> stringResource(R.string.deck_preview_status_learning)
+                        else -> stringResource(R.string.deck_preview_status_unlearned)
+                    },
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+
+            KanaTogglePill(
+                showKana = uiState.showKana,
+                onToggle = onToggleGlobalKana,
+            )
+
+            RecallMaskTogglePill(
+                isRecallMaskEnabled = uiState.isRecallMaskEnabled,
+                onToggle = onToggleRecallMask,
+            )
         }
 
         Box(

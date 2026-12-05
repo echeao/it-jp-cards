@@ -124,17 +124,23 @@ internal fun FlashcardExampleSection(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                Surface(
-                    shape = RoundedCornerShape(6.dp),
-                    color = scenarioColors.container.copy(alpha = 0.78f),
+                // 与「逻辑剖析」「随堂自测」统一标题语言：语义色圆点 + 轻文字，去除突兀独立色块框
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
+                    Box(
+                        modifier = Modifier
+                            .size(6.dp)
+                            .clip(CircleShape)
+                            .background(scenarioColors.accent),
+                    )
                     Text(
                         text = stringResource(R.string.flashcard_example_badge),
-                        style = MaterialTheme.typography.labelSmall.copy(
+                        style = MaterialTheme.typography.labelMedium.copy(
                             fontWeight = FontWeight.SemiBold,
                         ),
-                        color = scenarioColors.content,
-                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.5.dp),
+                        color = scenarioColors.accent,
                     )
                 }
                 val audioFeedback = LocalAudioFeedback.current
@@ -394,6 +400,7 @@ internal fun FlashcardPersonalNoteSection(
                             maxLines = 4,
                             textStyle = MaterialTheme.typography.bodyMedium.scaledBy(scaleFactor),
                             shape = RoundedCornerShape(12.dp),
+                            colors = stationeryOutlinedTextFieldColors(),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .testTag("personal_note_input"),

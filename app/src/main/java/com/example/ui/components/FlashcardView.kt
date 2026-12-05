@@ -180,11 +180,11 @@ fun FlashcardView(
             .testTag("flashcard_container"),
         shape = cardShape,
         color = surfaceColor,
-        tonalElevation = 1.dp,
-        shadowElevation = if (isDarkSurface) 0.dp else 2.dp,
+        tonalElevation = 0.dp,
+        shadowElevation = 0.dp,
         border = BorderStroke(
-            width = 1.dp,
-            color = outlineVariant.copy(alpha = if (isDarkSurface) 0.42f else 0.52f),
+            width = 0.85.dp,
+            color = outlineVariant.copy(alpha = if (isDarkSurface) 0.42f else 0.56f),
         ),
     ) {
         BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
@@ -751,17 +751,17 @@ fun FlashcardView(
                             0f
                         }
 
-                        // 顶部平滑透明羽化 + 底部纯白实底，确保引导文案绝不与底层正文重叠
+                        // 顶部平滑透明羽化 + 底部纯白实底（62dp），温柔过渡并避免随堂自测被腰斩的断头台观感
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(50.dp)
+                                .height(62.dp)
                                 .background(
                                     Brush.verticalGradient(
                                         colorStops = arrayOf(
                                             0.0f to Color.Transparent,
-                                            0.42f to surfaceColor.copy(alpha = 0.94f),
-                                            0.56f to surfaceColor,
+                                            0.38f to surfaceColor.copy(alpha = 0.90f),
+                                            0.55f to surfaceColor,
                                             1.0f to surfaceColor,
                                         ),
                                     ),

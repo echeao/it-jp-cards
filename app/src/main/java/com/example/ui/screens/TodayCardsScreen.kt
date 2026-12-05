@@ -83,6 +83,7 @@ import androidx.compose.ui.util.lerp
 import com.example.R
 import com.example.data.AppLocaleManager
 import com.example.model.CommuteAutoPlayPhase
+import com.example.model.AppTab
 import com.example.model.StudyCard
 import com.example.model.StudyScenario
 import com.example.tts.JapaneseTtsManager
@@ -207,60 +208,71 @@ fun TodayCardsScreen(
                 exit = fadeOut(tween(AppMotion.DURATION_FAST, easing = AppMotion.EmphasizedAccelerate)) +
                     shrinkVertically(tween(AppMotion.DURATION_FAST, easing = AppMotion.EmphasizedAccelerate)),
             ) {
-                val bannerInteractionSource = remember { MutableInteractionSource() }
-                Surface(
-                    onClick = {
-                        StationeryHaptics.lightTap(view)
-                        onExitHistoryReview()
+                val isReturningToHistory = uiState.reviewReturnTab == AppTab.HISTORY
+                val backCd = stringResource(
+                    if (isReturningToHistory) R.string.cd_back_history else R.string.cd_back_today,
+                )
+                val bannerTitle = stringResource(
+                    if (isReturningToHistory) {
+                        R.string.today_history_review_banner_from_history
+                    } else {
+                        R.string.today_history_review_banner
                     },
-                    interactionSource = bannerInteractionSource,
-                    shape = RoundedCornerShape(16.dp),
-                    color = MaterialTheme.colorScheme.inverseSurface,
-                    contentColor = MaterialTheme.colorScheme.inverseOnSurface,
+                )
+                val backInteractionSource = remember { MutableInteractionSource() }
+                // 淘汰旧版深色反色黑砖条，升级为与收藏/到期专享复习及词库总览 100% 同源的无框和纸轻顶行
+                Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(start = 14.dp, end = 14.dp, top = 8.dp)
-                        .pressScale(bannerInteractionSource, pressedScale = 0.985f)
+                        .padding(start = 6.dp, end = 14.dp, top = 4.dp, bottom = 2.dp)
                         .testTag("history_review_banner"),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     Row(
                         modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                            .weight(1f)
+                            .heightIn(min = 48.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .pressScale(backInteractionSource, pressedScale = 0.96f)
+                            .clickable(
+                                interactionSource = backInteractionSource,
+                                indication = null,
+                                onClick = {
+                                    StationeryHaptics.lightTap(view)
+                                    onExitHistoryReview()
+                                },
+                            )
+                            .padding(horizontal = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        Row(
-                            modifier = Modifier.weight(1f),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                                contentDescription = stringResource(R.string.cd_back_today),
-                                tint = MaterialTheme.colorScheme.inversePrimary,
-                                modifier = Modifier.size(18.dp),
-                            )
-                            Text(
-                                text = stringResource(R.string.today_history_review_banner),
-                                style = MaterialTheme.typography.labelLarge,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-
-                        KanaTogglePill(
-                            showKana = uiState.showKana,
-                            onToggle = onToggleGlobalKana,
-                            onInverseSurface = true,
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                            contentDescription = backCd,
+                            tint = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.size(20.dp),
                         )
-
-                        RecallMaskTogglePill(
-                            isRecallMaskEnabled = uiState.isRecallMaskEnabled,
-                            onToggle = onToggleRecallMask,
-                            onInverseSurface = true,
+                        Text(
+                            text = bannerTitle,
+                            style = MaterialTheme.typography.titleMedium.copy(
+                                fontWeight = FontWeight.SemiBold,
+                            ),
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
                     }
+
+                    KanaTogglePill(
+                        showKana = uiState.showKana,
+                        onToggle = onToggleGlobalKana,
+                    )
+
+                    RecallMaskTogglePill(
+                        isRecallMaskEnabled = uiState.isRecallMaskEnabled,
+                        onToggle = onToggleRecallMask,
+                    )
                 }
             }
 

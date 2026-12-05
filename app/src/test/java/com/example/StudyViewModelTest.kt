@@ -733,4 +733,36 @@ class StudyViewModelTest {
             assertEquals(0, vm.uiState.value.historyDueReviewInitialIndex)
         }
     }
+
+    @Test
+    fun openHistoryCardForReview_remembersOriginTabAndReturnsCorrectly() {
+        val vm = createReadyViewModel()
+        val targetId = vm.uiState.value.allCards.first().id
+
+        // 1. 从「历史」页点进单卡，退出时应精准回到「历史」页而非误回「今日」页
+        vm.selectTab(com.example.model.AppTab.HISTORY)
+        vm.openHistoryCardForReview(targetId)
+        assertEquals(targetId, vm.uiState.value.reviewingHistoryCardId)
+        assertEquals(com.example.model.AppTab.HISTORY, vm.uiState.value.reviewReturnTab)
+
+        vm.exitHistoryReview()
+        assertEquals(null, vm.uiState.value.reviewingHistoryCardId)
+        assertEquals(null, vm.uiState.value.reviewReturnTab)
+        assertEquals(com.example.model.AppTab.HISTORY, vm.uiState.value.currentTab)
+
+        // 2. 从「今日」洞察点进单卡，退出时应回到「今日」页
+        vm.selectTab(com.example.model.AppTab.TODAY)
+        vm.openHistoryCardForReview(targetId)
+        assertEquals(com.example.model.AppTab.TODAY, vm.uiState.value.reviewReturnTab)
+        vm.exitHistoryReview()
+        assertEquals(com.example.model.AppTab.TODAY, vm.uiState.value.currentTab)
+
+        // 3. 在单卡复习态下直接切到其他 Tab 时应清空单卡复习残留状态
+        vm.selectTab(com.example.model.AppTab.HISTORY)
+        vm.openHistoryCardForReview(targetId)
+        vm.selectTab(com.example.model.AppTab.SETTINGS)
+        assertEquals(null, vm.uiState.value.reviewingHistoryCardId)
+        assertEquals(null, vm.uiState.value.reviewReturnTab)
+        assertEquals(com.example.model.AppTab.SETTINGS, vm.uiState.value.currentTab)
+    }
 }

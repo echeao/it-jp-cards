@@ -38,10 +38,12 @@ import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextFieldColors
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -372,16 +374,14 @@ fun SettingsOverviewHeader(
                 }
             }
 
-            // 2.5dp mastery progress hairline anchored to the bottom of the header card
+            // 2.5dp 掌握进度发丝线：贴合品牌卡底缘满宽裁切，消除卡片底部双层边割裂感
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(start = 14.dp, end = 14.dp, bottom = 9.dp)
                     .height(2.5.dp)
-                    .clip(RoundedCornerShape(999.dp))
                     .background(
                         MaterialTheme.colorScheme.surfaceContainerHigh.copy(
-                            alpha = if (isDarkSurface) 0.85f else 0.9f,
+                            alpha = if (isDarkSurface) 0.72f else 0.78f,
                         ),
                     )
                     .testTag("settings_header_mastery_bar"),
@@ -391,7 +391,7 @@ fun SettingsOverviewHeader(
                         modifier = Modifier
                             .fillMaxWidth(animatedProgress.coerceAtLeast(0.02f))
                             .height(2.5.dp)
-                            .clip(RoundedCornerShape(999.dp))
+                            .clip(RoundedCornerShape(topEnd = 999.dp, bottomEnd = 999.dp))
                             .background(secondaryColor.copy(alpha = if (isDarkSurface) 0.88f else 0.85f)),
                     )
                 }
@@ -1026,4 +1026,41 @@ fun <T> StationerySegmentedControl(
             }
         }
     }
+}
+
+/**
+ * 全应用统一的 Tokyo Tech Stationery 和纸细描边输入框配色。
+ * 消除原生 Material OutlinedTextField 的深灰硬边框割裂感，在浅/深色下均保持柔和层次。
+ */
+@Composable
+fun stationeryOutlinedTextFieldColors(): TextFieldColors {
+    val isDark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
+    return OutlinedTextFieldDefaults.colors(
+        focusedContainerColor = MaterialTheme.colorScheme.surface,
+        unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow.copy(
+            alpha = if (isDark) 0.72f else 0.88f,
+        ),
+        disabledContainerColor = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.45f),
+        focusedBorderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.62f),
+        unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant.copy(
+            alpha = if (isDark) 0.42f else 0.62f,
+        ),
+        disabledBorderColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.28f),
+        focusedLabelColor = MaterialTheme.colorScheme.primary,
+        unfocusedLabelColor = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+}
+
+/**
+ * 全应用统一的次级 OutlinedButton 柔和细描边，避免默认 1dp 深灰硬框与主按钮抢视觉权重。
+ */
+@Composable
+fun stationeryOutlinedButtonBorder(accentTint: Color? = null): BorderStroke {
+    val isDark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
+    val borderColor = if (accentTint != null) {
+        accentTint.copy(alpha = if (isDark) 0.36f else 0.28f)
+    } else {
+        MaterialTheme.colorScheme.outlineVariant.copy(alpha = if (isDark) 0.45f else 0.68f)
+    }
+    return BorderStroke(width = 0.85.dp, color = borderColor)
 }

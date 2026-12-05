@@ -87,6 +87,7 @@ import com.example.ui.components.StationeryHaptics
 import com.example.ui.components.StationerySegmentedControl
 import com.example.ui.components.formatMixedMonoText
 import com.example.ui.components.pressScale
+import com.example.ui.components.stationeryOutlinedTextFieldColors
 import com.example.ui.theme.AppMotion
 import com.example.ui.theme.JetBrainsMonoFontFamily
 import com.example.ui.theme.LocalReducedMotion
@@ -585,6 +586,7 @@ internal fun SettingsVoiceSheetContent(
                             readOnly = true,
                             label = { Text(stringResource(R.string.settings_voice_gemini_dropdown_label)) },
                             shape = RoundedCornerShape(14.dp),
+                            colors = stationeryOutlinedTextFieldColors(),
                             trailingIcon = {
                                 ExposedDropdownMenuDefaults.TrailingIcon(
                                     expanded = geminiVoiceDropdownExpanded,
@@ -667,6 +669,7 @@ internal fun SettingsVoiceSheetContent(
                         readOnly = true,
                         label = { Text(stringResource(R.string.settings_voice_system_dropdown_label)) },
                         shape = RoundedCornerShape(14.dp),
+                        colors = stationeryOutlinedTextFieldColors(),
                         trailingIcon = {
                             ExposedDropdownMenuDefaults.TrailingIcon(
                                 expanded = voiceDropdownExpanded,

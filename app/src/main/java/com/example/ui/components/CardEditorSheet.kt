@@ -260,6 +260,7 @@ internal fun CardEditorSheetContent(
                         label = { Text(stringResource(R.string.card_editor_ai_hint_label)) },
                         placeholder = { Text(stringResource(R.string.card_editor_ai_hint_placeholder)) },
                         shape = RoundedCornerShape(12.dp),
+                        colors = stationeryOutlinedTextFieldColors(),
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("card_editor_ai_hint_input"),
@@ -413,6 +414,7 @@ internal fun CardEditorSheetContent(
                 singleLine = true,
                 label = { Text(stringResource(R.string.card_editor_field_kana)) },
                 shape = RoundedCornerShape(12.dp),
+                colors = stationeryOutlinedTextFieldColors(),
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("card_editor_kana_input"),
@@ -434,6 +436,7 @@ internal fun CardEditorSheetContent(
                 },
                 label = { Text(stringResource(R.string.card_editor_field_meaning)) },
                 shape = RoundedCornerShape(12.dp),
+                colors = stationeryOutlinedTextFieldColors(),
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("card_editor_meaning_input"),
@@ -446,6 +449,7 @@ internal fun CardEditorSheetContent(
                 maxLines = 4,
                 label = { Text(stringResource(R.string.card_editor_field_example)) },
                 shape = RoundedCornerShape(12.dp),
+                colors = stationeryOutlinedTextFieldColors(),
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("card_editor_example_input"),
@@ -458,6 +462,7 @@ internal fun CardEditorSheetContent(
                 maxLines = 4,
                 label = { Text(stringResource(R.string.card_editor_field_example_kana)) },
                 shape = RoundedCornerShape(12.dp),
+                colors = stationeryOutlinedTextFieldColors(),
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("card_editor_example_kana_input"),
@@ -470,6 +475,7 @@ internal fun CardEditorSheetContent(
                 maxLines = 4,
                 label = { Text(stringResource(R.string.card_editor_field_example_trans)) },
                 shape = RoundedCornerShape(12.dp),
+                colors = stationeryOutlinedTextFieldColors(),
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("card_editor_example_trans_input"),
@@ -482,6 +488,7 @@ internal fun CardEditorSheetContent(
                 maxLines = 6,
                 label = { Text(stringResource(R.string.card_editor_field_logic)) },
                 shape = RoundedCornerShape(12.dp),
+                colors = stationeryOutlinedTextFieldColors(),
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("card_editor_logic_input"),
@@ -502,6 +509,7 @@ internal fun CardEditorSheetContent(
                     onDismiss()
                 },
                 shape = RoundedCornerShape(12.dp),
+                border = stationeryOutlinedButtonBorder(),
                 modifier = Modifier
                     .weight(1f)
                     .height(48.dp)

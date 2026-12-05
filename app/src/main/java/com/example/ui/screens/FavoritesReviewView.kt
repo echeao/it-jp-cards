@@ -449,12 +449,12 @@ internal fun FavoritesDeckReviewView(
         Surface(
             shape = RoundedCornerShape(22.dp),
             color = MaterialTheme.colorScheme.surface,
-            tonalElevation = 1.dp,
-            shadowElevation = if (isDarkSurface) 0.dp else 2.dp,
+            tonalElevation = 0.dp,
+            shadowElevation = if (isDarkSurface) 0.dp else 0.5.dp,
             border = BorderStroke(
                 width = 0.85.dp,
                 color = MaterialTheme.colorScheme.outlineVariant.copy(
-                    alpha = if (isDarkSurface) 0.38f else 0.52f,
+                    alpha = if (isDarkSurface) 0.38f else 0.58f,
                 ),
             ),
             modifier = Modifier

@@ -182,6 +182,8 @@ data class StudyUiState(
     val isGeneratingFromPaste: Boolean = false,
     val isGeneratingFromImage: Boolean = false,
     val reviewingHistoryCardId: String? = null,
+    /** 进入单卡复习前的来源 Tab，退出复习时自动还原（避免从历史页进入后返回误回今日页） */
+    val reviewReturnTab: AppTab? = null,
     val quizSelections: Map<String, Int> = emptyMap(),
     val historySearchQuery: String = "",
     val historyFilter: HistoryFilter = HistoryFilter.ALL,

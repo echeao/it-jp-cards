@@ -78,12 +78,12 @@ fun ShimmerFlashcardSkeleton(
             .testTag("shimmer_flashcard_skeleton"),
         shape = RoundedCornerShape(24.dp),
         color = surfaceColor,
-        tonalElevation = 1.dp,
-        shadowElevation = if (isDarkSurface) 0.dp else 2.dp,
+        tonalElevation = 0.dp,
+        shadowElevation = 0.dp,
         border = BorderStroke(
-            width = 1.dp,
+            width = 0.85.dp,
             color = MaterialTheme.colorScheme.outlineVariant.copy(
-                alpha = if (isDarkSurface) 0.42f else 0.52f,
+                alpha = if (isDarkSurface) 0.42f else 0.56f,
             ),
         ),
     ) {

@@ -2,6 +2,7 @@ package com.example.ui.screens
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
@@ -29,11 +30,13 @@ import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentPasteSearch
 import androidx.compose.material.icons.rounded.ImageSearch
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.OfflineBolt
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.Summarize
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -64,6 +67,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.luminance
 import androidx.annotation.StringRes
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -85,10 +89,13 @@ import com.example.ui.components.SettingsSheetContainer
 import com.example.ui.components.StationeryHaptics
 import com.example.ui.components.StationerySegmentedControl
 import com.example.ui.components.pressScale
+import com.example.ui.components.stationeryOutlinedButtonBorder
+import com.example.ui.components.stationeryOutlinedTextFieldColors
 import com.example.ui.theme.AppMotion
 import com.example.ui.theme.JetBrainsMonoFontFamily
 import com.example.ui.theme.LocalReducedMotion
 import com.example.ui.theme.favoriteColorTokens
+import com.example.ui.theme.scenarioColorTokensFor
 
 private enum class GeneratorPanelMode(@StringRes val labelRes: Int) {
     OFFLINE_DRAW(R.string.generator_mode_offline),
@@ -212,46 +219,115 @@ internal fun GeneratorBottomSheet(
                     when (mode) {
                         GeneratorPanelMode.OFFLINE_DRAW -> {
                             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                                ExposedDropdownMenuBox(
-                                    expanded = scenarioMenuExpanded,
-                                    onExpandedChange = {
-                                        if (!isGenerating) scenarioMenuExpanded = !scenarioMenuExpanded
-                                    },
-                                ) {
-                                    OutlinedTextField(
-                                        value = stringResource(selectedScenario.displayNameRes()),
-                                        onValueChange = {},
-                                        readOnly = true,
-                                        label = { Text(stringResource(R.string.generator_scenario_label)) },
-                                        trailingIcon = {
-                                            ExposedDropdownMenuDefaults.TrailingIcon(
-                                                expanded = scenarioMenuExpanded,
-                                            )
-                                        },
-                                        singleLine = true,
-                                        shape = RoundedCornerShape(14.dp),
-                                        modifier = Modifier
-                                            .menuAnchor(MenuAnchorType.PrimaryNotEditable)
-                                            .fillMaxWidth()
-                                            .testTag("scenario_dropdown"),
+                                // 与下方「抽取张数」同构的和纸段标 + 柔和细描边选择胶囊，彻底取代原生硬边框 OutlinedTextField
+                                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Text(
+                                        text = stringResource(R.string.generator_scenario_label),
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
-                                    ExposedDropdownMenu(
+                                    val isDarkSheet = MaterialTheme.colorScheme.surface.luminance() < 0.5f
+                                    val scenarioDotColor = if (selectedScenario == StudyScenario.MIXED) {
+                                        MaterialTheme.colorScheme.primary
+                                    } else {
+                                        scenarioColorTokensFor(selectedScenario.displayName).accent
+                                    }
+                                    val chevronAngle by animateFloatAsState(
+                                        targetValue = if (scenarioMenuExpanded) 180f else 0f,
+                                        animationSpec = tween(AppMotion.DURATION_FAST, easing = AppMotion.StandardEasing),
+                                        label = "scenario_dropdown_chevron",
+                                    )
+                                    ExposedDropdownMenuBox(
                                         expanded = scenarioMenuExpanded,
-                                        onDismissRequest = { scenarioMenuExpanded = false },
+                                        onExpandedChange = {
+                                            if (!isGenerating) scenarioMenuExpanded = !scenarioMenuExpanded
+                                        },
                                     ) {
-                                        StudyScenario.entries.forEach { scenario ->
-                                            DropdownMenuItem(
-                                                text = {
-                                                    Text(
-                                                        text = stringResource(scenario.displayNameRes()),
-                                                        style = MaterialTheme.typography.bodyMedium,
+                                        Surface(
+                                            shape = RoundedCornerShape(14.dp),
+                                            color = MaterialTheme.colorScheme.surfaceContainerLow.copy(
+                                                alpha = if (isDarkSheet) 0.78f else 0.92f,
+                                            ),
+                                            border = BorderStroke(
+                                                width = if (scenarioMenuExpanded) 1.1.dp else 0.85.dp,
+                                                color = if (scenarioMenuExpanded) {
+                                                    MaterialTheme.colorScheme.primary.copy(alpha = 0.56f)
+                                                } else {
+                                                    MaterialTheme.colorScheme.outlineVariant.copy(
+                                                        alpha = if (isDarkSheet) 0.42f else 0.62f,
                                                     )
                                                 },
-                                                onClick = {
-                                                    onSelectScenario(scenario)
-                                                    scenarioMenuExpanded = false
-                                                },
-                                            )
+                                            ),
+                                            modifier = Modifier
+                                                .menuAnchor(MenuAnchorType.PrimaryNotEditable)
+                                                .fillMaxWidth()
+                                                .heightIn(min = 48.dp)
+                                                .testTag("scenario_dropdown"),
+                                        ) {
+                                            Row(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(9.dp),
+                                            ) {
+                                                Box(
+                                                    modifier = Modifier
+                                                        .size(7.dp)
+                                                        .clip(CircleShape)
+                                                        .background(scenarioDotColor),
+                                                )
+                                                Text(
+                                                    text = stringResource(selectedScenario.displayNameRes()),
+                                                    style = MaterialTheme.typography.bodyMedium.copy(
+                                                        fontWeight = FontWeight.Medium,
+                                                    ),
+                                                    color = MaterialTheme.colorScheme.onSurface,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                    modifier = Modifier.weight(1f),
+                                                )
+                                                Icon(
+                                                    imageVector = Icons.Rounded.KeyboardArrowDown,
+                                                    contentDescription = null,
+                                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    modifier = Modifier
+                                                        .size(20.dp)
+                                                        .graphicsLayer { rotationZ = chevronAngle },
+                                                )
+                                            }
+                                        }
+                                        ExposedDropdownMenu(
+                                            expanded = scenarioMenuExpanded,
+                                            onDismissRequest = { scenarioMenuExpanded = false },
+                                        ) {
+                                            StudyScenario.entries.forEach { scenario ->
+                                                val itemDotColor = if (scenario == StudyScenario.MIXED) {
+                                                    MaterialTheme.colorScheme.primary
+                                                } else {
+                                                    scenarioColorTokensFor(scenario.displayName).accent
+                                                }
+                                                DropdownMenuItem(
+                                                    leadingIcon = {
+                                                        Box(
+                                                            modifier = Modifier
+                                                                .size(7.dp)
+                                                                .clip(CircleShape)
+                                                                .background(itemDotColor),
+                                                        )
+                                                    },
+                                                    text = {
+                                                        Text(
+                                                            text = stringResource(scenario.displayNameRes()),
+                                                            style = MaterialTheme.typography.bodyMedium,
+                                                        )
+                                                    },
+                                                    onClick = {
+                                                        onSelectScenario(scenario)
+                                                        scenarioMenuExpanded = false
+                                                    },
+                                                )
+                                            }
                                         }
                                     }
                                 }
@@ -381,6 +457,11 @@ internal fun GeneratorBottomSheet(
                                         enabled = !isGenerating,
                                         interactionSource = aiGenInteraction,
                                         shape = RoundedCornerShape(14.dp),
+                                        border = stationeryOutlinedButtonBorder(MaterialTheme.colorScheme.primary),
+                                        colors = ButtonDefaults.outlinedButtonColors(
+                                            containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.24f),
+                                            contentColor = MaterialTheme.colorScheme.primary,
+                                        ),
                                         modifier = Modifier
                                             .fillMaxWidth()
                                             .height(48.dp)
@@ -454,6 +535,7 @@ internal fun GeneratorBottomSheet(
                                     minLines = 3,
                                     maxLines = 5,
                                     shape = RoundedCornerShape(14.dp),
+                                    colors = stationeryOutlinedTextFieldColors(),
                                     trailingIcon = {
                                         if (pasteSourceText.isNotEmpty() && !isGenerating) {
                                             IconButton(
@@ -640,6 +722,13 @@ internal fun GeneratorBottomSheet(
                                     enabled = imageExtractEnabled,
                                     interactionSource = imageExtractInteraction,
                                     shape = RoundedCornerShape(14.dp),
+                                    border = stationeryOutlinedButtonBorder(
+                                        if (imageExtractEnabled) MaterialTheme.colorScheme.primary else null,
+                                    ),
+                                    colors = ButtonDefaults.outlinedButtonColors(
+                                        containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.20f),
+                                        contentColor = MaterialTheme.colorScheme.primary,
+                                    ),
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .height(48.dp)

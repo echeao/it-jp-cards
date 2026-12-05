@@ -342,6 +342,7 @@ internal fun ParsedCardsReviewContent(
                     },
                     interactionSource = discardInteraction,
                     shape = RoundedCornerShape(14.dp),
+                    border = stationeryOutlinedButtonBorder(),
                     modifier = Modifier
                         .weight(0.35f)
                         .height(48.dp)

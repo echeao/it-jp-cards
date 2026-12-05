@@ -675,10 +675,10 @@ internal fun HistoryArchiveOverviewCard(
     Surface(
         shape = RoundedCornerShape(20.dp),
         color = surfaceColor,
-        tonalElevation = 1.dp,
-        shadowElevation = if (isDarkSurface) 0.dp else 1.dp,
+        tonalElevation = 0.dp,
+        shadowElevation = 0.dp,
         border = BorderStroke(
-            width = 0.9.dp,
+            width = 0.85.dp,
             color = if (hasDue) {
                 accentColor.copy(alpha = if (isDarkSurface) 0.34f else 0.28f)
             } else {

@@ -88,6 +88,7 @@ import com.example.ui.components.SettingsSheetContainer
 import com.example.ui.components.StationeryHaptics
 import com.example.ui.components.formatMixedMonoText
 import com.example.ui.components.pressScale
+import com.example.ui.components.stationeryOutlinedTextFieldColors
 import com.example.ui.theme.AppMotion
 import com.example.ui.theme.JetBrainsMonoFontFamily
 import com.example.ui.theme.LocalReducedMotion
@@ -164,6 +165,7 @@ internal fun SettingsAiConfigSheetContent(
             placeholder = { Text(stringResource(R.string.settings_ai_key_placeholder_full)) },
             singleLine = true,
             shape = RoundedCornerShape(14.dp),
+            colors = stationeryOutlinedTextFieldColors(),
             visualTransformation = if (showApiKey) {
                 VisualTransformation.None
             } else {
@@ -322,6 +324,7 @@ internal fun SettingsAiConfigSheetContent(
                     onValueChange = {},
                     readOnly = true,
                     shape = RoundedCornerShape(14.dp),
+                    colors = stationeryOutlinedTextFieldColors(),
                     trailingIcon = {
                         ExposedDropdownMenuDefaults.TrailingIcon(
                             expanded = modelDropdownExpanded,
@@ -452,6 +455,7 @@ internal fun SettingsAiConfigSheetContent(
                 ),
                 singleLine = true,
                 shape = RoundedCornerShape(14.dp),
+                colors = stationeryOutlinedTextFieldColors(),
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("custom_model_input"),
@@ -830,6 +834,7 @@ private fun AiQuotaSummaryCard(
                                 fontFamily = JetBrainsMonoFontFamily,
                             ),
                             shape = RoundedCornerShape(12.dp),
+                            colors = stationeryOutlinedTextFieldColors(),
                             modifier = Modifier
                                 .weight(1f)
                                 .testTag("ai_quota_custom_limit_input"),

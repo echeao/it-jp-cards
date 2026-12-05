@@ -284,7 +284,17 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
                         historyDueReviewInitialIndex = 0,
                     )
                 }
-                else -> state.copy(currentTab = tab)
+                tab == AppTab.TODAY && state.currentTab == AppTab.TODAY && state.reviewingHistoryCardId != null -> {
+                    state.copy(
+                        reviewingHistoryCardId = null,
+                        reviewReturnTab = null,
+                    )
+                }
+                else -> state.copy(
+                    currentTab = tab,
+                    reviewingHistoryCardId = if (tab != AppTab.TODAY) null else state.reviewingHistoryCardId,
+                    reviewReturnTab = if (tab != AppTab.TODAY) null else state.reviewReturnTab,
+                )
             }
         }
     }
@@ -1747,20 +1757,29 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     /**
-     * Opens a history card inside the Today tab's review mode without modifying timestamps
-     * or reordering the underlying history list.
+     * 打开历史/错题单卡复习视图，同时记录进入前的来源 Tab 以便退出时精准返回原页面。
      */
     fun openHistoryCardForReview(cardId: String) {
         updateState {
             it.copy(
                 reviewingHistoryCardId = cardId,
+                reviewReturnTab = it.reviewReturnTab ?: it.currentTab,
                 currentTab = AppTab.TODAY,
             )
         }
     }
 
+    /**
+     * 退出单卡复习并自动返回来源 Tab（如从历史列表进入则精准返回历史页）。
+     */
     fun exitHistoryReview() {
-        updateState { it.copy(reviewingHistoryCardId = null) }
+        updateState {
+            it.copy(
+                reviewingHistoryCardId = null,
+                currentTab = it.reviewReturnTab ?: it.currentTab,
+                reviewReturnTab = null,
+            )
+        }
     }
 
     fun deleteCard(cardId: String) {

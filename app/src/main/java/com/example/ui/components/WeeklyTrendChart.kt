@@ -102,7 +102,7 @@ fun WeeklyTrendChip(
         targetValue = if (isExpanded) {
             MaterialTheme.colorScheme.primaryContainer
         } else {
-            MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = if (isDarkSurface) 0.78f else 0.86f)
+            MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = if (isDarkSurface) 0.55f else 0.72f)
         },
         animationSpec = tween(AppMotion.DURATION_FAST, easing = AppMotion.StandardEasing),
         label = "trend_chip_container",
@@ -120,7 +120,7 @@ fun WeeklyTrendChip(
         targetValue = if (isExpanded) {
             MaterialTheme.colorScheme.primary.copy(alpha = 0.28f)
         } else {
-            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
+            MaterialTheme.colorScheme.outlineVariant.copy(alpha = if (isDarkSurface) 0.28f else 0.34f)
         },
         animationSpec = tween(AppMotion.DURATION_FAST, easing = AppMotion.StandardEasing),
         label = "trend_chip_border",

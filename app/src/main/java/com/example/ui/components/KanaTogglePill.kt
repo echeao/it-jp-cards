@@ -73,8 +73,8 @@ fun KanaTogglePill(
         targetValue = when {
             onInverseSurface && showKana -> MaterialTheme.colorScheme.inversePrimary.copy(alpha = 0.24f)
             onInverseSurface -> MaterialTheme.colorScheme.inverseOnSurface.copy(alpha = 0.12f)
-            showKana -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.88f)
-            compactDock -> Color.Transparent
+            showKana -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.86f)
+            compactDock -> MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.72f)
             else -> MaterialTheme.colorScheme.surfaceContainerHigh
         },
         animationSpec = tween(AppMotion.DURATION_FAST, easing = AppMotion.StandardEasing),
@@ -113,7 +113,7 @@ fun KanaTogglePill(
         targetValue = when {
             onInverseSurface && showKana -> MaterialTheme.colorScheme.inversePrimary.copy(alpha = 0.45f)
             onInverseSurface -> MaterialTheme.colorScheme.inverseOnSurface.copy(alpha = 0.18f)
-            compactDock && !showKana -> Color.Transparent
+            compactDock && !showKana -> MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.30f)
             showKana -> MaterialTheme.colorScheme.primary.copy(alpha = 0.24f)
             else -> MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
         },
@@ -246,8 +246,9 @@ fun RecallMaskTogglePill(
         targetValue = when {
             onInverseSurface && isRecallMaskEnabled -> MaterialTheme.colorScheme.inversePrimary.copy(alpha = 0.24f)
             onInverseSurface -> MaterialTheme.colorScheme.inverseOnSurface.copy(alpha = 0.12f)
+            isRecallMaskEnabled && compactDock -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.86f)
             isRecallMaskEnabled -> MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.88f)
-            compactDock -> Color.Transparent
+            compactDock -> MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.72f)
             else -> MaterialTheme.colorScheme.surfaceContainerHigh
         },
         animationSpec = tween(AppMotion.DURATION_FAST, easing = AppMotion.StandardEasing),
@@ -258,6 +259,7 @@ fun RecallMaskTogglePill(
         targetValue = when {
             onInverseSurface && isRecallMaskEnabled -> MaterialTheme.colorScheme.inversePrimary
             onInverseSurface -> MaterialTheme.colorScheme.inverseOnSurface.copy(alpha = 0.8f)
+            isRecallMaskEnabled && compactDock -> MaterialTheme.colorScheme.onPrimaryContainer
             isRecallMaskEnabled -> MaterialTheme.colorScheme.onTertiaryContainer
             else -> MaterialTheme.colorScheme.onSurfaceVariant
         },
@@ -269,7 +271,8 @@ fun RecallMaskTogglePill(
         targetValue = when {
             onInverseSurface && isRecallMaskEnabled -> MaterialTheme.colorScheme.inversePrimary.copy(alpha = 0.45f)
             onInverseSurface -> MaterialTheme.colorScheme.inverseOnSurface.copy(alpha = 0.18f)
-            compactDock && !isRecallMaskEnabled -> Color.Transparent
+            compactDock && !isRecallMaskEnabled -> MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.30f)
+            isRecallMaskEnabled && compactDock -> MaterialTheme.colorScheme.primary.copy(alpha = 0.24f)
             isRecallMaskEnabled -> MaterialTheme.colorScheme.tertiary.copy(alpha = 0.28f)
             else -> MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
         },
@@ -415,11 +418,12 @@ fun QuickSwipeTogglePill(
         if (isQuickSwipeMarkEnabled) R.string.quick_swipe_on else R.string.quick_swipe_off,
     )
 
+    // 统一底坞三枚开关色调：选中态收敛至主品牌靛蓝系，未选中态保留极浅冷灰柔底消除割裂感
     val containerColor by animateColorAsState(
         targetValue = if (isQuickSwipeMarkEnabled) {
-            MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.88f)
+            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.86f)
         } else {
-            Color.Transparent
+            MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.72f)
         },
         animationSpec = tween(AppMotion.DURATION_FAST, easing = AppMotion.StandardEasing),
         label = "swipe_dock_container",
@@ -427,7 +431,7 @@ fun QuickSwipeTogglePill(
 
     val contentColor by animateColorAsState(
         targetValue = if (isQuickSwipeMarkEnabled) {
-            MaterialTheme.colorScheme.onSecondaryContainer
+            MaterialTheme.colorScheme.onPrimaryContainer
         } else {
             MaterialTheme.colorScheme.onSurfaceVariant
         },
@@ -437,9 +441,9 @@ fun QuickSwipeTogglePill(
 
     val borderColor by animateColorAsState(
         targetValue = if (isQuickSwipeMarkEnabled) {
-            MaterialTheme.colorScheme.secondary.copy(alpha = 0.24f)
+            MaterialTheme.colorScheme.primary.copy(alpha = 0.24f)
         } else {
-            Color.Transparent
+            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.30f)
         },
         animationSpec = tween(AppMotion.DURATION_FAST, easing = AppMotion.StandardEasing),
         label = "swipe_dock_border",

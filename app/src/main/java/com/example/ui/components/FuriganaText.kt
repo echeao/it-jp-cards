@@ -57,6 +57,7 @@ private data class MeasuredRubyAtom(
     val rubyResult: TextLayoutResult?,
     val baseWidth: Float,
     val rubyWidth: Float,
+    val leftPad: Float,
     val effectiveWidth: Float,
     val baseHeight: Float,
     val baseBaseline: Float,
@@ -174,15 +175,18 @@ fun FuriganaText(
                 // 极简水平安全边距，防止相邻汉字注音粘连的同时不拉宽正文间距
                 val rubyHorizontalPadPx = 0.5.dp.toPx()
 
-                val measuredAtoms = atoms.map { atom ->
+                // 先完成基础正文与振假名的尺寸测量，再根据邻接字符计算 JIS 风格 Ruby 借位（Overhang）
+                val rawBaseResults = atoms.map { atom ->
                     val bStyle = if (atom.isHighlighted) highlightedBaseStyle else normalBaseStyle
-                    val baseRes = textMeasurer.measure(
+                    textMeasurer.measure(
                         text = atom.baseText,
                         style = bStyle,
                         maxLines = 1,
                         softWrap = false,
                     )
-                    val rubyRes = if (!atom.rubyText.isNullOrEmpty()) {
+                }
+                val rawRubyResults = atoms.map { atom ->
+                    if (!atom.rubyText.isNullOrEmpty()) {
                         val rStyle = if (atom.isHighlighted) highlightedRubyStyle else resolvedRubyStyle
                         textMeasurer.measure(
                             text = atom.rubyText,
@@ -193,14 +197,40 @@ fun FuriganaText(
                     } else {
                         null
                     }
+                }
+
+                // 若相邻字符为无注音的假名/标点，允许振假名向邻位适度借出，消除「に 準拠 する」式正文断层空白
+                val measuredAtoms = atoms.mapIndexed { index, atom ->
+                    val baseRes = rawBaseResults[index]
+                    val rubyRes = rawRubyResults[index]
                     val baseW = baseRes.size.width.toFloat()
                     val rubyW = rubyRes?.size?.width?.toFloat() ?: 0f
-                    val expandedW = if (rubyRes != null) {
-                        max(baseW, rubyW + rubyHorizontalPadPx * 2f)
+
+                    val extraTotal = if (rubyRes != null) {
+                        ((rubyW + rubyHorizontalPadPx * 2f) - baseW).coerceAtLeast(0f)
                     } else {
-                        baseW
+                        0f
                     }
-                    val effectiveW = lerp(baseW, expandedW, rubyProgress)
+                    val halfExtra = extraTotal / 2f
+
+                    val prevCanOverhang = index > 0 && rawRubyResults[index - 1] == null
+                    val nextCanOverhang = index < atoms.lastIndex && rawRubyResults[index + 1] == null
+                    val maxLeftBorrow = if (prevCanOverhang) {
+                        (rawBaseResults[index - 1].size.width.toFloat() * 0.68f).coerceAtLeast(0f)
+                    } else {
+                        0f
+                    }
+                    val maxRightBorrow = if (nextCanOverhang) {
+                        (rawBaseResults[index + 1].size.width.toFloat() * 0.68f).coerceAtLeast(0f)
+                    } else {
+                        0f
+                    }
+
+                    val targetLeftPad = (halfExtra - maxLeftBorrow).coerceAtLeast(0f)
+                    val targetRightPad = (halfExtra - maxRightBorrow).coerceAtLeast(0f)
+                    val leftPad = lerp(0f, targetLeftPad, rubyProgress)
+                    val rightPad = lerp(0f, targetRightPad, rubyProgress)
+                    val effectiveW = baseW + leftPad + rightPad
 
                     MeasuredRubyAtom(
                         atom = atom,
@@ -208,6 +238,7 @@ fun FuriganaText(
                         rubyResult = rubyRes,
                         baseWidth = baseW,
                         rubyWidth = rubyW,
+                        leftPad = leftPad,
                         effectiveWidth = effectiveW,
                         baseHeight = baseRes.size.height.toFloat(),
                         baseBaseline = baseRes.firstBaseline,
@@ -313,7 +344,7 @@ fun FuriganaText(
                     // 2. Draw base characters aligned on baseline & furigana centered directly above kanji
                     var cursorX = 0f
                     for (item in line.atoms) {
-                        val baseX = cursorX + (item.effectiveWidth - item.baseWidth) / 2f
+                        val baseX = cursorX + item.leftPad
                         val baseY = baselineY - item.baseBaseline
                         drawText(
                             textLayoutResult = item.baseResult,
@@ -322,7 +353,7 @@ fun FuriganaText(
 
                         val rubyRes = item.rubyResult
                         if (rubyRes != null && rubyProgress > 0.01f) {
-                            val rawRubyX = cursorX + (item.effectiveWidth - item.rubyWidth) / 2f
+                            val rawRubyX = baseX + (item.baseWidth - item.rubyWidth) / 2f
                             val maxRubyX = (size.width - item.rubyWidth).coerceAtLeast(0f)
                             val rubyX = rawRubyX.coerceIn(0f, maxRubyX)
                             val rawRubyY = (baseTopY - rubyGapPx - item.rubyHeight) + glideOffsetPx

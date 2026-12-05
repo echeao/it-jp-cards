@@ -41,7 +41,7 @@
 - **大字模式**：`ReadingFontScale.STANDARD (1.0f)` 与 `LARGE (1.16f)`，通过 `TextStyle.scaledBy(scaleFactor)` 按比例放大卡片阅读区文字与行高。
 - **日语汉字正上方注音（振假名 / Ruby，`JapaneseFuriganaAligner.kt` & `FuriganaText.kt`）**：
   - **全应用统一启用**：主闪卡（核心词条 + 现场例句高亮）、历史复习列表、收藏夹列表、词库浏览器列表、原文解析先审后存弹窗（词条 + 展开例句）、今日小结重点词条及设置页「显示与语言」实时字号预览全部统一采用汉字正上方振假名排版，直接取代旧版独立假名行；桌面小组件因 Android 原生 `RemoteViews` 限制保留独立假名行。
-  - **严格仅汉字注音**：仅在汉字块正上方标注小号平假名（基线精确对齐、日语禁则换行、英文缩写与数字不拆行），平假名、片假名（如 `ユーザー` / `フィックス`）、IT 英文缩写（如 `API` / `DB` / `PM`）、数字与标点上方自然留空，显著提升专业背词扫视效率。
+  - **严格仅汉字注音 + JIS 借位（Overhang）**：仅在汉字块正上方标注小号平假名（基线精确对齐、日语禁则换行、英文缩写与数字不拆行），平假名、片假名（如 `ユーザー` / `フィックス`）、IT 英文缩写（如 `API` / `DB` / `PM`）、数字与标点上方自然留空；当振假名略宽于汉字且邻接无注音假名/标点时，允许振假名向邻位适度借位（最高 `68%` 邻宽），消除正文断层空白。
   - **收紧行高与动效联动**：沿用现有全局 `showKana` 开关（无额外设置开关）；关闭时振假名平滑淡出并同步收紧行高（`rubyProgress: 1f ↔ 0f`，自动尊重 `LocalReducedMotion`），让自测读音时版面更加紧凑干净。
 
 ---
@@ -53,7 +53,7 @@
 - `MainActivity` 的 `Scaffold` **不设常驻全局 `TopAppBar`**，状态栏安全区由 `Scaffold` 的 `innerPadding` 统一承接，底色与全应用和纸/午夜背景自然融合，为全部页面释放约 **64dp** 垂直视口高度。
 - 全局假名开关抽象为紧凑的 `KanaTogglePill`（动态发光圆点 + 语义化无障碍开关 + `testTag("global_kana_toggle")`），并配套同源设计语言的 `RecallMaskTogglePill`（`testTag("recall_mask_toggle")`）与 `QuickSwipeTogglePill`（`testTag("quick_swipe_mode_toggle")`），按场景就近挂载：
   - **今日卡片 / 收藏夹与历史到期 SRS 专享复习模式**：三枚高频阅读辅助开关（`假名` / `遮罩` / `划卡`）统一收拢在底部悬浮学习底坞（`TodayFloatingStudyDock` / `favorites_floating_dock`）右侧（`compactDock = true`，`>= 48.dp` 触控热区），单手拇指无需够顶栏即可一键操作。
-  - **历史单卡复习模式 / 词库预览模式**：顶部深色复习条右侧并列挂载 `RecallMaskTogglePill` 与 `KanaTogglePill`（`onInverseSurface = true`）。
+  - **历史单卡复习模式 / 词库预览模式**：统一采用无框和纸返回顶行（淘汰旧版深色反色横条），右侧并列挂载浅色 `KanaTogglePill` 与 `RecallMaskTogglePill`。
   - **收藏夹列表 / 历史复习页**：顶部 42dp 紧凑单行搜索工具栏右侧挂载 `KanaTogglePill`。
 
 ### 今日卡片页极简大视口规范（`TodayCardsScreen.kt` & `TodayGeneratorPanel.kt` & `WeeklyTrendChart.kt`）
@@ -135,7 +135,7 @@
   - `ReminderTimePickerDialog` 在保留紧凑时间输入的基础上，于下方融入一枚 `0.85dp` 浅底细描边「今日达标免打扰」`StationerySwitch` 卡片（`reminder_smart_skip_switch`，默认开启），无需为设置首页新增额外行即可精细控制智能提醒行为。
 - **全屏二级页「词库总览与检索」（`DeckBrowserScreen.kt` & `DeckBrowserItems.kt`）**：
   - 采用不增加底栏负担的方案 A 全屏二级架构（`MainActivity` 顶层 `AppMotion.hierarchicalTransform()` 方向感知零残影穿透切入，底栏同步走 `bottomBarEnterTransition` / `bottomBarExitTransition` 平滑收起以最大化列表视口），支持由设置页、历史复习页「搜全库 / 空搜直达」及今日页抽卡面板「查词库 →」三个自然入口进入。
-  - 顶部采用紧凑返回栏 + `KanaTogglePill` + `MasteryProgressHairline` 覆盖率进度发丝线，下方集成全库实时搜索框（聚焦时边框与图标平滑染色）、来源分栏 Chip（全部 / 内置 / 自建 / 缓冲 / 自主入库）与状态+场景双维筛选行；列表项已全面对齐 `0.85dp` 极细描边文具 `Surface`（淘汰 `ElevatedCard`），带 `stationeryItemEntrance` 入屏浮现、实时 `StationeryAudioWave` 朗读声波、`AnimatedFavoriteStarIcon` 与快捷加入按钮；查无结果时提供「用 AI 精解生成」闭环按钮；点击卡片进入完整 `FlashcardView` 预览（已学卡支持原地编辑）与底部 `AnimatedVisibility` 双键加入底座。
+  - 顶部采用紧凑返回栏 + `KanaTogglePill` + 贴栏 `MasteryProgressHairline` 覆盖率进度发丝线（去独立大卡片），下方集成对齐历史/收藏页的 `42dp` 紧凑圆角搜索胶囊（聚焦时边框与图标平滑染色）、来源轻胶囊行与「学习状态轻胶囊 + 右侧独立可折叠『场景』抽屉（`deck_scenario_drawer_toggle`）」；列表项已全面对齐 `0.85dp` 极细描边文具 `Surface` 与带语义色圆点细框场景胶囊，带 `stationeryItemEntrance` 入屏浮现、实时 `StationeryAudioWave` 朗读声波、`AnimatedFavoriteStarIcon` 与快捷加入按钮；查无结果时提供「用 AI 精解生成」闭环按钮；点击卡片进入完整 `FlashcardView` 预览（已学卡支持原地编辑）与底部 `AnimatedVisibility` 双键加入底座。
 - **统一危险操作弹窗确认规范（`DangerousActionDialog.kt`）**：
   - 全应用所有破坏性或消耗配额的操作均收口至 `DangerousActionConfirmDialog`（`RoundedCornerShape(24.dp)`、细语义描边、44dp 风险徽章、结构化「影响范围」明细盒、`>= 48.dp` 平衡双按钮与分层震动反馈），入场附带柔和景深上浮动画（`0.95f -> 1f` + `12dp` 上浮 + 渐显），`CRITICAL` 高危态带极克制边框呼吸脉动，二次勾选确认框带平滑颜色过渡，分两级管控：
     - `DangerLevel.CAUTION`（暖珊瑚提示）：清空大模型离线语音缓存、清空 AI 通勤缓冲池、清除已保存的 API Key、解除同步文件夹绑定（保留文件夹内已有备份 JSON 文件）、历史列表删除单张词卡（删后仍保留顶部悬浮提示胶囊撤销双重保险）、词库浏览器移除自建/缓冲池未学单卡。
@@ -207,4 +207,4 @@
 > 3. `SettingsSheetContainer` 内部已自带 `verticalScroll(scrollState)`，调用方**严禁**在其 `content` 内再嵌套同向 `verticalScroll` 或无定高 `LazyColumn`（会直接触发无限最大高度约束 `IllegalStateException` 闪退）；若需在切换 Tab 时自动回到顶部，直接向 `SettingsSheetContainer(scrollState = ...)` 透传外部 `ScrollState`（见 `WeeklyTrendBottomSheet`）。
 
 > 4. **圆钮防双环与设置行贴边右对齐约束**：在 `IconButton` 上同时写 `.minimumInteractiveComponentSize().size(36.dp).border(..., CircleShape)` 会导致 48dp 外环套 40dp 内圆的双层靶心视觉穿帮；所有圆形图标按钮（如 `FavoriteStarButton`、`TtsSpeakerButton`、设置页行内试听钮）应使用外层 `Box(Modifier.minimumInteractiveComponentSize())` 承载触控热区，内层 `Surface(shape = CircleShape, border = ...)` 绘制精确尺寸圆面。`SettingsValueRow` 左侧标题保持自然宽度（`widthIn(max = 156.dp)`），右侧值容器固定使用 `Modifier.weight(1f)` + `Alignment.End`（切勿使用 `fill = false` 导致短回显将行末 `>` 箭头拉离右边缘悬空），含 `trailing` 交互控件时收紧垂直内边距为 `3.dp` 以确保整卡统一 `54.dp` 行高。
-> 5. **顶栏同高与底部羽化防压字约束**：今日页顶行所有功能胶囊（`WeeklyTrendChip`、`CommuteAutoPlayToggleButton`、`TodayTopActionPill`）统一保持外层 `heightIn(min = 48.dp)` 触控热区 + 内层 `32.dp` 可视高度、`10.dp` 圆角与 `0.6.dp` 极细描边；`FlashcardView` 底部「下滑查看自测」羽化层须保证底部至少 `22.dp` 为 `100%` `surfaceColor` 实底（50dp 分段 `colorStops`），避免半透明渐变导致引导文案压住正文末行。
+> 5. **顶栏同高、表单柔边与底部羽化防压字约束**：今日页顶行所有功能胶囊（`WeeklyTrendChip`、`CommuteAutoPlayToggleButton`、`TodayTopActionPill`）统一保持外层 `heightIn(min = 48.dp)` 触控热区 + 内层 `32.dp` 可视高度、`10.dp` 圆角与极细描边；全应用表单输入框与次级按钮统一调用 `stationeryOutlinedTextFieldColors()` / `stationeryOutlinedButtonBorder()` 消除原生深灰硬框；悬浮底坞三开关（`假名 / 遮罩 / 划卡`）统一收敛为主品牌靛蓝选中态与极浅冷灰未选中柔底；`FlashcardView` 底部「下滑查看自测」羽化层须保证 `62.dp` 分段渐变且底部 `26.dp+` 为 `100%` `surfaceColor` 实底，避免引导文案压住正文末行或截断观感生硬。

@@ -181,7 +181,7 @@ python3 scripts/generate_bundled_audio.py --engine edge --edge-voice ja-JP-Nanam
 
 - `deck_browser_back_button`、`deck_browser_summary_text`、`deck_browser_overview_card`
 - `deck_browser_search_input`、`deck_browser_clear_search_button`、`deck_browser_match_text`
-- `deck_source_filter_all/builtin/custom/prefetch/personal`、`deck_status_filter_all/unlearned/learned`、`deck_scenario_filter_*`
+- `deck_source_filter_all/builtin/custom/prefetch/personal`、`deck_status_filter_all/unlearned/learned`、`deck_scenario_drawer_toggle`、`deck_scenario_filter_*`
 - `deck_reset_filters_inline_button`、`deck_reset_filters_button`、`deck_jump_to_ai_paste_button`
 - `deck_browser_empty_state`、`deck_browser_list`、`deck_item_<hash>`、`speak_deck_item_<hash>`、`add_deck_item_<hash>`、`favorite_deck_item_<hash>`、`remove_deck_item_<hash>`
 - `deck_preview_banner`、`deck_preview_back_button`、`deck_preview_add_today_button`、`deck_preview_add_favorite_button`、`deck_preview_remove_button`、`remove_deck_entry_dialog`、`confirm_remove_deck_entry_button`

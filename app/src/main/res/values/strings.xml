@@ -22,6 +22,7 @@
     <string name="cd_edit_personal_note">编辑个人项目备注</string>
     <string name="cd_back">返回</string>
     <string name="cd_back_today">返回今日</string>
+    <string name="cd_back_history">返回历史</string>
     <string name="cd_close">关闭</string>
     <string name="cd_prev_card">上一张</string>
     <string name="cd_next_card">下一张</string>
@@ -140,7 +141,8 @@
     <string name="pill_swipe_page">滑页</string>
 
     <!-- Today Screen & Generator Sheet -->
-    <string name="today_history_review_banner">历史复习 · 返回今日</string>
+    <string name="today_history_review_banner">单卡复习 · 返回今日</string>
+    <string name="today_history_review_banner_from_history">历史复习</string>
     <string name="today_progress_prefix">今日 </string>
     <string name="today_progress_semantics">今日 %1$d/%2$d</string>
     <string name="today_action_summary">小结</string>
@@ -1121,6 +1123,6 @@
     <string name="tts_badge_short_bundled">内置离线</string>
     <string name="tts_badge_short_gemini_cache">Gemini 缓存</string>
     <string name="tts_badge_short_gemini_live">Gemini AI</string>
-    <string name="tts_badge_short_google_free">Google 免费</string>
+    <string name="tts_badge_short_google_free">Google</string>
     <string name="tts_badge_short_system">本机 TTS</string>
 </resources>
