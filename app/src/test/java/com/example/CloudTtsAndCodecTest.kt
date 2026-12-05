@@ -6,6 +6,8 @@ import com.example.data.CardJsonCodec
 import com.example.data.SettingsStorage
 import com.example.tts.CloudJapaneseTtsClient
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -92,40 +94,58 @@ class CloudTtsAndCodecTest {
     }
 
     @Test
-    fun `bundled offline audio pack indexes existing assets and resolves by md5 key`() {
+    fun `imported offline audio pack zip supports nested folders ignores metadata and resolves by sha256 key`() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val client = CloudJapaneseTtsClient(context)
 
         kotlinx.coroutines.runBlocking {
             client.initializeAsync()
+            client.clearImportedAudioPack()
         }
 
-        val bundledCount = client.countBundledClips()
-        assertTrue("APK assets/audio 中应扫描到内置离线语音包", bundledCount > 0)
-
-        // 校验资产目录中已收录的内置音频能被 findBundledAsset 精确命中
-        val bundledFiles = context.assets.list("audio").orEmpty().filter { it.endsWith(".m4a") }.toSet()
-        assertEquals(bundledFiles.size, bundledCount)
-
-        val auditionKey = com.example.tts.SystemVoiceSelector.preprocessForNaturalProsody(
+        val sampleTerm = com.example.tts.SystemVoiceSelector.preprocessForNaturalProsody("排他制御")
+        val sampleSentence = com.example.tts.SystemVoiceSelector.preprocessForNaturalProsody(
             com.example.tts.JapaneseTtsManager.SAMPLE_IT_JAPANESE_SENTENCE,
         )
-        val builtInDeck = kotlinx.coroutines.runBlocking {
-            com.example.data.OfflineCardRepository(context).loadBuiltInDeck()
-        }
-        val builtInCandidates = buildList {
-            add(auditionKey)
-            com.example.data.SampleTestDataProvider.buildSampleCards().forEach { card ->
-                add(com.example.tts.SystemVoiceSelector.preprocessForNaturalProsody(card.targetTerm))
-                add(com.example.tts.SystemVoiceSelector.preprocessForNaturalProsody(card.exampleSentence))
+        val termHash = com.example.widget.WidgetAudioPlayer.bundledAssetHash(sampleTerm)
+        val sentenceHash = com.example.widget.WidgetAudioPlayer.bundledAssetHash(sampleSentence)
+        val fakeAudioBytes = ByteArray(512) { 0x42 }
+
+        val zipBytes = java.io.ByteArrayOutputStream().apply {
+            java.util.zip.ZipOutputStream(this).use { zos ->
+                // 1) 直接根目录文件
+                zos.putNextEntry(java.util.zip.ZipEntry("b_${termHash}.m4a"))
+                zos.write(fakeAudioBytes)
+                zos.closeEntry()
+                // 2) 嵌套目录文件（模拟直接压缩整个 audio_m4a 文件夹）
+                zos.putNextEntry(java.util.zip.ZipEntry("audio_m4a/b_${sentenceHash}.m4a"))
+                zos.write(fakeAudioBytes)
+                zos.closeEntry()
+                // 3) 应被安全忽略的杂项与 macOS 元数据
+                zos.putNextEntry(java.util.zip.ZipEntry("manifest.json"))
+                zos.write("""{"count":2}""".toByteArray())
+                zos.closeEntry()
+                zos.putNextEntry(java.util.zip.ZipEntry("__MACOSX/._b_${termHash}.m4a"))
+                zos.write(fakeAudioBytes)
+                zos.closeEntry()
             }
-            builtInDeck.forEach { card ->
-                add(com.example.tts.SystemVoiceSelector.preprocessForNaturalProsody(card.targetTerm))
-                add(com.example.tts.SystemVoiceSelector.preprocessForNaturalProsody(card.exampleSentence))
-            }
+        }.toByteArray()
+
+        val summary = kotlinx.coroutines.runBlocking {
+            client.importAudioPackZip(java.io.ByteArrayInputStream(zipBytes))
         }
-        val hitCount = builtInCandidates.count { client.findBundledAsset(it) != null }
-        assertTrue("内置词条/例句中应能命中已打包的离线音频文件", hitCount > 0)
+
+        assertEquals(2, summary.importedCount)
+        assertEquals(2, summary.totalClipsAfterImport)
+        assertTrue(summary.totalBytesAfterImport >= 1024L)
+        assertNotNull("导入的词条音频应可 O(1) 命中", client.findImportedAudioFile(sampleTerm))
+        assertNotNull("嵌套目录中的例句音频应可 O(1) 命中", client.findImportedAudioFile(sampleSentence))
+        assertTrue(client.hasOfflineAudio(sampleTerm, com.example.model.GeminiTtsVoice.KORE))
+
+        val cleared = kotlinx.coroutines.runBlocking { client.clearImportedAudioPack() }
+        assertEquals(2, cleared)
+        assertEquals(0, client.countImportedClips())
+        assertNull(client.findImportedAudioFile(sampleTerm))
     }
 
     @Test

@@ -51,3 +51,6 @@
 4. **环境与验证**：
    - 容器无模拟器/ADB，禁止编写或运行 `androidTest` / `adb`。
    - 编译验证使用 `compile_applet`；命令行运行 Gradle 任务必须用 `gradle`（严禁 `./gradlew`），不要随意 `gradle clean`。
+5. **APK 打包与云盘自动同步（强制）**：
+   - **后续每次本地打包编译 APK（Debug 或 Release），必须自动将生成的 APK 同步一份至 Google Drive 目录 `J:\我的云端硬盘\shareCode\it-jp-cards\apks`**（推荐直接执行 `powershell -NoProfile -File scripts/build-and-sync-apk.ps1`，同时保留归档包与 `latest` 包）。
+   - `scripts/sync-drive.ps1` 的 `/MIR` 镜像必须始终排除云盘侧 `apks/` 与 `handoff/` 目录，防止误删已同步的 APK 与交接补丁。

@@ -213,8 +213,12 @@ object ImagePayloadEncoder {
         } ?: throw IllegalStateException("无法解码所选图片")
     }
 
+    /**
+     * 将含 Alpha 通道的位图合成至纯白底色，防止透明 PNG/WebP 转 JPEG 时透明背景变黑。
+     * 兼容部分解码器或测试环境对 ARGB_8888 位图误报 hasAlpha() == false 的情况。
+     */
     internal fun flattenAlphaOnWhiteIfNeeded(bitmap: Bitmap): Bitmap {
-        if (!bitmap.hasAlpha()) return bitmap
+        if (!bitmap.hasAlpha() && bitmap.config != Bitmap.Config.ARGB_8888) return bitmap
         val flattened = Bitmap.createBitmap(
             bitmap.width.coerceAtLeast(1),
             bitmap.height.coerceAtLeast(1),

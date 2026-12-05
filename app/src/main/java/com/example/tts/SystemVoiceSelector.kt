@@ -23,6 +23,8 @@ data class TtsEngineStatus(
     val fallbackEngineDetail: String = "未命中内置包时在线实时朗读，不占用本机缓存",
     val lastPlayedSourceLabel: String? = null,
     val bundledAudioCount: Int = 0,
+    val importedAudioCount: Int = 0,
+    val importedAudioBytes: Long = 0L,
     val cachedAudioCount: Int = 0,
     val availableVoices: List<JapaneseVoiceOption> = emptyList(),
 )

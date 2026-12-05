@@ -9,8 +9,11 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.BufferedInputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.InputStream
+import java.util.zip.ZipInputStream
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
@@ -31,6 +34,13 @@ data class CloudAudioClip(
     val isEphemeral: Boolean = false,
     val sourceType: CloudAudioSourceType = CloudAudioSourceType.GOOGLE_FREE,
     val voiceName: String? = null,
+)
+
+data class AudioPackImportSummary(
+    val importedCount: Int,
+    val skippedCount: Int,
+    val totalClipsAfterImport: Int,
+    val totalBytesAfterImport: Long,
 )
 
 /**
@@ -55,6 +65,15 @@ class CloudJapaneseTtsClient(context: Context) {
     private val ephemeralDir: File = File(appContext.cacheDir, EPHEMERAL_DIR_NAME).apply {
         if (!exists()) mkdirs()
     }
+    private val importedPackDir: File = File(appContext.filesDir, IMPORTED_PACK_DIR_NAME).apply {
+        if (!exists()) mkdirs()
+    }
+
+    /**
+     * 用户通过「一键导入语音包（.zip）」解压至私有目录的离线真人音频索引（`filesDir/imported_audio_pack/b_<32hex>.{m4a,ogg,mp3,wav}`）。
+     */
+    @Volatile
+    private var importedAudioByKey: Map<String, File> = emptyMap()
 
     /**
      * 预置离线真人音频资产索引（`assets/audio/b_<32hex>.{m4a,ogg,mp3,wav}`）。
@@ -76,6 +95,7 @@ class CloudJapaneseTtsClient(context: Context) {
      */
     suspend fun initializeAsync(): Pair<Int, Int> = withContext(Dispatchers.IO) {
         try {
+            importedAudioByKey = scanImportedAudioPack()
             bundledAssetByKey = scanBundledAudioAssets()
             // 清理历史遗留的 Google 免费 MP3，保证持久化目录仅留存 Gemini 大模型语音
             purgeLegacyFreeCacheFiles()
@@ -104,13 +124,141 @@ class CloudJapaneseTtsClient(context: Context) {
     fun isBundledAssetAvailable(normalizedText: String): Boolean =
         findBundledAsset(normalizedText) != null
 
+    fun countImportedClips(): Int = importedAudioByKey.size
+
+    fun importedPackSizeBytes(): Long = importedAudioByKey.values.sumOf { file ->
+        if (file.isFile) file.length() else 0L
+    }
+
+    fun findImportedAudioFile(normalizedText: String): File? {
+        if (importedAudioByKey.isEmpty()) return null
+        val file = importedAudioByKey[bundledHashKey(normalizedText)] ?: return null
+        return if (file.isFile && file.length() > 128L) file else null
+    }
+
+    fun isImportedAudioAvailable(normalizedText: String): Boolean =
+        findImportedAudioFile(normalizedText) != null
+
     /**
-     * 检查文本是否已具备离线真人语音（命中 APK 内置 m4a 或本地 Gemini WAV 永久缓存，不计免费 MP3）。
+     * 一键增量导入离线语音包（.zip）：
+     * 自动兼容直接选中全部 `b_<32hex>.m4a` 打包、嵌套子目录（如 `audio_m4a/`）或 Colab 生成的带 `manifest.json` 压缩包；
+     * 忽略 `__MACOSX` / 隐藏文件 / 非音频条目，严格防 Zip Slip 路径穿越，同名哈希自动原子覆盖更新。
+     */
+    suspend fun importAudioPackZip(inputStream: InputStream): AudioPackImportSummary = withContext(Dispatchers.IO) {
+        if (!importedPackDir.exists()) importedPackDir.mkdirs()
+        var imported = 0
+        var skipped = 0
+        val buffer = ByteArray(16 * 1024)
+
+        ZipInputStream(BufferedInputStream(inputStream)).use { zis ->
+            var entry = zis.nextEntry
+            while (entry != null) {
+                try {
+                    if (!entry.isDirectory) {
+                        val rawName = entry.name.replace('\\', '/')
+                        if (rawName.contains("__MACOSX/") || rawName.startsWith("__MACOSX")) {
+                            skipped++
+                        } else {
+                            val baseName = rawName.substringAfterLast('/').trim()
+                            val normalizedBase = baseName.lowercase()
+                            if (IMPORTED_AUDIO_FILE_REGEX.matches(normalizedBase)) {
+                                if (imported >= MAX_IMPORTED_CLIPS_PER_ZIP) {
+                                    skipped++
+                                } else {
+                                    val tempFile = File(importedPackDir, "$normalizedBase.tmp")
+                                    var totalRead = 0L
+                                    var exceeded = false
+                                    tempFile.outputStream().use { out ->
+                                        while (true) {
+                                            val read = zis.read(buffer)
+                                            if (read <= 0) break
+                                            totalRead += read
+                                            if (totalRead > MAX_SINGLE_CLIP_BYTES) {
+                                                exceeded = true
+                                                break
+                                            }
+                                            out.write(buffer, 0, read)
+                                        }
+                                    }
+                                    if (exceeded || totalRead <= 128L) {
+                                        tempFile.delete()
+                                        skipped++
+                                    } else {
+                                        val target = File(importedPackDir, normalizedBase)
+                                        if (!tempFile.renameTo(target)) {
+                                            tempFile.copyTo(target, overwrite = true)
+                                            tempFile.delete()
+                                        }
+                                        imported++
+                                    }
+                                }
+                            } else {
+                                skipped++
+                            }
+                        }
+                    }
+                } finally {
+                    runCatching { zis.closeEntry() }
+                }
+                entry = zis.nextEntry
+            }
+        }
+
+        importedAudioByKey = scanImportedAudioPack()
+        AudioPackImportSummary(
+            importedCount = imported,
+            skippedCount = skipped,
+            totalClipsAfterImport = importedAudioByKey.size,
+            totalBytesAfterImport = importedPackSizeBytes(),
+        )
+    }
+
+    suspend fun clearImportedAudioPack(): Int = withContext(Dispatchers.IO) {
+        val files = importedPackDir.listFiles().orEmpty()
+        var deleted = 0
+        for (file in files) {
+            if (file.isFile && file.delete()) {
+                deleted++
+            }
+        }
+        importedAudioByKey = emptyMap()
+        deleted
+    }
+
+    private fun scanImportedAudioPack(): Map<String, File> {
+        val files = importedPackDir.listFiles().orEmpty()
+        if (files.isEmpty()) return emptyMap()
+
+        val extPriority = mapOf("m4a" to 0, "ogg" to 1, "mp3" to 2, "wav" to 3)
+        val bestByKey = mutableMapOf<String, Pair<Int, File>>()
+
+        for (file in files) {
+            if (!file.isFile || file.length() <= 128L) continue
+            val name = file.name.lowercase()
+            if (!name.startsWith(BUNDLED_FILE_PREFIX)) continue
+            val dotIdx = name.lastIndexOf('.')
+            if (dotIdx <= BUNDLED_FILE_PREFIX.length) continue
+            val ext = name.substring(dotIdx + 1)
+            val priority = extPriority[ext] ?: continue
+            val hashKey = name.substring(BUNDLED_FILE_PREFIX.length, dotIdx)
+            if (hashKey.length != 32) continue
+
+            val existing = bestByKey[hashKey]
+            if (existing == null || priority < existing.first) {
+                bestByKey[hashKey] = priority to file
+            }
+        }
+        return bestByKey.mapValues { it.value.second }
+    }
+
+    /**
+     * 检查文本是否已具备离线真人语音（命中用户导入语音包、APK 内置 m4a 或本地 Gemini WAV 永久缓存，不计免费 MP3）。
      */
     fun hasOfflineAudio(
         normalizedText: String,
         preferredGeminiVoice: GeminiTtsVoice,
     ): Boolean {
+        if (isImportedAudioAvailable(normalizedText)) return true
         if (isBundledAssetAvailable(normalizedText)) return true
         return findCachedGeminiClip(
             normalizedText = normalizedText,
@@ -561,6 +709,10 @@ class CloudJapaneseTtsClient(context: Context) {
         const val CACHE_DIR_NAME = "tts_audio_cache"
         const val EPHEMERAL_DIR_NAME = "tts_ephemeral_stream"
         const val BUNDLED_AUDIO_DIR = "audio"
+        const val IMPORTED_PACK_DIR_NAME = "imported_audio_pack"
+        const val MAX_SINGLE_CLIP_BYTES = 5L * 1024L * 1024L
+        const val MAX_IMPORTED_CLIPS_PER_ZIP = 10_000
+        val IMPORTED_AUDIO_FILE_REGEX = Regex("^b_[0-9a-f]{32}\\.(m4a|ogg|mp3|wav)$")
         const val BUNDLED_FILE_PREFIX = "b_"
         const val GEMINI_FILE_PREFIX = "gm_"
         val GEMINI_TTS_MODELS = listOf(

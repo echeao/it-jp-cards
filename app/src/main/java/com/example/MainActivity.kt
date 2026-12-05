@@ -774,6 +774,8 @@ fun ItJapaneseCardsApp(
                         onSelectGeminiTtsVoice = viewModel::selectGeminiTtsVoice,
                         onTestTtsVoice = ttsManager::speakSampleSentence,
                         onClearTtsAudioCache = ttsManager::clearAudioCache,
+                        onImportAudioPackUri = ttsManager::importAudioPackFromUri,
+                        onClearImportedAudioPack = ttsManager::clearImportedAudioPack,
                         onOpenSystemTtsSettings = {
                             if (!JapaneseTtsManager.openSystemTtsSettings(view.context)) {
                                 viewModel.notifyMessage(context.getString(R.string.toast_tts_no_system_settings))

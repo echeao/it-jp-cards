@@ -125,10 +125,10 @@ class BuiltInDeckIntegrityUnitTest {
         }
 
         val expectedCategories = mapOf(
-            "仕様書読解" to 249,
-            "コードコメント・設計書" to 259,
-            "障害報告・原因分析" to 240,
-            "Teams 仕様確認" to 252,
+            "仕様書読解" to 250,
+            "コードコメント・設計書" to 250,
+            "障害報告・原因分析" to 250,
+            "Teams 仕様確認" to 250,
         )
         assertEquals("四大职场场景分布应精确匹配 1,000 词规划", expectedCategories, categoryCounts)
 

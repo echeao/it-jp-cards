@@ -23,6 +23,7 @@ internal object WidgetAudioPlayer {
 
     private const val BUNDLED_DIR = "audio"
     private const val CACHE_DIR = "tts_audio_cache"
+    private const val IMPORTED_PACK_DIR = "imported_audio_pack"
 
     private val lock = Any()
     private var activePlayer: MediaPlayer? = null
@@ -33,6 +34,20 @@ internal object WidgetAudioPlayer {
     fun bundledAssetHash(rawText: String): String {
         val normalized = SystemVoiceSelector.preprocessForNaturalProsody(rawText)
         return sha256("bundled|$normalized")
+    }
+
+    fun findImportedAudioFile(context: Context, rawText: String): File? {
+        val hash = bundledAssetHash(rawText)
+        val dir = File(context.applicationContext.filesDir, IMPORTED_PACK_DIR)
+        if (!dir.exists()) return null
+        val extensions = listOf("m4a", "ogg", "mp3", "wav")
+        for (ext in extensions) {
+            val file = File(dir, "b_$hash.$ext")
+            if (file.exists() && file.isFile && file.length() > 128L) {
+                return file
+            }
+        }
+        return null
     }
 
     fun findBundledAssetPath(context: Context, rawText: String): String? {
@@ -91,8 +106,9 @@ internal object WidgetAudioPlayer {
 
         val settings = SettingsStorage(appContext).load()
         val speechRate = settings.ttsSpeechSpeed.rate.coerceIn(0.6f, 1.4f)
-        val bundledPath = findBundledAssetPath(appContext, trimmed)
-        val cachedFile = if (bundledPath == null) {
+        val importedFile = findImportedAudioFile(appContext, trimmed)
+        val bundledPath = if (importedFile == null) findBundledAssetPath(appContext, trimmed) else null
+        val cachedFile = importedFile ?: if (bundledPath == null) {
             findCachedGeminiFile(appContext, trimmed, settings.geminiTtsVoice)
         } else {
             null

@@ -1094,4 +1094,20 @@
     <string name="toast_precache_paused_offline">网络断开，已保留本次缓存的 %1$d 条离线语音</string>
     <string name="toast_precache_paused_rate_limit">触发 Gemini 接口限流（429），已安全暂停并保留 %1$d 条新缓存，稍后可断点续传</string>
     <string name="toast_precache_paused_error">语音请求连续失败，已暂停并保留 %1$d 条新缓存，请稍后重试</string>
+    <!-- 离线语音包一键导入 -->
+    <string name="tts_source_imported_pack">离线语音包</string>
+    <string name="tts_toast_audio_pack_imported">已导入 %1$d 条离线语音（当前共 %2$d 条）</string>
+    <string name="tts_toast_audio_pack_empty">压缩包内未找到有效的 b_*.m4a / .mp3 离线音频文件</string>
+    <string name="tts_toast_audio_pack_import_failed">导入离线语音包失败：%1$s</string>
+    <string name="tts_toast_audio_pack_cleared">已清空 %1$d 条离线语音包音频</string>
+    <string name="tts_toast_audio_pack_none_to_clear">当前暂无已导入的离线语音包</string>
+    <string name="settings_voice_audio_pack_section">离线语音包（.zip）</string>
+    <string name="settings_voice_import_pack_title">一键导入语音包（.zip）</string>
+    <string name="settings_voice_import_pack_empty">未导入</string>
+    <string name="settings_voice_import_pack_summary">%1$d 条 · %2$s</string>
+    <string name="settings_voice_clear_pack_title">清空已导入语音包</string>
+    <string name="dialog_clear_audio_pack_title">清空已导入的离线语音包？</string>
+    <string name="dialog_clear_audio_pack_desc">将从本机移除所有通过 .zip 导入的离线语音文件，不影响已学词卡与收藏记录。</string>
+    <string name="dialog_clear_audio_pack_impact_1">移除 %1$d 条本地离线音频文件</string>
+    <string name="dialog_clear_audio_pack_impact_2">清空后朗读将自动回退至在线 TTS，随时可重新导入 .zip</string>
 </resources>

@@ -347,11 +347,11 @@ class GeminiApiClient {
                - target_term：高价值的日语 IT 现场核心词条、惯用句型或语法结构（优先选择华人工程师在式样书/代码评审/排障/Teams 沟通中容易误解边界或自他动词混淆的表达）。
                - kana_reading：target_term 的准确平假名/片假名读音（纯假名，便于 TTS 与速读）。
                - meaning_cn：精准的中文技术/职场释义（简洁直观）。
-               - example_sentence：真实、地道的日本 IT 开发现场例句（如式样书条款、PR 评论、故障报告、Teams 消息）。
-               - example_kana：example_sentence 对应的完整假名读音。
+               - example_sentence：真实、地道的日本 IT 开发现场例句（25~55字），严格按场景分语体：「Teams 仕様確認」必须使用可直接复制发送的柔和敬体（です・ます／でしょうか／いただけますか），「仕様書読解」使用简体/体言止め，「コードコメント・設計書」贴合 PR/设计书，「障害報告・原因分析」使用客观复盘语气。
+               - example_kana：example_sentence 对应的完整纯假名读音（严禁夹杂汉字、英文字母或阿拉伯数字）。
                - example_translation：example_sentence 的自然中文翻译。
-               - logic_breakdown：深度剖析该词条的逻辑边界（例如「〜以上 / 〜を超える」「〜に限り」「〜を踏まえ」）、自动词/他动词区别、或华人工程师常见踩坑盲点（60~140字，干货密集）。
-               - quiz：1 道紧扣该词条实战理解的随堂选择题，包含 question、3 个互斥的中文或日语 options、correct_index（0~2 整数，请随机分布正确答案位置，不要总是 0）以及简明清晰的 explanation。
+               - logic_breakdown：深度剖析日语语言点（75~135字，干货密集）：必须写明真实动宾搭配、助词边界（如「〜以上 / 〜を超える」「〜に限り」）、自他动词区别、近义词辨析或汉字读音陷阱（如 責務=せきむ），严禁写成空洞的中文软件工程常识科普。
+               - quiz：1 道紧扣该词条日语实战辨析的三选一题目，题干或选项必须包含日语表达；3 个互斥 options 长度须大致均衡且具备真实迷惑性（严禁滑稽干扰项，严禁总是让最长选项为正确答案），correct_index（0~2 整数）均匀随机分布，并附简明清晰的 explanation。
             $largeBatchQualityRule
             5. 严格输出符合 responseSchema 的合法 JSON 对象，顶层键为 "cards"，数组长度必须精确为 $batchCount。
         """.trimIndent()
@@ -409,11 +409,11 @@ class GeminiApiClient {
                - target_term：从原文精准提取的核心日语词条、技术术语或句型结构。
                - kana_reading：准确的纯假名读音（便于 TTS 朗读）。
                - meaning_cn：结合原文语境的精准中文技术/职场释义。
-               - example_sentence：优先直接摘取或微调精炼用户粘贴原文中的真实句子（确保包含 target_term）；若用户仅输入单词，则构造 1 句真实日本 IT 现场例句。
-               - example_kana：example_sentence 的完整假名读音。
+               - example_sentence：优先直接摘取或微调精炼用户粘贴原文中的真实句子（确保包含 target_term）；若用户仅输入单词，则按场景语体构造 1 句地道日本 IT 现场例句（Teams 场景须用柔和敬体です・ます）。
+               - example_kana：example_sentence 的完整纯假名读音（严禁夹杂汉字、字母或数字）。
                - example_translation：example_sentence 的准确中文翻译。
-               - logic_breakdown：紧扣用户粘贴的上下文深度剖析含义、逻辑边界、职场潜台词或开发踩坑点（60~150字，高信噪比）。
-               - quiz：1 道围绕该词条实战辨析的三选一题目，correct_index 随机分布于 0/1/2，并附清晰 explanation。
+               - logic_breakdown：紧扣原文语境深度剖析日语语言点（75~140字，高信噪比）：聚焦动宾搭配、助词/逻辑边界、近义词辨析、读音陷阱或职场潜台词，严禁写成空洞的中文技术常识科普。
+               - quiz：1 道围绕该词条日语实战辨析的三选一题目（题干或选项须含日语），3 个 options 长度大致均衡且干扰项真实（严禁滑稽选项或最长即答案），correct_index 随机分布于 0/1/2，并附清晰 explanation。
             5. 严格输出符合 responseSchema 的合法 JSON 对象，顶层键为 "cards"。
         """.trimIndent()
 
@@ -540,11 +540,11 @@ class GeminiApiClient {
                - target_term：从图片精准识别提取的核心日语词条、技术术语或句型结构。
                - kana_reading：准确的纯假名读音（便于 TTS 朗读）。
                - meaning_cn：结合图片上下文的精准中文技术/职场释义。
-               - example_sentence：优先直接摘取或微调精炼图片中的真实原句（确保包含 target_term）；若图中仅有碎片词条，则构造 1 句地道日本 IT 现场例句。
-               - example_kana：example_sentence 的完整假名读音。
+               - example_sentence：优先直接摘取或微调精炼图片中的真实原句（确保包含 target_term）；若图中仅有碎片词条，则按场景语体构造 1 句地道日本 IT 现场例句（Teams 场景须用柔和敬体です・ます）。
+               - example_kana：example_sentence 的完整纯假名读音（严禁夹杂汉字、字母或数字）。
                - example_translation：example_sentence 的准确中文翻译。
-               - logic_breakdown：紧扣图片上下文深度剖析含义、逻辑边界、职场潜台词或开发踩坑点（60~150字，高信噪比）。
-               - quiz：1 道围绕该词条实战辨析的三选一题目，correct_index 随机分布于 0/1/2，并附清晰 explanation。
+               - logic_breakdown：紧扣图片语境深度剖析日语语言点（75~140字，高信噪比）：聚焦动宾搭配、助词/逻辑边界、近义词辨析、读音陷阱或职场潜台词，严禁写成空洞的中文技术常识科普。
+               - quiz：1 道围绕该词条日语实战辨析的三选一题目（题干或选项须含日语），3 个 options 长度大致均衡且干扰项真实（严禁滑稽选项或最长即答案），correct_index 随机分布于 0/1/2，并附清晰 explanation。
             5. 严格输出符合 responseSchema 的合法 JSON 对象，顶层键为 "cards"。
         """.trimIndent()
 
@@ -979,11 +979,11 @@ class GeminiApiClient {
             中文释义：${card.meaningCn}
             ${avoidClause}${hintClause}
             要求：
-            1. example_sentence：一条自然地道的日本 IT 职场实景例句（必须自然包含「${card.targetTerm}」，长度 22~60 字）。
-            2. example_kana：example_sentence 对应的完整平假名/片假名读音（保留字母、数字、标点）。
+            1. example_sentence：一条自然地道的日本 IT 职场实景例句（必须自然包含「${card.targetTerm}」，长度 22~60 字；若分类为「Teams 仕様確認」须使用可直接发送的柔和敬体です・ます，式样书则用简体/体言止め）。
+            2. example_kana：example_sentence 对应的完整纯平假名/片假名读音（严禁夹杂汉字、英文字母或数字，保留日语标点）。
             3. example_translation：example_sentence 的准确自然中文翻译。
-            4. logic_breakdown：简明干货的中文用法/逻辑剖析（60~120 字，指出搭配、语气边界或写式样书/PR/Teams 沟通时的易错点）。
-            5. quiz：围绕该词条在新例句或真实业务中的含义/用法，出 1 道 3 选 1 中文微测验（含 question、options[3]、correct_index、explanation）。
+            4. logic_breakdown：简明干货的日语语言点剖析（75~135 字，必须指出真实动宾搭配、助词边界、近义词辨析或读音陷阱，严禁写成空洞中文 IT 常识）。
+            5. quiz：围绕该词条在日语语境中的含义/用法出 1 道 3 选 1 微测验（题干或选项须含日语，3 个选项长度大致均衡且干扰项真实、严禁总是让最长选项为答案，correct_index 随机分布 0/1/2，含简明 explanation）。
             严格按 JSON schema 输出，不要输出额外解释。
         """.trimIndent()
 

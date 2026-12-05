@@ -66,6 +66,8 @@ $ExcludeDirs = @(
     "build",
     (Join-Path $RepoRoot "app\build"),
     (Join-Path $Destination "app\build"),
+    (Join-Path $Destination "apks"),
+    (Join-Path $Destination "handoff"),
     ".gradle",
     ".kotlin",
     ".build-outputs",

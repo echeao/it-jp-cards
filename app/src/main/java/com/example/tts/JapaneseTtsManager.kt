@@ -1,6 +1,7 @@
 package com.example.tts
 
 import android.content.Context
+import android.net.Uri
 import android.media.AudioAttributes
 import android.media.AudioFocusRequest
 import android.media.AudioManager
@@ -258,6 +259,41 @@ class JapaneseTtsManager(
         speakOrToggle(SAMPLE_IT_JAPANESE_SENTENCE)
     }
 
+    fun importAudioPackFromUri(uri: Uri) {
+        scope.launch {
+            runCatching {
+                withContext(Dispatchers.IO) {
+                    appContext.contentResolver.openInputStream(uri)?.use { stream ->
+                        cloudClient.importAudioPackZip(stream)
+                    } ?: throw IllegalStateException("无法读取所选压缩包")
+                }
+            }.onSuccess { summary ->
+                publishStatus()
+                val msg = if (summary.importedCount > 0) {
+                    str(R.string.tts_toast_audio_pack_imported, summary.importedCount, summary.totalClipsAfterImport)
+                } else {
+                    str(R.string.tts_toast_audio_pack_empty)
+                }
+                onStatusMessage(msg)
+            }.onFailure { err ->
+                onStatusMessage(str(R.string.tts_toast_audio_pack_import_failed, err.message.orEmpty()))
+            }
+        }
+    }
+
+    fun clearImportedAudioPack() {
+        scope.launch {
+            stop()
+            val removed = cloudClient.clearImportedAudioPack()
+            publishStatus()
+            if (removed > 0) {
+                onStatusMessage(str(R.string.tts_toast_audio_pack_cleared, removed))
+            } else {
+                onStatusMessage(str(R.string.tts_toast_audio_pack_none_to_clear))
+            }
+        }
+    }
+
     fun clearAudioCache() {
         scope.launch {
             val removed = cloudClient.clearCache()
@@ -420,7 +456,14 @@ class JapaneseTtsManager(
     }
 
     private fun routeSpeechRequest(rawKey: String, naturalText: String) {
-        // Priority #0：无论处于何种发音模式（含仅本机引擎），均优先命中 APK 内置离线真人语音包
+        // Priority #0A：最高优命中用户一键导入的离线真人语音包（filesDir/imported_audio_pack/）
+        val importedAudioFile = cloudClient.findImportedAudioFile(naturalText)
+        if (importedAudioFile != null) {
+            playImportedAudioFile(rawKey = rawKey, audioFile = importedAudioFile)
+            return
+        }
+
+        // Priority #0B：无论处于何种发音模式（含仅本机引擎），次优命中 APK 内置离线真人语音包
         val bundledAssetPath = cloudClient.findBundledAsset(naturalText)
         if (bundledAssetPath != null) {
             playBundledAsset(rawKey = rawKey, assetPath = bundledAssetPath)
@@ -563,6 +606,19 @@ class JapaneseTtsManager(
             decodeErrorMessage = str(R.string.tts_toast_decode_failed),
         ) { player ->
             player.setDataSource(clip.file.absolutePath)
+        }
+    }
+
+    private fun playImportedAudioFile(rawKey: String, audioFile: File) {
+        lastPlayedSourceLabel = str(R.string.tts_source_imported_pack)
+        publishStatus()
+        startMediaPlayer(
+            rawKey = rawKey,
+            ephemeralFile = null,
+            errorMessage = str(R.string.tts_toast_bundled_playback_failed),
+            decodeErrorMessage = str(R.string.tts_toast_bundled_read_failed),
+        ) { player ->
+            player.setDataSource(audioFile.absolutePath)
         }
     }
 
@@ -771,7 +827,10 @@ class JapaneseTtsManager(
                     localizedContext = ctx,
                 )
         }
+        val importedCount = cloudClient.countImportedClips()
+        val importedBytes = cloudClient.importedPackSizeBytes()
         val bundledCount = cloudClient.countBundledClips()
+        val offlinePackCount = importedCount + bundledCount
         val cachedCount = cachedClipCountSnapshot
         val effectiveMode = if (playbackMode == TtsPlaybackMode.SYSTEM_ONLY && !isSystemJapaneseAvailable) {
             TtsPlaybackMode.AUTO
@@ -806,20 +865,20 @@ class JapaneseTtsManager(
             }
         }
 
-        val engineLabel = if (bundledCount > 0) {
+        val engineLabel = if (offlinePackCount > 0) {
             ctx.getString(R.string.tts_engine_bundled_priority)
         } else {
             fallbackBadge
         }
-        val voiceLabel = if (bundledCount > 0) {
-            ctx.getString(R.string.tts_engine_bundled_voice_detail, bundledCount, fallbackBadge)
+        val voiceLabel = if (offlinePackCount > 0) {
+            ctx.getString(R.string.tts_engine_bundled_voice_detail, offlinePackCount, fallbackBadge)
         } else {
             fallbackDetail
         }
 
         _engineStatus.value = TtsEngineStatus(
             isReady = true,
-            isJapaneseAvailable = isSystemJapaneseAvailable || effectiveMode != TtsPlaybackMode.SYSTEM_ONLY || bundledCount > 0,
+            isJapaneseAvailable = isSystemJapaneseAvailable || effectiveMode != TtsPlaybackMode.SYSTEM_ONLY || offlinePackCount > 0,
             isSystemTtsChecked = isSystemTtsChecked,
             isSystemJapaneseAvailable = isSystemJapaneseAvailable,
             isGoogleEngine = isUsingGoogleEngine,
@@ -830,6 +889,8 @@ class JapaneseTtsManager(
             fallbackEngineDetail = fallbackDetail,
             lastPlayedSourceLabel = lastPlayedSourceLabel,
             bundledAudioCount = bundledCount,
+            importedAudioCount = importedCount,
+            importedAudioBytes = importedBytes,
             cachedAudioCount = cachedCount,
             availableVoices = voiceOptions,
         )

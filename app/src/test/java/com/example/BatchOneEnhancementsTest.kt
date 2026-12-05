@@ -47,6 +47,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowLooper
 
 @RunWith(RobolectricTestRunner::class)
@@ -130,6 +131,7 @@ class BatchOneEnhancementsTest {
     }
 
     @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun `ImagePayloadEncoder encodes normal PNG and JPEG, fills transparent PNG with white, handles tall screenshots, and fails gracefully on invalid streams`() = runBlocking {
         val app = ApplicationProvider.getApplicationContext<Application>()
         val tempDir = File(app.cacheDir, "image_encoder_test_${System.nanoTime()}").apply { mkdirs() }
@@ -185,6 +187,7 @@ class BatchOneEnhancementsTest {
     }
 
     @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun `ImagePayloadEncoder decodeWithBitmapFactory two-pass path decodes valid image and fails cleanly on invalid stream`() {
         val app = ApplicationProvider.getApplicationContext<Application>()
         val tempFile = File(app.cacheDir, "bitmap_factory_path_test_${System.nanoTime()}.png")
@@ -246,7 +249,8 @@ class BatchOneEnhancementsTest {
 
         val dueAndPending = listOf(
             sampleCard(id = "d1", term = "巻き戻し", createdDate = "2026-06-10", isMastered = true, nextReviewDate = today),
-            sampleCard(id = "t1", term = "横展開", createdDate = today, isMastered = false, nextReviewDate = today),
+            // 今日新建待学卡尚未进入 SRS 复习排期（nextReviewDate 为空），仅计入 todayPending
+            sampleCard(id = "t1", term = "横展開", createdDate = today, isMastered = false, nextReviewDate = ""),
         )
         val dueSnap = ReminderNotificationHelper.evaluateSmartReminder(
             cards = dueAndPending,
@@ -423,7 +427,9 @@ class BatchOneEnhancementsTest {
 
         composeTestRule.onNodeWithTag("learning_insights_panel").assertIsDisplayed()
         composeTestRule.onNodeWithTag("insights_scenario_section").assertIsDisplayed()
-        composeTestRule.onNodeWithTag("insights_srs_forecast_section").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("insights_srs_forecast_section")
+            .performScrollTo()
+            .assertIsDisplayed()
         composeTestRule.onNodeWithTag("insights_mistake_item_mistake_top_1")
             .performScrollTo()
             .assertIsDisplayed()

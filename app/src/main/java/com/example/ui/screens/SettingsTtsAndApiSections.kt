@@ -28,6 +28,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.DeleteSweep
 import androidx.compose.material.icons.rounded.Key
+import androidx.compose.material.icons.rounded.FolderZip
 import androidx.compose.material.icons.rounded.SettingsVoice
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -229,6 +230,8 @@ internal fun SettingsVoiceSheetContent(
     onSelectGeminiTtsVoice: (GeminiTtsVoice) -> Unit,
     onTestTtsVoice: () -> Unit,
     onOpenAiConfig: () -> Unit,
+    onImportAudioPackClick: () -> Unit = {},
+    onRequestClearImportedAudioPack: () -> Unit = {},
     onRequestClearTtsCache: () -> Unit,
     onOpenSystemTtsSettings: () -> Unit,
 ) {
@@ -335,8 +338,9 @@ internal fun SettingsVoiceSheetContent(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                if (ttsStatus.bundledAudioCount > 0) {
-                    val bundledText = stringResource(R.string.settings_voice_bundled_strip, ttsStatus.bundledAudioCount)
+                val totalOfflinePackCount = ttsStatus.importedAudioCount + ttsStatus.bundledAudioCount
+                if (totalOfflinePackCount > 0) {
+                    val bundledText = stringResource(R.string.settings_voice_bundled_strip, totalOfflinePackCount)
                     Text(
                         text = remember(bundledText) { formatMixedMonoText(bundledText, monoFontSize = 11.5.sp) },
                         style = MaterialTheme.typography.labelMedium,
@@ -362,6 +366,55 @@ internal fun SettingsVoiceSheetContent(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.testTag("active_fallback_tts_status"),
                 )
+            }
+        }
+
+        // Offline Audio Pack (.zip one-click import)
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            SettingsSheetSectionLabel(title = stringResource(R.string.settings_voice_audio_pack_section))
+            SettingsGroupCard {
+                val packSummaryValue = if (ttsStatus.importedAudioCount > 0) {
+                    val mb = ttsStatus.importedAudioBytes / (1024.0 * 1024.0)
+                    val sizeLabel = String.format(java.util.Locale.US, "%.1f MB", mb.coerceAtLeast(0.1))
+                    stringResource(
+                        R.string.settings_voice_import_pack_summary,
+                        ttsStatus.importedAudioCount,
+                        sizeLabel,
+                    )
+                } else {
+                    stringResource(R.string.settings_voice_import_pack_empty)
+                }
+                SettingsValueRow(
+                    icon = Icons.Rounded.FolderZip,
+                    iconTint = if (ttsStatus.importedAudioCount > 0) {
+                        MaterialTheme.colorScheme.secondary
+                    } else {
+                        MaterialTheme.colorScheme.primary
+                    },
+                    iconContainerColor = if (ttsStatus.importedAudioCount > 0) {
+                        MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.55f)
+                    } else {
+                        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
+                    },
+                    title = stringResource(R.string.settings_voice_import_pack_title),
+                    valueText = packSummaryValue,
+                    isMonoValue = ttsStatus.importedAudioCount > 0,
+                    onClick = onImportAudioPackClick,
+                    modifier = Modifier.testTag("import_audio_pack_button"),
+                )
+                if (ttsStatus.importedAudioCount > 0) {
+                    SettingsInsetDivider()
+                    SettingsValueRow(
+                        icon = Icons.Rounded.DeleteSweep,
+                        iconTint = MaterialTheme.colorScheme.tertiary,
+                        iconContainerColor = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.55f),
+                        title = stringResource(R.string.settings_voice_clear_pack_title),
+                        valueText = stringResource(R.string.settings_voice_cache_count_unit, ttsStatus.importedAudioCount),
+                        isMonoValue = true,
+                        onClick = onRequestClearImportedAudioPack,
+                        modifier = Modifier.testTag("clear_imported_audio_pack_button"),
+                    )
+                }
             }
         }
 

@@ -78,6 +78,7 @@ internal enum class SettingsDangerDialog {
     CLEAR_CUSTOM_DECK,
     CLEAR_PREFETCH_QUEUE,
     CLEAR_TTS_CACHE,
+    CLEAR_IMPORTED_AUDIO_PACK,
     CLEAR_API_KEY,
     UNBIND_SYNC_FOLDER,
 }
@@ -477,6 +478,7 @@ internal fun SettingsDangerDialogsHost(
     onConfirmClearCustomDeck: () -> Unit,
     onConfirmClearPrefetchQueue: () -> Unit,
     onConfirmClearTtsCache: () -> Unit,
+    onConfirmClearImportedAudioPack: () -> Unit = {},
     onConfirmClearApiKey: () -> Unit,
     onConfirmUnbindSyncFolder: () -> Unit = {},
 ) {
@@ -530,6 +532,23 @@ internal fun SettingsDangerDialogsHost(
                 dialogTestTag = "clear_prefetch_queue_dialog",
                 confirmButtonTestTag = "confirm_clear_prefetch_queue_button",
                 onConfirm = onConfirmClearPrefetchQueue,
+                onDismiss = onDismiss,
+            )
+        }
+
+        SettingsDangerDialog.CLEAR_IMPORTED_AUDIO_PACK -> {
+            DangerousActionConfirmDialog(
+                dangerLevel = DangerLevel.CAUTION,
+                title = stringResource(R.string.dialog_clear_audio_pack_title),
+                description = stringResource(R.string.dialog_clear_audio_pack_desc),
+                impactPoints = listOf(
+                    stringResource(R.string.dialog_clear_audio_pack_impact_1, ttsStatus.importedAudioCount),
+                    stringResource(R.string.dialog_clear_audio_pack_impact_2),
+                ),
+                confirmLabel = stringResource(R.string.settings_deck_clear_custom_confirm),
+                dialogTestTag = "clear_imported_audio_pack_dialog",
+                confirmButtonTestTag = "confirm_clear_imported_audio_pack_button",
+                onConfirm = onConfirmClearImportedAudioPack,
                 onDismiss = onDismiss,
             )
         }

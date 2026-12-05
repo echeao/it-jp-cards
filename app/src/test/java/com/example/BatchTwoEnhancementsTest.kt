@@ -187,14 +187,28 @@ class BatchTwoEnhancementsTest {
         }
     }
 
+    /**
+     * 轮询等待 ViewModel 在 Dispatchers.IO 上的异步初始化与落盘完成，避免与主线程 Looper 竞态。
+     */
+    private fun waitUntil(timeoutMs: Long = 6_000L, condition: () -> Boolean) {
+        val deadline = System.currentTimeMillis() + timeoutMs
+        while (System.currentTimeMillis() < deadline) {
+            ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
+            if (condition()) return
+            Thread.sleep(15)
+        }
+        ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
+        assertTrue("等待异步状态更新超时（${timeoutMs}ms）", condition())
+    }
+
     @Test
     fun `StudyViewModel updateCardContent updates fields, clears quiz selection on quiz change, and persists`() {
         val app = ApplicationProvider.getApplicationContext<Application>()
         val viewModel = StudyViewModel(app)
-        ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
+        waitUntil { !viewModel.uiState.value.isLoadingInitial }
 
         viewModel.loadSampleTestData()
-        ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
+        waitUntil { viewModel.uiState.value.allCards.isNotEmpty() }
 
         val targetCard = viewModel.uiState.value.allCards.first()
         val oldUpdatedAt = targetCard.updatedAtMillis
@@ -218,7 +232,9 @@ class BatchTwoEnhancementsTest {
             logicBreakdown = "更新后的用法剖析内容。",
             updatedQuiz = newQuiz,
         )
-        ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
+        waitUntil {
+            viewModel.uiState.value.allCards.firstOrNull { it.id == targetCard.id }?.meaningCn == "更新后的精准释义"
+        }
 
         val updated = viewModel.uiState.value.allCards.first { it.id == targetCard.id }
         assertEquals("コード・設計", updated.category)

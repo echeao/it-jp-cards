@@ -157,11 +157,12 @@ class OfflineCardRepositoryTest {
             assertTrue("correctIndex 必须在 0..2: ${card.targetTerm}", card.quiz.correctIndex in 0..2)
         }
 
+        // 与 V2 1,000 词库四大场景精确 250×4 规划保持一致
         val expectedCategories = mapOf(
-            "仕様書読解" to 249,
-            "コードコメント・設計書" to 259,
-            "障害報告・原因分析" to 240,
-            "Teams 仕様確認" to 252,
+            "仕様書読解" to 250,
+            "コードコメント・設計書" to 250,
+            "障害報告・原因分析" to 250,
+            "Teams 仕様確認" to 250,
         )
         val actualByCategory = builtIn.groupingBy { it.category }.eachCount()
         assertEquals("四大场景分布应与 1,000 词规划精确一致", expectedCategories, actualByCategory)

@@ -134,6 +134,8 @@ fun SettingsScreen(
     onSelectGeminiTtsVoice: (GeminiTtsVoice) -> Unit,
     onTestTtsVoice: () -> Unit,
     onClearTtsAudioCache: () -> Unit,
+    onImportAudioPackUri: (Uri) -> Unit = {},
+    onClearImportedAudioPack: () -> Unit = {},
     onOpenSystemTtsSettings: () -> Unit,
     onSetReminderEnabled: (Boolean) -> Unit,
     onSetReminderTime: (hour: Int, minute: Int) -> Unit,
@@ -228,6 +230,14 @@ fun SettingsScreen(
     ) { uri ->
         if (uri != null) {
             onImportOfflineDeckUri(uri)
+        }
+    }
+
+    val importAudioPackLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument(),
+    ) { uri ->
+        if (uri != null) {
+            onImportAudioPackUri(uri)
         }
     }
 
@@ -372,6 +382,24 @@ fun SettingsScreen(
                         onSelectGeminiTtsVoice = onSelectGeminiTtsVoice,
                         onTestTtsVoice = onTestTtsVoice,
                         onOpenAiConfig = { activeSheet = SettingsModalSheet.AI_CONFIG },
+                        onImportAudioPackClick = {
+                            runCatching {
+                                importAudioPackLauncher.launch(
+                                    arrayOf(
+                                        "application/zip",
+                                        "application/x-zip-compressed",
+                                        "application/octet-stream",
+                                        "*/*",
+                                    ),
+                                )
+                            }.onFailure {
+                                onSystemPickerUnavailable()
+                            }
+                        },
+                        onRequestClearImportedAudioPack = {
+                            activeSheet = null
+                            activeDangerDialog = SettingsDangerDialog.CLEAR_IMPORTED_AUDIO_PACK
+                        },
                         onRequestClearTtsCache = {
                             activeSheet = null
                             activeDangerDialog = SettingsDangerDialog.CLEAR_TTS_CACHE
@@ -508,6 +536,10 @@ fun SettingsScreen(
             activeDangerDialog = null
             onClearTtsAudioCache()
         },
+        onConfirmClearImportedAudioPack = {
+            activeDangerDialog = null
+            onClearImportedAudioPack()
+        },
         onConfirmClearApiKey = {
             activeDangerDialog = null
             onSaveApiConfig("", modelDraft)
@@ -565,7 +597,7 @@ private fun SettingsHomeContent(
         themeSystemShortLabel = stringResource(R.string.theme_mode_system_short),
         languageLabel = stringResource(uiState.appLanguage.segmentLabelRes()),
     )
-    val voicePrimaryLabel = if (ttsStatus.bundledAudioCount > 0) {
+    val voicePrimaryLabel = if (ttsStatus.importedAudioCount > 0 || ttsStatus.bundledAudioCount > 0) {
         stringResource(R.string.settings_voice_builtin_offline)
     } else {
         ttsStatus.fallbackEngineBadge

@@ -1094,4 +1094,20 @@
     <string name="toast_precache_paused_offline">通信が切断されたため一時停止しました（新規 %1$d 件は保存済み）</string>
     <string name="toast_precache_paused_rate_limit">Gemini API の上限（429）に達したため一時停止しました（%1$d 件保存済・後から再開可能）</string>
     <string name="toast_precache_paused_error">連続エラーのため一時停止しました（新規 %1$d 件は保存済み）</string>
+    <!-- オフライン音声パック一括インポート -->
+    <string name="tts_source_imported_pack">オフライン音声パック</string>
+    <string name="tts_toast_audio_pack_imported">オフライン音声を %1$d 件インポートしました（合計 %2$d 件）</string>
+    <string name="tts_toast_audio_pack_empty">ZIP 内に有効な b_*.m4a / .mp3 音声ファイルが見つかりません</string>
+    <string name="tts_toast_audio_pack_import_failed">音声パックのインポートに失敗しました：%1$s</string>
+    <string name="tts_toast_audio_pack_cleared">インポート済み音声パックを %1$d 件削除しました</string>
+    <string name="tts_toast_audio_pack_none_to_clear">インポート済みの音声パックはありません</string>
+    <string name="settings_voice_audio_pack_section">オフライン音声パック（.zip）</string>
+    <string name="settings_voice_import_pack_title">音声パックを一括インポート（.zip）</string>
+    <string name="settings_voice_import_pack_empty">未インポート</string>
+    <string name="settings_voice_import_pack_summary">%1$d 件 · %2$s</string>
+    <string name="settings_voice_clear_pack_title">インポート済み音声パックを削除</string>
+    <string name="dialog_clear_audio_pack_title">インポート済み音声パックを削除しますか？</string>
+    <string name="dialog_clear_audio_pack_desc">ZIP から取り込んだオフライン音声を端末から削除します。学習済みカードやお気に入りには影響しません。</string>
+    <string name="dialog_clear_audio_pack_impact_1">端末内のオフライン音声 %1$d 件を削除</string>
+    <string name="dialog_clear_audio_pack_impact_2">削除後はオンライン TTS に自動切替され、いつでも ZIP を再インポートできます</string>
 </resources>
