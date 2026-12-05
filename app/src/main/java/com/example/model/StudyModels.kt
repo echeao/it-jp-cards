@@ -582,46 +582,6 @@ data class RegeneratedCardContent(
     val quiz: CardQuiz,
 )
 
-/**
- * 5 个后增 N2-N1 专题包的离线语音覆盖统计（方案 B：按需预缓 Gemini 真人语音）。
- */
-data class TopicAudioPackSummary(
-    val packId: String,
-    val assetFileName: String,
-    val cardCount: Int,
-    val totalClips: Int,
-    val bundledClips: Int,
-    val cachedGeminiClips: Int,
-) {
-    val coveredClips: Int
-        get() = (bundledClips + cachedGeminiClips).coerceAtMost(totalClips)
-
-    val missingClips: Int
-        get() = (totalClips - coveredClips).coerceAtLeast(0)
-
-    val coverageRatio: Float
-        get() = if (totalClips > 0) (coveredClips.toFloat() / totalClips.toFloat()).coerceIn(0f, 1f) else 1f
-
-    val isFullyCovered: Boolean
-        get() = totalClips > 0 && missingClips == 0
-}
-
-/**
- * 单个专题包正在执行按需 Gemini TTS 预缓时的实时进度。
- */
-data class AudioPackPrecacheProgress(
-    val packId: String,
-    val completedClips: Int,
-    val totalClips: Int,
-    val newlyCachedClips: Int = 0,
-    val skippedAlreadyCovered: Int = 0,
-    val currentTerm: String = "",
-    val isCancelling: Boolean = false,
-) {
-    val progressFraction: Float
-        get() = if (totalClips > 0) (completedClips.toFloat() / totalClips.toFloat()).coerceIn(0f, 1f) else 0f
-}
-
 object ExpansionTopicPackIds {
     const val SRE_INCIDENT_SECURITY = "pack_01_sre_incident_security"
     const val KATAKANA_TRAPS = "pack_02_it_katakana_traps"

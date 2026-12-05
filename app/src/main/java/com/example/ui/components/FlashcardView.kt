@@ -81,6 +81,7 @@ import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.model.ReadingFontScale
 import com.example.model.StudyCard
+import com.example.tts.LocalAudioFeedback
 import com.example.ui.theme.AppMotion
 import com.example.ui.theme.JetBrainsMonoFontFamily
 import com.example.ui.theme.LocalReducedMotion
@@ -454,18 +455,33 @@ fun FlashcardView(
                                 )
                             }
                         }
-                        Spacer(modifier = Modifier.width(10.dp))
-                        TtsSpeakerButton(
-                            isSpeaking = isTermSpeaking,
-                            contentDescription = stringResource(R.string.cd_speak_term),
-                            containerColor = surfaceColor.copy(alpha = if (isDarkSurface) 0.72f else 0.90f),
-                            contentColor = scenarioColors.accent,
-                            borderColor = scenarioColors.accent.copy(alpha = 0.28f),
-                            activeAccentColor = scenarioColors.accent,
-                            compact = isCompactHeight,
-                            onClick = { onSpeakJapanese(card.targetTerm) },
-                            modifier = Modifier.testTag("speak_term_button"),
-                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        val audioFeedback = LocalAudioFeedback.current
+                        val termOfflineReady = remember(card.targetTerm, audioFeedback) {
+                            audioFeedback.isOfflineReady(card.targetTerm)
+                        }
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            AudioSourceMicroPill(
+                                targetText = card.targetTerm,
+                                isSpeaking = isTermSpeaking,
+                                modifier = Modifier.testTag("term_audio_source_badge"),
+                            )
+                            TtsSpeakerButton(
+                                isSpeaking = isTermSpeaking,
+                                contentDescription = stringResource(R.string.cd_speak_term),
+                                containerColor = surfaceColor.copy(alpha = if (isDarkSurface) 0.72f else 0.90f),
+                                contentColor = scenarioColors.accent,
+                                borderColor = scenarioColors.accent.copy(alpha = 0.28f),
+                                activeAccentColor = scenarioColors.accent,
+                                compact = isCompactHeight,
+                                needsOnlineSynthesis = !termOfflineReady,
+                                onClick = { onSpeakJapanese(card.targetTerm) },
+                                modifier = Modifier.testTag("speak_term_button"),
+                            )
+                        }
                     }
 
                     val meaningStyle = if (isCompactHeight) {

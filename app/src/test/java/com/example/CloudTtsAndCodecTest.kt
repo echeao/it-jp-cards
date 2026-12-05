@@ -168,7 +168,7 @@ class CloudTtsAndCodecTest {
             val noKeyStatus = manager.engineStatus.value
             assertTrue("即使手机无日语系统 TTS，整体发音仍应保持可用", noKeyStatus.isJapaneseAvailable)
             assertTrue("默认测试环境无本机日语系统 TTS", !noKeyStatus.isSystemJapaneseAvailable)
-            assertEquals("免 Key 云端", noKeyStatus.fallbackEngineBadge)
+            assertEquals("Google 免费", noKeyStatus.fallbackEngineBadge)
 
             // 2. 配置 Gemini API Key 后 -> 补充引擎清晰切换为对应 Gemini 音色
             manager.updatePreferences(
@@ -191,7 +191,7 @@ class CloudTtsAndCodecTest {
                 apiKey = "AIza-test-key",
                 isOnline = true,
             )
-            assertEquals("免 Key 云端", manager.engineStatus.value.fallbackEngineBadge)
+            assertEquals("Google 免费", manager.engineStatus.value.fallbackEngineBadge)
         } finally {
             manager.shutdown()
         }

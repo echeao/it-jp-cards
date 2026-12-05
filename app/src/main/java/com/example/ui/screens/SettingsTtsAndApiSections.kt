@@ -13,7 +13,9 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -23,6 +25,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
@@ -321,7 +324,14 @@ internal fun SettingsVoiceSheetContent(
         },
         modifier = Modifier.testTag("voice_sheet_content"),
     ) {
-        // Concise active source summary strip (zero explanatory walls)
+        // Two-tier Routing Priority Card (clear #1 Offline Pack -> #2 New-Word Fallback)
+        val totalOfflinePackCount = ttsStatus.importedAudioCount + ttsStatus.bundledAudioCount
+        val packSizeLabel = if (ttsStatus.importedAudioCount > 0) {
+            val mb = ttsStatus.importedAudioBytes / (1024.0 * 1024.0)
+            String.format(java.util.Locale.US, "%.1f MB", mb.coerceAtLeast(0.1))
+        } else {
+            null
+        }
         Surface(
             shape = RoundedCornerShape(14.dp),
             color = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -331,41 +341,123 @@ internal fun SettingsVoiceSheetContent(
             ),
             modifier = Modifier.fillMaxWidth(),
         ) {
-            Row(
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 14.dp, vertical = 10.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
+                    .padding(horizontal = 14.dp, vertical = 11.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                val totalOfflinePackCount = ttsStatus.importedAudioCount + ttsStatus.bundledAudioCount
-                if (totalOfflinePackCount > 0) {
-                    val bundledText = stringResource(R.string.settings_voice_bundled_strip, totalOfflinePackCount)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(6.dp)
+                                .clip(CircleShape)
+                                .background(
+                                    if (totalOfflinePackCount > 0) {
+                                        MaterialTheme.colorScheme.secondary
+                                    } else {
+                                        MaterialTheme.colorScheme.outlineVariant
+                                    },
+                                ),
+                        )
+                        Text(
+                            text = stringResource(R.string.settings_voice_route_primary_label),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    val primaryValueText = if (totalOfflinePackCount > 0) {
+                        if (packSizeLabel != null) {
+                            stringResource(
+                                R.string.settings_voice_import_pack_summary,
+                                totalOfflinePackCount,
+                                packSizeLabel,
+                            )
+                        } else {
+                            stringResource(R.string.settings_voice_bundled_strip, totalOfflinePackCount)
+                        }
+                    } else {
+                        stringResource(R.string.settings_voice_route_primary_empty)
+                    }
                     Text(
-                        text = remember(bundledText) { formatMixedMonoText(bundledText, monoFontSize = 11.5.sp) },
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.secondary,
+                        text = remember(primaryValueText) { formatMixedMonoText(primaryValueText, monoFontSize = 11.5.sp) },
+                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium),
+                        color = if (totalOfflinePackCount > 0) {
+                            MaterialTheme.colorScheme.secondary
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f)
+                        },
                         maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.testTag("bundled_audio_pack_status"),
                     )
                 }
-                val fallbackStripText = if (isTestingSample && !ttsStatus.lastPlayedSourceLabel.isNullOrBlank()) {
-                    stringResource(R.string.settings_voice_playing_strip, ttsStatus.lastPlayedSourceLabel)
-                } else {
-                    stringResource(R.string.settings_voice_fallback_strip, ttsStatus.fallbackEngineBadge)
-                }
-                Text(
-                    text = remember(fallbackStripText) { formatMixedMonoText(fallbackStripText, monoFontSize = 11.5.sp) },
-                    style = MaterialTheme.typography.labelMedium,
-                    color = if (isTestingSample) {
-                        MaterialTheme.colorScheme.primary
+
+                SettingsInsetDivider(insetStart = false)
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(6.dp)
+                                .clip(CircleShape)
+                                .background(
+                                    if (isTestingSample) {
+                                        MaterialTheme.colorScheme.primary
+                                    } else {
+                                        MaterialTheme.colorScheme.primary.copy(alpha = 0.65f)
+                                    },
+                                ),
+                        )
+                        Text(
+                            text = stringResource(
+                                if (isTestingSample) {
+                                    R.string.settings_voice_route_testing_label
+                                } else {
+                                    R.string.settings_voice_route_fallback_label
+                                },
+                            ),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = if (isTestingSample) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            },
+                        )
+                    }
+                    val fallbackStripText = if (isTestingSample && !ttsStatus.lastPlayedSourceLabel.isNullOrBlank()) {
+                        ttsStatus.lastPlayedSourceLabel
                     } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant
-                    },
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.testTag("active_fallback_tts_status"),
-                )
+                        ttsStatus.fallbackEngineBadge
+                    }
+                    Text(
+                        text = remember(fallbackStripText) { formatMixedMonoText(fallbackStripText, monoFontSize = 11.5.sp) },
+                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium),
+                        color = if (isTestingSample) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.onSurface
+                        },
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.testTag("active_fallback_tts_status"),
+                    )
+                }
             }
         }
 
@@ -458,6 +550,21 @@ internal fun SettingsVoiceSheetContent(
                 tagFor = { "tts_mode_${it.name.lowercase()}" },
                 onSelect = onSelectTtsPlaybackMode,
                 modifier = Modifier.testTag("tts_mode_segmented"),
+            )
+
+            val modeHintRes = when (effectiveMode) {
+                TtsPlaybackMode.AUTO -> if (uiState.apiKey.isNotBlank()) {
+                    R.string.settings_voice_mode_hint_gemini
+                } else {
+                    R.string.settings_voice_mode_hint_google_free
+                }
+                TtsPlaybackMode.CLOUD_FREE -> R.string.settings_voice_mode_hint_google_free
+                TtsPlaybackMode.SYSTEM_ONLY -> R.string.settings_voice_mode_hint_system
+            }
+            Text(
+                text = stringResource(modeHintRes),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.85f),
             )
 
             AnimatedVisibility(

@@ -12,7 +12,6 @@ import androidx.test.core.app.ApplicationProvider
 import com.example.data.GeminiApiClient
 import com.example.data.OfflineCardRepository
 import com.example.data.SettingsStorage
-import com.example.model.AudioPackPrecacheProgress
 import com.example.model.CardQuiz
 import com.example.model.CommuteAutoPlayConfig
 import com.example.model.CommuteAutoPlayPhase
@@ -21,10 +20,8 @@ import com.example.model.GeminiTtsVoice
 import com.example.model.RegeneratedCardContent
 import com.example.model.ResolvedAppLanguage
 import com.example.model.StudyCard
-import com.example.model.TopicAudioPackSummary
 import com.example.ui.components.CardEditorSheetContent
 import com.example.ui.components.CommuteAutoPlayControlBar
-import com.example.ui.components.TopicAudioPrecacheCard
 import com.example.ui.theme.ItJapaneseCardsTheme
 import com.example.viewmodel.StudyViewModel
 import kotlinx.coroutines.runBlocking
@@ -345,96 +342,6 @@ class BatchTwoEnhancementsTest {
         assertEquals("本番障害の切り分け結果をTeamsに共有しました。", savedExample)
         assertNotNull(savedQuiz)
         assertEquals("「切り分け結果」最常出现在以下哪种汇报中？", savedQuiz?.question)
-    }
-
-    @Test
-    fun `TopicAudioPrecacheCard displays pack list, active progress banner, and triggers precache or cancel`() {
-        var startedPackId: String? = null
-        var cancelledCount = 0
-        var refreshedCount = 0
-
-        val packs = listOf(
-            TopicAudioPackSummary(
-                packId = ExpansionTopicPackIds.SRE_INCIDENT_SECURITY,
-                assetFileName = "pack_01_sre_incident_security.json",
-                cardCount = 115,
-                totalClips = 230,
-                bundledClips = 0,
-                cachedGeminiClips = 40,
-            ),
-            TopicAudioPackSummary(
-                packId = ExpansionTopicPackIds.KATAKANA_TRAPS,
-                assetFileName = "pack_02_katakana_traps.json",
-                cardCount = 85,
-                totalClips = 170,
-                bundledClips = 0,
-                cachedGeminiClips = 170,
-            ),
-        )
-        val activeProgress = AudioPackPrecacheProgress(
-            packId = ExpansionTopicPackIds.SRE_INCIDENT_SECURITY,
-            completedClips = 12,
-            totalClips = 190,
-            currentTerm = "切り戻し",
-        )
-
-        composeTestRule.setContent {
-            ItJapaneseCardsTheme {
-                TopicAudioPrecacheCard(
-                    packs = packs,
-                    isLoadingPacks = false,
-                    activeProgress = activeProgress,
-                    geminiVoice = GeminiTtsVoice.KORE,
-                    isOnline = true,
-                    isApiConfigured = true,
-                    onRefreshCoverage = { refreshedCount++ },
-                    onStartPrecachePack = { startedPackId = it },
-                    onCancelPrecache = { cancelledCount++ },
-                )
-            }
-        }
-
-        composeTestRule.onNodeWithTag("topic_audio_precache_card").assertIsDisplayed()
-        composeTestRule.onNodeWithTag("topic_precache_active_banner").assertIsDisplayed()
-        composeTestRule.onNodeWithTag("cancel_precache_pack_button").performClick()
-        assertEquals(1, cancelledCount)
-        assertNull(startedPackId)
-        assertEquals(0, refreshedCount)
-    }
-
-    @Test
-    fun `TopicAudioPrecacheCard triggers start callback when idle`() {
-        var startedPackId: String? = null
-        val packs = listOf(
-            TopicAudioPackSummary(
-                packId = ExpansionTopicPackIds.SRE_INCIDENT_SECURITY,
-                assetFileName = "pack_01_sre_incident_security.json",
-                cardCount = 115,
-                totalClips = 230,
-                bundledClips = 0,
-                cachedGeminiClips = 10,
-            ),
-        )
-
-        composeTestRule.setContent {
-            ItJapaneseCardsTheme {
-                TopicAudioPrecacheCard(
-                    packs = packs,
-                    isLoadingPacks = false,
-                    activeProgress = null,
-                    geminiVoice = GeminiTtsVoice.KORE,
-                    isOnline = true,
-                    isApiConfigured = true,
-                    onRefreshCoverage = {},
-                    onStartPrecachePack = { startedPackId = it },
-                    onCancelPrecache = {},
-                )
-            }
-        }
-
-        composeTestRule.onNodeWithTag("precache_pack_button_${ExpansionTopicPackIds.SRE_INCIDENT_SECURITY}")
-            .performClick()
-        assertEquals(ExpansionTopicPackIds.SRE_INCIDENT_SECURITY, startedPackId)
     }
 
     private fun sampleCard(): StudyCard = StudyCard(

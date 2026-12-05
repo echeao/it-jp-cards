@@ -177,22 +177,21 @@ python3 scripts/generate_bundled_audio.py --engine edge --edge-voice ja-JP-Nanam
 - `history_stats_text`、`history_open_deck_browser_button`、`history_reset_filters_button`、`history_empty_search_all_decks_button`、`history_list`、`history_date_header_<dateKey>`
 - `history_item_<cardId>`、`speak_history_item_<cardId>`、`favorite_history_item_<cardId>`、`more_history_item_<cardId>`、`delete_history_item_<cardId>`、`history_note_preview_<cardId>`、`history_srs_footer_<cardId>`、`delete_card_confirm_dialog`、`confirm_delete_card_button`
 
-### 词库总览、全库检索与专题语音预缓（`DeckBrowserScreen.kt` & `DeckBrowserItems.kt` & `TopicAudioPrecacheSection.kt`）
+### 词库总览与全库检索（`DeckBrowserScreen.kt` & `DeckBrowserItems.kt`）
 
-- `deck_browser_back_button`、`deck_audio_precache_button`、`deck_browser_summary_text`、`deck_browser_overview_card`
+- `deck_browser_back_button`、`deck_browser_summary_text`、`deck_browser_overview_card`
 - `deck_browser_search_input`、`deck_browser_clear_search_button`、`deck_browser_match_text`
 - `deck_source_filter_all/builtin/custom/prefetch/personal`、`deck_status_filter_all/unlearned/learned`、`deck_scenario_filter_*`
 - `deck_reset_filters_inline_button`、`deck_reset_filters_button`、`deck_jump_to_ai_paste_button`
 - `deck_browser_empty_state`、`deck_browser_list`、`deck_item_<hash>`、`speak_deck_item_<hash>`、`add_deck_item_<hash>`、`favorite_deck_item_<hash>`、`remove_deck_item_<hash>`
 - `deck_preview_banner`、`deck_preview_back_button`、`deck_preview_add_today_button`、`deck_preview_add_favorite_button`、`deck_preview_remove_button`、`remove_deck_entry_dialog`、`confirm_remove_deck_entry_button`
-- **451 词专题包按需预缓（`TopicAudioPrecacheSection.kt`，复用于词库浏览器弹窗与设置维护页）**：`topic_audio_precache_card`、`topic_audio_precache_sheet`、`topic_precache_active_banner`、`refresh_topic_precache_button`、`cancel_precache_pack_button`、`precache_pack_button_<packId>`
 
 ### 设置与备份页 & 统一危险操作弹窗（`SettingsScreen.kt` & `SettingsWidgetSheet.kt` & `SettingsAiConfigSheet.kt` & `SettingsBackupSheet.kt` & `SettingsTtsAndApiSections.kt` & `SettingsDataAndReminderSections.kt` & `SettingsComponents.kt` & `DangerousActionDialog.kt`）
 
 - **设置首页**：`settings_overview_header`（单行品牌状态栏）、`settings_header_mastery_badge`（顶部掌握率徽章）、`settings_header_mastery_bar`（顶部 2.5dp 掌握进度发丝线）、`appearance_settings_card`、`appearance_settings_row`、`tts_settings_card`、`test_tts_voice_button`、`daily_reminder_card`、`reminder_time_row`、`reminder_time_text`、`daily_reminder_switch`、`widget_settings_row`、`api_config_expand_row`、`open_deck_browser_button`、`backup_sheet_row`、`advanced_maintenance_row`
 - **底部弹窗（ModalBottomSheet）**：
   - 显示与语言（原外观与字号）：`appearance_sheet_content`、`app_language_segmented`、`app_language_system/zh/ja`、`theme_mode_segmented`、`theme_mode_system/light/dark`、`font_scale_segmented`、`font_scale_standard/large`
-  - 日语语音：`voice_sheet_content`、`sheet_test_tts_voice_button`、`bundled_audio_pack_status`、`active_fallback_tts_status`、`tts_speed_segmented`、`tts_speed_slow/natural/native`、`tts_mode_segmented`、`tts_mode_auto/cloud_free/system_only`、`gemini_tts_voice_dropdown`、`tts_voice_dropdown`、`sheet_clear_tts_cache_button`、`open_tts_system_settings_button`
+  - 日语语音：`voice_sheet_content`、`sheet_test_tts_voice_button`、`bundled_audio_pack_status`、`active_fallback_tts_status`、`term_audio_source_badge`、`example_audio_source_badge`、`tts_speed_segmented`、`tts_speed_slow/natural/native`、`tts_mode_segmented`、`tts_mode_auto/cloud_free/system_only`、`gemini_tts_voice_dropdown`、`tts_voice_dropdown`、`sheet_clear_tts_cache_button`、`open_tts_system_settings_button`
   - 桌面小部件（`SettingsWidgetSheet.kt`）：`widget_config_sheet`、`widget_live_preview_card`、`widget_sheet_status_text`、`widget_feed_segmented`、`widget_feed_smart_priority/due_only/favorites_only/mistakes_only`、`widget_style_segmented`、`widget_style_stationery/hyper_glass/high_contrast`、`widget_toggle_recall`、`widget_toggle_kana`、`widget_toggle_auto_rotate`、`widget_pin_to_home_button`、`widget_manual_guide_box`
   - Gemini AI（`SettingsAiConfigSheet.kt`）：`ai_config_sheet_content`、`api_key_input`、`toggle_api_key_visibility_button`、`live_models_synced_badge`、`fetch_live_models_button`、`model_dropdown`、`model_option_<modelId>`、`model_option_custom`、`custom_model_input`、`ai_quota_summary_card`、`ai_quota_remaining_text`、`ai_quota_edit_toggle_button`、`ai_quota_editor_panel`、`ai_quota_preset_<20|50|100|250>`、`ai_quota_custom_limit_input`、`ai_quota_apply_limit_button`、`ai_quota_reset_used_button`、`ai_quota_restore_default_button`、`save_settings_button`
   - 备份与同步（`SettingsBackupSheet.kt`）：`backup_sheet_content`、`folder_sync_section_card`、`folder_sync_status_badge`、`folder_sync_status_text`、`bind_sync_folder_button`、`folder_sync_path_text`、`folder_sync_last_time_text`、`folder_sync_warning_banner`、`folder_auto_sync_switch`、`rebind_sync_folder_button`、`sync_folder_now_button`、`change_sync_folder_button`、`unbind_sync_folder_button`、`export_json_button`、`import_json_button`

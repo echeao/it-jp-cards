@@ -2,9 +2,7 @@ package com.example
 
 import com.example.model.CardQuiz
 import com.example.model.CommuteAutoPlayConfig
-import com.example.model.ExpansionTopicPackIds
 import com.example.model.StudyCard
-import com.example.model.TopicAudioPackSummary
 import com.example.ui.components.resolveInitialAutoPlayPageIndex
 import com.example.ui.components.resolveNextAutoPlayPageIndex
 import org.junit.Assert.assertEquals
@@ -91,29 +89,4 @@ class BatchTwoLogicUnitTest {
         assertEquals(2, CommuteAutoPlayConfig(repeatPerCard = 5).safeRepeatPerCard)
     }
 
-    @Test
-    fun `TopicAudioPackSummary computes coveredClips, missingClips, ratio, and completion flag`() {
-        val partial = TopicAudioPackSummary(
-            packId = ExpansionTopicPackIds.SRE_INCIDENT_SECURITY,
-            assetFileName = "pack_01_sre_incident_security_115.json",
-            cardCount = 115,
-            totalClips = 230,
-            bundledClips = 12,
-            cachedGeminiClips = 103,
-        )
-        assertEquals(115, partial.coveredClips)
-        assertEquals(115, partial.missingClips)
-        assertEquals(0.5f, partial.coverageRatio, 0.001f)
-        assertFalse(partial.isFullyCovered)
-
-        val complete = partial.copy(bundledClips = 30, cachedGeminiClips = 200)
-        assertEquals(230, complete.coveredClips)
-        assertEquals(0, complete.missingClips)
-        assertEquals(1f, complete.coverageRatio, 0.001f)
-        assertTrue(complete.isFullyCovered)
-
-        val empty = partial.copy(totalClips = 0, bundledClips = 0, cachedGeminiClips = 0)
-        assertEquals(1f, empty.coverageRatio, 0.001f)
-        assertFalse(empty.isFullyCovered)
-    }
 }

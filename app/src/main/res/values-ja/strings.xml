@@ -82,7 +82,7 @@
     <string name="tts_speed_native">ネイティブ</string>
 
     <string name="tts_mode_auto">AI音声優先</string>
-    <string name="tts_mode_cloud_free">無料クラウド</string>
+    <string name="tts_mode_cloud_free">Google 無料</string>
     <string name="tts_mode_system_only">端末音声のみ</string>
 
     <string name="gemini_voice_kore">Kore · 明瞭で自然な女性音声（推奨）</string>
@@ -434,7 +434,7 @@
     <string name="tts_source_bundled">内蔵オフライン音声</string>
     <string name="tts_source_gemini_cache">Gemini AIキャッシュ（%1$s）</string>
     <string name="tts_source_gemini_live">Gemini AI音声（%1$s）</string>
-    <string name="tts_source_google_free">Google 無料クラウド日本語</string>
+    <string name="tts_source_google_free">Google 無料クラウド</string>
     <string name="tts_source_system_voice">端末日本語エンジン · %1$s</string>
     <string name="tts_source_system_default">端末日本語エンジン</string>
     <string name="tts_voice_quality_high">高音質</string>
@@ -584,7 +584,7 @@
     <string name="tts_fallback_free_auto">APIキー未設定のため無料クラウドでリアルタイム再生（非キャッシュ）</string>
     <string name="tts_fallback_free_mode">無料の標準東京音でリアルタイム再生（キャッシュ消費なし）</string>
     <string name="tts_fallback_system_mode">端末の日本語音声パックでオフライン再生</string>
-    <string name="tts_fallback_badge_free">無料クラウド</string>
+    <string name="tts_fallback_badge_free">Google 無料</string>
     <string name="tts_fallback_badge_system">端末日本語</string>
     <string name="tts_voice_google_female_a">Google 日本語 自然女性 A</string>
     <string name="tts_voice_google_male">Google 日本語 自然男性</string>
@@ -660,7 +660,7 @@
     <string name="settings_status_no_key">キー未設定</string>
     <string name="settings_status_online">オンライン</string>
     <string name="settings_status_offline">オフライン</string>
-    <string name="settings_voice_builtin_offline">内蔵オフライン</string>
+    <string name="settings_voice_builtin_offline">オフライン音声</string>
     <string name="settings_voice_testing">試聴中</string>
     <string name="settings_row_ai_engine">Gemini AI エンジン</string>
     <string name="settings_ai_row_value">%1$s · %2$d/%3$d</string>
@@ -684,10 +684,10 @@
     <string name="settings_voice_playing_strip">再生中 · %1$s</string>
     <string name="settings_voice_fallback_strip">新語補完 · %1$s</string>
     <string name="settings_voice_fallback_engine_section">新語補完エンジン</string>
-    <string name="settings_voice_mode_auto_short">AI 音声</string>
+    <string name="settings_voice_mode_auto_short">Gemini AI</string>
     <string name="settings_voice_mode_system_short">端末音声</string>
     <string name="settings_voice_gemini_dropdown_label">Gemini 音声</string>
-    <string name="settings_voice_no_key_cta">キー未設定（無料クラウド使用中）· 設定へ →</string>
+    <string name="settings_voice_no_key_cta">キー未設定（Google 無料使用中）· 設定へ →</string>
     <string name="settings_voice_system_dropdown_label">端末の日本語音声</string>
     <string name="settings_voice_smart_pick_with_badge">自動選択（%1$s）</string>
     <string name="settings_voice_clear_ai_cache_title">AI 音声キャッシュを削除</string>
@@ -721,7 +721,7 @@
     <string name="settings_maint_tile_builtin">内蔵/%1$d</string>
     <string name="settings_maint_tile_custom">カスタム/%1$d</string>
     <string name="settings_maint_tile_prefetch">AI 先読み</string>
-    <string name="settings_maint_prefetch_row">AI カードを先読み</string>
+    <string name="settings_maint_prefetch_row">オフライン新語プール（カード先読み）</string>
     <string name="settings_maint_need_key">要キー</string>
     <string name="settings_maint_prefetching">先読み中</string>
     <string name="settings_maint_prefetch_5">5 枚先読み</string>
@@ -1102,12 +1102,25 @@
     <string name="tts_toast_audio_pack_cleared">インポート済み音声パックを %1$d 件削除しました</string>
     <string name="tts_toast_audio_pack_none_to_clear">インポート済みの音声パックはありません</string>
     <string name="settings_voice_audio_pack_section">オフライン音声パック（.zip）</string>
-    <string name="settings_voice_import_pack_title">音声パックを一括インポート（.zip）</string>
-    <string name="settings_voice_import_pack_empty">未インポート</string>
+    <string name="settings_voice_import_pack_title">音声パックをインポート</string>
+    <string name="settings_voice_import_pack_empty">.zip を選択</string>
     <string name="settings_voice_import_pack_summary">%1$d 件 · %2$s</string>
     <string name="settings_voice_clear_pack_title">インポート済み音声パックを削除</string>
     <string name="dialog_clear_audio_pack_title">インポート済み音声パックを削除しますか？</string>
     <string name="dialog_clear_audio_pack_desc">ZIP から取り込んだオフライン音声を端末から削除します。学習済みカードやお気に入りには影響しません。</string>
     <string name="dialog_clear_audio_pack_impact_1">端末内のオフライン音声 %1$d 件を削除</string>
     <string name="dialog_clear_audio_pack_impact_2">削除後はオンライン TTS に自動切替され、いつでも ZIP を再インポートできます</string>
+    <string name="settings_voice_route_primary_label">1. 優先オフライン</string>
+    <string name="settings_voice_route_primary_empty">音声パック未導入</string>
+    <string name="settings_voice_route_fallback_label">2. 新語フォールバック</string>
+    <string name="settings_voice_route_testing_label">試聴中</string>
+    <string name="settings_voice_mode_hint_gemini">未収録の新語は初回のみ Gemini で合成し永続オフライン保存します</string>
+    <string name="settings_voice_mode_hint_google_free">未収録の新語は Google 無料クラウドでリアルタイム再生します（非保存）</string>
+    <string name="settings_voice_mode_hint_system">未収録の新語は端末の日本語音声パックでオフライン再生します</string>
+    <string name="tts_badge_short_imported">オフライン</string>
+    <string name="tts_badge_short_bundled">内蔵音声</string>
+    <string name="tts_badge_short_gemini_cache">Gemini 保存済</string>
+    <string name="tts_badge_short_gemini_live">Gemini AI</string>
+    <string name="tts_badge_short_google_free">Google 無料</string>
+    <string name="tts_badge_short_system">端末 TTS</string>
 </resources>

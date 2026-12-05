@@ -162,9 +162,6 @@ fun SettingsScreen(
     onSetWidgetShowKana: (Boolean) -> Unit = {},
     onSetWidgetAutoRotateEnabled: (Boolean) -> Unit = {},
     onRequestPinWidget: () -> Unit = {},
-    onRefreshTopicAudioCoverage: () -> Unit = {},
-    onStartTopicPackAudioPrecache: (String) -> Unit = {},
-    onCancelTopicPackAudioPrecache: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -318,9 +315,6 @@ fun SettingsScreen(
                     onRequestClearAllCards = {
                         activeDangerDialog = SettingsDangerDialog.CLEAR_ALL_CARDS
                     },
-                    onRefreshTopicAudioCoverage = onRefreshTopicAudioCoverage,
-                    onStartTopicPackAudioPrecache = onStartTopicPackAudioPrecache,
-                    onCancelTopicPackAudioPrecache = onCancelTopicPackAudioPrecache,
                 )
             } else {
                 SettingsHomeContent(

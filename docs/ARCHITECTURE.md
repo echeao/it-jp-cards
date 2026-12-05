@@ -32,9 +32,9 @@ app/src/main/
 └── java/com/example/
     ├── MainActivity.kt                  # 单 Activity 入口（singleTop + configChanges="uiMode"，接入 LauncherShortcutsManager 统一处理桌面小组件卡片深链、长按图标 3 项快捷方式、每日提醒到期直达以及外部 ACTION_SEND 文本/图片与 ACTION_PROCESS_TEXT 划词入口、监听 pinSuccessEvents 与 ON_RESUME 小组件写卡双端同步）、根部统一挂载 CardEditorBottomSheet（editingCardId）与 TTS 缓存变化自动刷新专题覆盖率、首帧前主题对齐 Edge-to-Edge/WindowBackground、OnPreDrawListener（350ms 超时兜底）冷启动 Splash 轻停留、同步首值主题/语言 CompositionLocalProvider 无重建热切换、无顶栏 Scaffold + 顶层 StationeryToastHost、零残影底栏穿透过渡、TTS 生命周期、BackHandler
     ├── model/
-    │   └── StudyModels.kt               # 全应用不可变数据模型与枚举（StudyCard 含 SRS/个人备注/updatedAtMillis、CommuteAutoPlayConfig/CommuteAutoPlayPhase 通勤盲听配置与相位、RegeneratedCardContent 单卡重生成载荷、TopicAudioPackSummary/AudioPackPrecacheProgress/ExpansionTopicPackIds 方案 B 专题预缓模型、ScenarioMasteryStat/ForecastDueDayStat/LearningInsightsSnapshot 学习洞察快照、FolderSyncStatus/SyncableSettings 含 reminderSkipWhenCompleted、WidgetFeedMode/WidgetVisualStyle、AppLanguage/ResolvedAppLanguage、HistoryFilter 含 DUE/MISTAKES、GeminiModelOptions 官方预设/自定义清洗与四档动态批量配置 GeminiModelBatchProfile）
+    │   └── StudyModels.kt               # 全应用不可变数据模型与枚举（StudyCard 含 SRS/个人备注/updatedAtMillis、CommuteAutoPlayConfig/CommuteAutoPlayPhase 通勤盲听配置与相位、RegeneratedCardContent 单卡重生成载荷、ExpansionTopicPackIds 专题资产索引、ScenarioMasteryStat/ForecastDueDayStat/LearningInsightsSnapshot 学习洞察快照、FolderSyncStatus/SyncableSettings 含 reminderSkipWhenCompleted、WidgetFeedMode/WidgetVisualStyle、AppLanguage/ResolvedAppLanguage、HistoryFilter 含 DUE/MISTAKES、GeminiModelOptions 官方预设/自定义清洗与四档动态批量配置 GeminiModelBatchProfile）
     ├── viewmodel/
-    │   ├── StudyUiState.kt              # 主 UI 状态快照（含今日卡片位置记忆、commuteAutoPlayConfig、isRegeneratingCardExample、topicAudioPacks/isLoadingTopicAudioPacks/audioPackPrecache、isGeneratingFromImage、reminderSkipWhenCompleted、预计算 learningInsights、离线抽卡/小组件弹窗一次性触发版本、活跃小组件数、5 项本机小组件配置）与一次性 Snackbar 事件定义
+    │   ├── StudyUiState.kt              # 主 UI 状态快照（含今日卡片位置记忆、commuteAutoPlayConfig、isRegeneratingCardExample、isGeneratingFromImage、reminderSkipWhenCompleted、预计算 learningInsights、离线抽卡/小组件弹窗一次性触发版本、活跃小组件数、5 项本机小组件配置）与一次性 Snackbar 事件定义
     │   ├── StudyCardOperations.kt       # 卡片排序、5+溢流批量去重分流、统计、SRS 艾宾浩斯排期（1→3→7→14→30→60 天 + computeSoftBackoffReviewCount 柔和阶梯降级）、学习洞察聚合（computeLearningInsights）与筛选纯逻辑
     │   └── StudyViewModel.kt            # 核心状态容器（cardPersistMutex 原子合并落盘 + 后台小组件变更序号同步 syncExternalWidgetMutationsIfNeeded + folderSyncMutex SAF 文件夹自动防抖同步与智能合并 + 外部分享/划词/相册识图制卡 + 闪卡原地微调 updateCardContent 与 AI 单卡重生成 regenerateCardExampleWithAi + 451 词专题包覆盖率刷新与可取消批量预缓 startTopicPackAudioPrecache/cancelTopicPackAudioPrecache + 通勤盲听偏好持久化 + 提醒达标免打扰与到期直达深链 + 长按快捷方式入口 + 小组件配置持久化 + 5+溢流缓冲路由 + 原文解析待审状态机 + 多语言 localizedContext 文案解析 + 桌面小组件同步刷新 + Snackbar SharedFlow），驱动全部业务流
     ├── data/
@@ -104,7 +104,6 @@ app/src/main/
             ├── ParsedCardsReviewSheet.kt# 原文/截屏自主精解「先审后存」全双语底部弹窗（默认全选、原地展开详情、重复徽标、TTS 试听与吸底收藏/入库控制）
             ├── CommuteAutoPlayBar.kt    # 通勤盲听自动连播开关按钮（CommuteAutoPlayToggleButton）、悬浮迷你控制条（CommuteAutoPlayControlBar）、协调器（CommuteAutoPlayCoordinatorEffect）与纯函数选页/循环算法
             ├── CardEditorSheet.kt       # 闪卡原地微调编辑 + AI 单卡重生成例句/剖析/自测底部弹窗（CardEditorBottomSheet / CardEditorSheetContent）
-            ├── TopicAudioPrecacheSection.kt # 方案 B：5 个 N2–N1 专题包（451 词）离线语音覆盖率与一键按需预缓 Gemini 真人音频卡片与底部弹窗（TopicAudioPrecacheCard / TopicAudioPrecacheBottomSheet）
             └── ShimmerFlashcard.kt      # 生成卡片/解析原文/识别图片时的 24dp 极细描边文具 Shimmer 骨架加载卡片（区分 isPasteAnalysis 与 isImageAnalysis 提示）
 
 scripts/

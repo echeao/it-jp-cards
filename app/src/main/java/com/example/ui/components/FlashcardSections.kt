@@ -85,8 +85,12 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.isSpecified
+import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.model.StudyCard
+import com.example.tts.AudioSourceKind
+import com.example.tts.LocalAudioFeedback
+import kotlinx.coroutines.delay
 import com.example.ui.theme.AppMotion
 import com.example.ui.theme.LocalReducedMotion
 import com.example.ui.theme.ScenarioColorTokens
@@ -133,17 +137,32 @@ internal fun FlashcardExampleSection(
                         modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.5.dp),
                     )
                 }
-                TtsSpeakerButton(
-                    isSpeaking = isExampleSpeaking,
-                    contentDescription = stringResource(R.string.cd_speak_example),
-                    containerColor = surfaceColor,
-                    contentColor = MaterialTheme.colorScheme.primary,
-                    borderColor = outlineVariant.copy(alpha = 0.6f),
-                    activeAccentColor = MaterialTheme.colorScheme.primary,
-                    compact = true,
-                    onClick = onSpeakExample,
-                    modifier = Modifier.testTag("speak_example_button"),
-                )
+                val audioFeedback = LocalAudioFeedback.current
+                val exampleOfflineReady = remember(card.exampleSentence, audioFeedback) {
+                    audioFeedback.isOfflineReady(card.exampleSentence)
+                }
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    AudioSourceMicroPill(
+                        targetText = card.exampleSentence,
+                        isSpeaking = isExampleSpeaking,
+                        modifier = Modifier.testTag("example_audio_source_badge"),
+                    )
+                    TtsSpeakerButton(
+                        isSpeaking = isExampleSpeaking,
+                        contentDescription = stringResource(R.string.cd_speak_example),
+                        containerColor = surfaceColor,
+                        contentColor = MaterialTheme.colorScheme.primary,
+                        borderColor = outlineVariant.copy(alpha = 0.6f),
+                        activeAccentColor = MaterialTheme.colorScheme.primary,
+                        compact = true,
+                        needsOnlineSynthesis = !exampleOfflineReady,
+                        onClick = onSpeakExample,
+                        modifier = Modifier.testTag("speak_example_button"),
+                    )
+                }
             }
 
             FuriganaText(
@@ -933,6 +952,85 @@ internal fun FlashcardMasteredToggleButton(
 }
 
 @Composable
+internal fun AudioSourceMicroPill(
+    targetText: String,
+    isSpeaking: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    val audioFeedback = LocalAudioFeedback.current
+    val trimmed = targetText.trim()
+    val matchesLastPlayed = trimmed.isNotEmpty() && audioFeedback.lastPlayedText == trimmed
+    var visible by remember(trimmed) { mutableStateOf(false) }
+
+    LaunchedEffect(isSpeaking, matchesLastPlayed, audioFeedback.lastPlayedSourceKind) {
+        if (isSpeaking && audioFeedback.lastPlayedSourceKind != null) {
+            visible = true
+        } else if (!isSpeaking && matchesLastPlayed && audioFeedback.lastPlayedSourceKind != null) {
+            visible = true
+            delay(2_200L)
+            visible = false
+        } else {
+            visible = false
+        }
+    }
+
+    val badgeLabel = when (audioFeedback.lastPlayedSourceKind) {
+        AudioSourceKind.IMPORTED_PACK -> stringResource(R.string.tts_badge_short_imported)
+        AudioSourceKind.BUNDLED_PACK -> stringResource(R.string.tts_badge_short_bundled)
+        AudioSourceKind.GEMINI_CACHE -> stringResource(R.string.tts_badge_short_gemini_cache)
+        AudioSourceKind.GEMINI_LIVE -> stringResource(R.string.tts_badge_short_gemini_live)
+        AudioSourceKind.GOOGLE_FREE -> stringResource(R.string.tts_badge_short_google_free)
+        AudioSourceKind.SYSTEM_TTS -> stringResource(R.string.tts_badge_short_system)
+        null -> null
+    }
+
+    val isOfflineKind = audioFeedback.lastPlayedSourceKind == AudioSourceKind.IMPORTED_PACK ||
+        audioFeedback.lastPlayedSourceKind == AudioSourceKind.BUNDLED_PACK ||
+        audioFeedback.lastPlayedSourceKind == AudioSourceKind.GEMINI_CACHE ||
+        audioFeedback.lastPlayedSourceKind == AudioSourceKind.SYSTEM_TTS
+
+    AnimatedVisibility(
+        visible = visible && badgeLabel != null,
+        enter = fadeIn(tween(AppMotion.DURATION_FAST)),
+        exit = fadeOut(tween(180)),
+    ) {
+        Surface(
+            shape = RoundedCornerShape(50),
+            color = if (isOfflineKind) {
+                MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.72f)
+            } else {
+                MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.72f)
+            },
+            border = BorderStroke(
+                width = 0.6.dp,
+                color = if (isOfflineKind) {
+                    MaterialTheme.colorScheme.secondary.copy(alpha = 0.28f)
+                } else {
+                    MaterialTheme.colorScheme.primary.copy(alpha = 0.28f)
+                },
+            ),
+            modifier = modifier,
+        ) {
+            Text(
+                text = badgeLabel.orEmpty(),
+                style = MaterialTheme.typography.labelSmall.copy(
+                    fontSize = 10.5.sp,
+                    fontWeight = FontWeight.Medium,
+                ),
+                color = if (isOfflineKind) {
+                    MaterialTheme.colorScheme.onSecondaryContainer
+                } else {
+                    MaterialTheme.colorScheme.onPrimaryContainer
+                },
+                maxLines = 1,
+                softWrap = false,
+                modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.5.dp),
+            )
+        }
+    }
+}
+
+@Composable
 internal fun TtsSpeakerButton(
     isSpeaking: Boolean,
     contentDescription: String,
@@ -943,6 +1041,7 @@ internal fun TtsSpeakerButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     compact: Boolean = false,
+    needsOnlineSynthesis: Boolean = false,
 ) {
     val view = LocalView.current
     val reducedMotion = LocalReducedMotion.current
@@ -1043,6 +1142,17 @@ internal fun TtsSpeakerButton(
                     }
                 }
             }
+        }
+        if (needsOnlineSynthesis && !isSpeaking) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(top = 5.dp, end = 5.dp)
+                    .size(7.dp)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.primary)
+                    .border(1.dp, MaterialTheme.colorScheme.surface, CircleShape),
+            )
         }
     }
 }

@@ -85,7 +85,9 @@ import com.example.model.AppLanguage
 import com.example.model.AppTab
 import com.example.model.AppThemeMode
 import com.example.model.DeckSourceFilter
+import com.example.tts.ActiveAudioFeedback
 import com.example.tts.JapaneseTtsManager
+import com.example.tts.LocalAudioFeedback
 import com.example.ui.components.CardEditorBottomSheet
 import com.example.ui.components.StationeryHaptics
 import com.example.ui.components.StationeryToastHost
@@ -360,12 +362,6 @@ fun ItJapaneseCardsApp(
 
     var editingCardId by rememberSaveable { mutableStateOf<String?>(null) }
 
-    LaunchedEffect(ttsStatus.cachedAudioCount) {
-        if (uiState.topicAudioPacks.isNotEmpty()) {
-            viewModel.refreshTopicAudioPackCoverage(ttsManager)
-        }
-    }
-
     DisposableEffect(ttsManager) {
         onDispose {
             ttsManager.shutdown()
@@ -562,7 +558,24 @@ fun ItJapaneseCardsApp(
             .fillMaxSize()
             .padding(innerPadding)
             .clipToBounds()
+        val audioFeedback = remember(
+            ttsStatus.lastPlayedText,
+            ttsStatus.lastPlayedSourceKind,
+            ttsStatus.lastPlayedSourceLabel,
+            ttsStatus.importedAudioCount,
+            ttsStatus.bundledAudioCount,
+            ttsStatus.cachedAudioCount,
+            uiState.geminiTtsVoice,
+        ) {
+            ActiveAudioFeedback(
+                lastPlayedText = ttsStatus.lastPlayedText,
+                lastPlayedSourceKind = ttsStatus.lastPlayedSourceKind,
+                lastPlayedSourceLabel = ttsStatus.lastPlayedSourceLabel,
+                isOfflineReady = ttsManager::hasOfflineAudioFor,
+            )
+        }
 
+        CompositionLocalProvider(LocalAudioFeedback provides audioFeedback) {
         AnimatedContent(
             targetState = uiState.isDeckBrowserOpen,
             transitionSpec = {
@@ -602,13 +615,6 @@ fun ItJapaneseCardsApp(
                         onToggleFavorite = { cardId -> viewModel.toggleFavorite(cardId) },
                         onSavePersonalNote = viewModel::updateCardPersonalNote,
                         onJumpToAiPasteWithTerm = viewModel::jumpToAiPasteWithTerm,
-                        onRefreshTopicAudioCoverage = {
-                            viewModel.refreshTopicAudioPackCoverage(ttsManager)
-                        },
-                        onStartTopicPackAudioPrecache = { packId ->
-                            viewModel.startTopicPackAudioPrecache(packId, ttsManager)
-                        },
-                        onCancelTopicPackAudioPrecache = viewModel::cancelTopicPackAudioPrecache,
                         onEditCard = { card -> editingCardId = card.id },
                         modifier = Modifier.fillMaxSize(),
                     )
@@ -816,13 +822,6 @@ fun ItJapaneseCardsApp(
                         onSetWidgetShowKana = viewModel::setWidgetShowKana,
                         onSetWidgetAutoRotateEnabled = viewModel::setWidgetAutoRotateEnabled,
                         onRequestPinWidget = triggerPinWidget,
-                        onRefreshTopicAudioCoverage = {
-                            viewModel.refreshTopicAudioPackCoverage(ttsManager)
-                        },
-                        onStartTopicPackAudioPrecache = { packId ->
-                            viewModel.startTopicPackAudioPrecache(packId, ttsManager)
-                        },
-                        onCancelTopicPackAudioPrecache = viewModel::cancelTopicPackAudioPrecache,
                         modifier = Modifier.fillMaxSize(),
                     )
                 }
@@ -830,6 +829,7 @@ fun ItJapaneseCardsApp(
             }
                 }
             }
+        }
         }
     }
 

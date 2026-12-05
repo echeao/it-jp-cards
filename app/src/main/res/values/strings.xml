@@ -82,7 +82,7 @@
     <string name="tts_speed_native">职场原速</string>
 
     <string name="tts_mode_auto">AI 真人优先</string>
-    <string name="tts_mode_cloud_free">免 Key 云端</string>
+    <string name="tts_mode_cloud_free">Google 免费</string>
     <string name="tts_mode_system_only">仅本机引擎</string>
 
     <string name="gemini_voice_kore">Kore · 清晰自然女声（推荐）</string>
@@ -434,7 +434,7 @@
     <string name="tts_source_bundled">内置真人离线音频</string>
     <string name="tts_source_gemini_cache">Gemini 真人缓存（%1$s）</string>
     <string name="tts_source_gemini_live">Gemini 真人语音（%1$s）</string>
-    <string name="tts_source_google_free">Google 免 Key 云端日语</string>
+    <string name="tts_source_google_free">Google 免费云端</string>
     <string name="tts_source_system_voice">本机日语引擎 · %1$s</string>
     <string name="tts_source_system_default">本机日语引擎</string>
     <string name="tts_voice_quality_high">高清自然</string>
@@ -584,7 +584,7 @@
     <string name="tts_fallback_free_auto">未配置 API Key 自动回退，在线实时朗读（不缓存）</string>
     <string name="tts_fallback_free_mode">免费在线实时朗读标准东京音（不占本机缓存）</string>
     <string name="tts_fallback_system_mode">使用本机已安装的日语语音包离线朗读</string>
-    <string name="tts_fallback_badge_free">免 Key 云端</string>
+    <string name="tts_fallback_badge_free">Google 免费</string>
     <string name="tts_fallback_badge_system">本机系统日语</string>
     <string name="tts_voice_google_female_a">Google 日语自然女声 A</string>
     <string name="tts_voice_google_male">Google 日语自然男声</string>
@@ -660,7 +660,7 @@
     <string name="settings_status_no_key">未配 Key</string>
     <string name="settings_status_online">在线</string>
     <string name="settings_status_offline">离线</string>
-    <string name="settings_voice_builtin_offline">内置离线</string>
+    <string name="settings_voice_builtin_offline">离线语音包</string>
     <string name="settings_voice_testing">试听中</string>
     <string name="settings_row_ai_engine">Gemini AI 引擎</string>
     <string name="settings_ai_row_value">%1$s · %2$d/%3$d</string>
@@ -684,10 +684,10 @@
     <string name="settings_voice_playing_strip">播放中 · %1$s</string>
     <string name="settings_voice_fallback_strip">新词补充 · %1$s</string>
     <string name="settings_voice_fallback_engine_section">新词补充引擎</string>
-    <string name="settings_voice_mode_auto_short">AI 真人</string>
+    <string name="settings_voice_mode_auto_short">Gemini AI</string>
     <string name="settings_voice_mode_system_short">本机引擎</string>
     <string name="settings_voice_gemini_dropdown_label">Gemini 音色</string>
-    <string name="settings_voice_no_key_cta">未配 Key（当前走免 Key 云端）· 去配置 →</string>
+    <string name="settings_voice_no_key_cta">未配 Key（当前走 Google 免费云端）· 去配置 →</string>
     <string name="settings_voice_system_dropdown_label">本机日语音色</string>
     <string name="settings_voice_smart_pick_with_badge">智能优选（%1$s）</string>
     <string name="settings_voice_clear_ai_cache_title">清空大模型语音缓存</string>
@@ -721,7 +721,7 @@
     <string name="settings_maint_tile_builtin">内置/%1$d</string>
     <string name="settings_maint_tile_custom">自建/%1$d</string>
     <string name="settings_maint_tile_prefetch">AI 缓冲</string>
-    <string name="settings_maint_prefetch_row">预缓存 AI 卡片</string>
+    <string name="settings_maint_prefetch_row">离线新词池（预生成文字卡）</string>
     <string name="settings_maint_need_key">需配 Key</string>
     <string name="settings_maint_prefetching">缓存中</string>
     <string name="settings_maint_prefetch_5">预缓存 5 张</string>
@@ -1102,12 +1102,25 @@
     <string name="tts_toast_audio_pack_cleared">已清空 %1$d 条离线语音包音频</string>
     <string name="tts_toast_audio_pack_none_to_clear">当前暂无已导入的离线语音包</string>
     <string name="settings_voice_audio_pack_section">离线语音包（.zip）</string>
-    <string name="settings_voice_import_pack_title">一键导入语音包（.zip）</string>
-    <string name="settings_voice_import_pack_empty">未导入</string>
+    <string name="settings_voice_import_pack_title">导入离线语音包</string>
+    <string name="settings_voice_import_pack_empty">选择 .zip</string>
     <string name="settings_voice_import_pack_summary">%1$d 条 · %2$s</string>
     <string name="settings_voice_clear_pack_title">清空已导入语音包</string>
     <string name="dialog_clear_audio_pack_title">清空已导入的离线语音包？</string>
     <string name="dialog_clear_audio_pack_desc">将从本机移除所有通过 .zip 导入的离线语音文件，不影响已学词卡与收藏记录。</string>
     <string name="dialog_clear_audio_pack_impact_1">移除 %1$d 条本地离线音频文件</string>
     <string name="dialog_clear_audio_pack_impact_2">清空后朗读将自动回退至在线 TTS，随时可重新导入 .zip</string>
+    <string name="settings_voice_route_primary_label">1. 优先离线</string>
+    <string name="settings_voice_route_primary_empty">未导入语音包</string>
+    <string name="settings_voice_route_fallback_label">2. 新词兜底</string>
+    <string name="settings_voice_route_testing_label">正在试听</string>
+    <string name="settings_voice_mode_hint_gemini">未命中离线包的新词首次朗读由 Gemini 合成并永久离线缓存</string>
+    <string name="settings_voice_mode_hint_google_free">未命中离线包的新词通过 Google 免费云端实时朗读（不写入缓存）</string>
+    <string name="settings_voice_mode_hint_system">未命中离线包的新词使用手机本机日语语音包离线朗读</string>
+    <string name="tts_badge_short_imported">离线包</string>
+    <string name="tts_badge_short_bundled">内置离线</string>
+    <string name="tts_badge_short_gemini_cache">Gemini 缓存</string>
+    <string name="tts_badge_short_gemini_live">Gemini AI</string>
+    <string name="tts_badge_short_google_free">Google 免费</string>
+    <string name="tts_badge_short_system">本机 TTS</string>
 </resources>

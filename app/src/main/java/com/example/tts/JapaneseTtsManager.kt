@@ -17,7 +17,6 @@ import com.example.R
 import com.example.data.AppLocaleManager
 import com.example.model.AppLanguage
 import com.example.model.GeminiTtsVoice
-import com.example.model.StudyCard
 import com.example.model.TtsPlaybackMode
 import com.example.model.TtsSpeechSpeed
 import kotlinx.coroutines.CompletableDeferred
@@ -36,12 +35,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.Locale
-
-data class TopicAudioCoverageCounts(
-    val totalClips: Int,
-    val bundledClips: Int,
-    val cachedGeminiClips: Int,
-)
 
 /**
  * Hybrid Japanese TTS Engine designed to deliver authentic, human-like Tokyo Japanese
@@ -79,6 +72,8 @@ class JapaneseTtsManager(
     private var isSystemJapaneseAvailable: Boolean = false
     private var activeUtteranceId: String? = null
     private var lastPlayedSourceLabel: String? = null
+    private var lastPlayedSourceKind: AudioSourceKind? = null
+    private var lastPlayedText: String? = null
 
     private var speechSpeed: TtsSpeechSpeed = TtsSpeechSpeed.NATURAL
     private var preferredSystemVoiceId: String = ""
@@ -315,78 +310,15 @@ class JapaneseTtsManager(
     }
 
     /**
-     * 统计指定专题卡组中去重后的离线真人语音覆盖情况（内置 m4a + Gemini 永久 WAV 缓存）。
+     * 快速查询指定文本是否已有本地离线音频（已导入离线语音包 / 内置包 / Gemini 永久 WAV 缓存）。
+     * 冷启动索引尚未就绪时返回 true，避免界面闪烁误报“需联网”。
      */
-    suspend fun computeTopicPackAudioCoverage(cards: List<StudyCard>): TopicAudioCoverageCounts =
-        withContext(Dispatchers.IO) {
-            cloudClient.awaitInitialized()
-            val uniqueNaturalTexts = LinkedHashSet<String>(cards.size * 2)
-            for (card in cards) {
-                val term = card.targetTerm.trim()
-                if (term.isNotEmpty()) {
-                    uniqueNaturalTexts.add(SystemVoiceSelector.preprocessForNaturalProsody(term))
-                }
-                val example = card.exampleSentence.trim()
-                if (example.isNotEmpty()) {
-                    uniqueNaturalTexts.add(SystemVoiceSelector.preprocessForNaturalProsody(example))
-                }
-            }
-
-            var bundled = 0
-            var cachedGemini = 0
-            for (naturalText in uniqueNaturalTexts) {
-                if (cloudClient.isBundledAssetAvailable(naturalText)) {
-                    bundled++
-                } else if (
-                    cloudClient.findCachedGeminiClip(
-                        normalizedText = naturalText,
-                        preferredGeminiVoice = geminiVoice,
-                        allowOtherGeminiVoiceFallback = true,
-                    ) != null
-                ) {
-                    cachedGemini++
-                }
-            }
-            TopicAudioCoverageCounts(
-                totalClips = uniqueNaturalTexts.size,
-                bundledClips = bundled,
-                cachedGeminiClips = cachedGemini,
-            )
-        }
-
-    /**
-     * 按需使用 Gemini TTS 预缓单条日语文本至永久 WAV 缓存（仅限大模型音声）。
-     *
-     * @return Result.success(true) 表示本次新下载并写入缓存；Result.success(false) 表示原本已具备离线音频而跳过。
-     */
-    suspend fun precacheClipWithGemini(
-        rawText: String,
-        apiKey: String,
-        voice: GeminiTtsVoice,
-    ): Result<Boolean> {
+    fun hasOfflineAudioFor(rawText: String): Boolean {
         val trimmed = rawText.trim()
-        if (trimmed.isEmpty()) return Result.success(false)
-        cloudClient.awaitInitialized()
+        if (trimmed.isEmpty()) return true
+        if (!cloudClient.isInitialized) return true
         val naturalText = SystemVoiceSelector.preprocessForNaturalProsody(trimmed)
-        val alreadyCovered = withContext(Dispatchers.IO) {
-            cloudClient.hasOfflineAudio(naturalText, voice)
-        }
-        if (alreadyCovered) return Result.success(false)
-
-        val synthResult = cloudClient.synthesizeWithGemini(
-            text = naturalText,
-            apiKey = apiKey,
-            voice = voice,
-        )
-        return synthResult.map { clip ->
-            if (!clip.fromCache && !clip.isEphemeral) {
-                cachedClipCountSnapshot = withContext(Dispatchers.IO) { cloudClient.countCachedClips() }
-                withContext(Dispatchers.Main.immediate) {
-                    publishStatus()
-                }
-            }
-            !clip.fromCache
-        }
+        return cloudClient.hasOfflineAudio(naturalText, geminiVoice)
     }
 
     /**
@@ -403,6 +335,8 @@ class JapaneseTtsManager(
             stopCurrentPlaybackOnly()
             activeCompletionDeferred = deferred
             lastPlayedSourceLabel = null
+            lastPlayedSourceKind = null
+            lastPlayedText = rawKey
             val naturalText = SystemVoiceSelector.preprocessForNaturalProsody(rawKey)
             if (!cloudClient.isInitialized) {
                 _speakingText.value = rawKey
@@ -439,6 +373,8 @@ class JapaneseTtsManager(
 
         stopCurrentPlaybackOnly()
         lastPlayedSourceLabel = null
+        lastPlayedSourceKind = null
+        lastPlayedText = rawKey
         val naturalText = SystemVoiceSelector.preprocessForNaturalProsody(rawKey)
 
         // 若冷启动阶段内置音频索引尚未扫描完毕，异步等待其就绪后再路由，彻底消除竞态漏命中
@@ -544,6 +480,12 @@ class JapaneseTtsManager(
         //    - Gemini Human TTS (persisted to offline cache)
         //    - Google Free Cloud TTS (ephemeral stream, NEVER persisted to offline cache)
         _speakingText.value = rawKey
+        lastPlayedText = rawKey
+        lastPlayedSourceKind = if (useGeminiFirst) {
+            AudioSourceKind.GEMINI_LIVE
+        } else {
+            AudioSourceKind.GOOGLE_FREE
+        }
         lastPlayedSourceLabel = if (useGeminiFirst) {
             "Gemini · ${geminiVoice.voiceName}"
         } else {
@@ -590,6 +532,12 @@ class JapaneseTtsManager(
     }
 
     private fun playAudioClip(rawKey: String, clip: CloudAudioClip) {
+        lastPlayedText = rawKey
+        lastPlayedSourceKind = when (clip.sourceType) {
+            CloudAudioSourceType.GEMINI_CACHE -> AudioSourceKind.GEMINI_CACHE
+            CloudAudioSourceType.GEMINI_LIVE -> AudioSourceKind.GEMINI_LIVE
+            CloudAudioSourceType.GOOGLE_FREE -> AudioSourceKind.GOOGLE_FREE
+        }
         lastPlayedSourceLabel = when (clip.sourceType) {
             CloudAudioSourceType.GEMINI_CACHE ->
                 str(R.string.tts_source_gemini_cache, clip.voiceName ?: geminiVoice.voiceName)
@@ -610,6 +558,8 @@ class JapaneseTtsManager(
     }
 
     private fun playImportedAudioFile(rawKey: String, audioFile: File) {
+        lastPlayedText = rawKey
+        lastPlayedSourceKind = AudioSourceKind.IMPORTED_PACK
         lastPlayedSourceLabel = str(R.string.tts_source_imported_pack)
         publishStatus()
         startMediaPlayer(
@@ -623,6 +573,8 @@ class JapaneseTtsManager(
     }
 
     private fun playBundledAsset(rawKey: String, assetPath: String) {
+        lastPlayedText = rawKey
+        lastPlayedSourceKind = AudioSourceKind.BUNDLED_PACK
         lastPlayedSourceLabel = str(R.string.tts_source_bundled)
         publishStatus()
         startMediaPlayer(
@@ -736,6 +688,8 @@ class JapaneseTtsManager(
             abandonAudioFocus()
             return false
         }
+        lastPlayedText = rawKey
+        lastPlayedSourceKind = AudioSourceKind.SYSTEM_TTS
         lastPlayedSourceLabel = str(R.string.tts_fallback_badge_system)
         publishStatus()
         return true
@@ -888,6 +842,8 @@ class JapaneseTtsManager(
             fallbackEngineBadge = fallbackBadge,
             fallbackEngineDetail = fallbackDetail,
             lastPlayedSourceLabel = lastPlayedSourceLabel,
+            lastPlayedSourceKind = lastPlayedSourceKind,
+            lastPlayedText = lastPlayedText,
             bundledAudioCount = bundledCount,
             importedAudioCount = importedCount,
             importedAudioBytes = importedBytes,

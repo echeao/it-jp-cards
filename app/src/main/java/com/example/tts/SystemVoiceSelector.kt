@@ -6,9 +6,28 @@ import android.content.pm.PackageManager
 import android.os.Build
 import android.speech.tts.TextToSpeech
 import android.speech.tts.Voice
+import androidx.compose.runtime.compositionLocalOf
 import com.example.R
 import com.example.model.JapaneseVoiceOption
 import java.util.Locale
+
+enum class AudioSourceKind {
+    IMPORTED_PACK,
+    BUNDLED_PACK,
+    GEMINI_CACHE,
+    GEMINI_LIVE,
+    GOOGLE_FREE,
+    SYSTEM_TTS,
+}
+
+data class ActiveAudioFeedback(
+    val lastPlayedText: String? = null,
+    val lastPlayedSourceKind: AudioSourceKind? = null,
+    val lastPlayedSourceLabel: String? = null,
+    val isOfflineReady: (String) -> Boolean = { true },
+)
+
+val LocalAudioFeedback = compositionLocalOf { ActiveAudioFeedback() }
 
 data class TtsEngineStatus(
     val isReady: Boolean = false,
@@ -16,12 +35,14 @@ data class TtsEngineStatus(
     val isSystemTtsChecked: Boolean = false,
     val isSystemJapaneseAvailable: Boolean = false,
     val isGoogleEngine: Boolean = false,
-    val engineLabel: String = "内置离线真人语音包",
+    val engineLabel: String = "离线语音包",
     val activeVoiceId: String = "",
-    val activeVoiceLabel: String = "内置离线优先 · 无需系统日语包",
-    val fallbackEngineBadge: String = "免 Key 云端",
-    val fallbackEngineDetail: String = "未命中内置包时在线实时朗读，不占用本机缓存",
+    val activeVoiceLabel: String = "离线语音包优先 · 无需系统日语包",
+    val fallbackEngineBadge: String = "Google 免费",
+    val fallbackEngineDetail: String = "未命中离线包时在线实时朗读，不写入离线缓存",
     val lastPlayedSourceLabel: String? = null,
+    val lastPlayedSourceKind: AudioSourceKind? = null,
+    val lastPlayedText: String? = null,
     val bundledAudioCount: Int = 0,
     val importedAudioCount: Int = 0,
     val importedAudioBytes: Long = 0L,

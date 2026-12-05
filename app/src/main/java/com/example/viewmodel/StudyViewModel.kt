@@ -32,7 +32,6 @@ import com.example.model.AiQuotaStatusLevel
 import com.example.model.AppLanguage
 import com.example.model.AppTab
 import com.example.model.AppThemeMode
-import com.example.model.AudioPackPrecacheProgress
 import com.example.model.CardQuiz
 import com.example.model.CommuteAutoPlayConfig
 import com.example.model.DeckOrigin
@@ -49,7 +48,6 @@ import com.example.model.ResolvedAppLanguage
 import com.example.model.StudyCard
 import com.example.model.StudyScenario
 import com.example.model.SyncableSettings
-import com.example.model.TopicAudioPackSummary
 import com.example.model.TtsPlaybackMode
 import com.example.model.TtsSpeechSpeed
 import com.example.model.WidgetFeedMode
@@ -90,7 +88,6 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
     /** 串行化本地文件夹同步任务，避免防抖写入与前台检测并发交叉覆盖。 */
     private val folderSyncMutex = Mutex()
     private var folderAutoSyncJob: Job? = null
-    private var topicPrecacheJob: Job? = null
     private var lastResumeSyncCheckMillis: Long = 0L
     private var lastObservedWidgetMutationSeq: Long = settingsStorage.loadWidgetCardsMutationSeq()
 
@@ -107,7 +104,6 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     override fun onCleared() {
-        topicPrecacheJob?.cancel()
         folderAutoSyncJob?.cancel()
         networkMonitor.stop()
         super.onCleared()
@@ -3128,176 +3124,6 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
             }
             onResult(result)
         }
-    }
-
-    /**
-     * 刷新 5 个后增 N2-N1 专题包的离线真人语音覆盖率（内置 m4a + 本地 Gemini 永久 WAV 缓存）。
-     */
-    fun refreshTopicAudioPackCoverage(ttsManager: JapaneseTtsManager) {
-        viewModelScope.launch {
-            updateState { it.copy(isLoadingTopicAudioPacks = true) }
-            val packs = offlineRepository.loadExpansionTopicPacks()
-            val summaries = packs.map { pack ->
-                val counts = ttsManager.computeTopicPackAudioCoverage(pack.cards)
-                TopicAudioPackSummary(
-                    packId = pack.packId,
-                    assetFileName = pack.assetFileName,
-                    cardCount = pack.cards.size,
-                    totalClips = counts.totalClips,
-                    bundledClips = counts.bundledClips,
-                    cachedGeminiClips = counts.cachedGeminiClips,
-                )
-            }
-            updateState {
-                it.copy(
-                    topicAudioPacks = summaries,
-                    isLoadingTopicAudioPacks = false,
-                )
-            }
-        }
-    }
-
-    /**
-     * 方案 B：按需为指定专题包中尚未覆盖的词条与例句批量预缓 Gemini 真人语音（仅缓存 WAV，不缓存免费 MP3）。
-     */
-    fun startTopicPackAudioPrecache(
-        packId: String,
-        ttsManager: JapaneseTtsManager,
-    ) {
-        if (_uiState.value.audioPackPrecache != null) return
-        val state = _uiState.value
-        if (!state.isOnline) {
-            emitMessage(str(R.string.toast_precache_offline))
-            return
-        }
-        val apiKey = state.apiKey.trim()
-        if (apiKey.isEmpty()) {
-            emitMessage(str(R.string.toast_precache_need_api_key))
-            return
-        }
-        val voice = state.geminiTtsVoice
-
-        topicPrecacheJob?.cancel()
-        topicPrecacheJob = viewModelScope.launch {
-            val packs = offlineRepository.loadExpansionTopicPacks()
-            val targetPack = packs.firstOrNull { it.packId == packId }
-            if (targetPack == null) {
-                updateState { it.copy(audioPackPrecache = null) }
-                return@launch
-            }
-
-            // 构造按词条顺序去重后的 (原始文本, 展示词条名) 队列
-            val clipQueue = LinkedHashMap<String, String>(targetPack.cards.size * 2)
-            for (card in targetPack.cards) {
-                val term = card.targetTerm.trim()
-                if (term.isNotEmpty() && !clipQueue.containsKey(term)) {
-                    clipQueue[term] = term
-                }
-                val example = card.exampleSentence.trim()
-                if (example.isNotEmpty() && !clipQueue.containsKey(example)) {
-                    clipQueue[example] = term.ifEmpty { example.take(18) }
-                }
-            }
-
-            val totalClips = clipQueue.size
-            if (totalClips == 0) {
-                updateState { it.copy(audioPackPrecache = null) }
-                return@launch
-            }
-
-            var completed = 0
-            var newlyCached = 0
-            var skipped = 0
-            var stopReasonMessage: String? = null
-            var consecutiveFailures = 0
-
-            updateState {
-                it.copy(
-                    audioPackPrecache = AudioPackPrecacheProgress(
-                        packId = packId,
-                        completedClips = 0,
-                        totalClips = totalClips,
-                        newlyCachedClips = 0,
-                        skippedAlreadyCovered = 0,
-                        currentTerm = clipQueue.values.firstOrNull().orEmpty(),
-                    ),
-                )
-            }
-
-            try {
-                for ((rawText, displayTerm) in clipQueue) {
-                    if (!_uiState.value.isOnline) {
-                        stopReasonMessage = str(R.string.toast_precache_paused_offline, newlyCached)
-                        break
-                    }
-                    updateState { prev ->
-                        prev.copy(
-                            audioPackPrecache = prev.audioPackPrecache?.copy(
-                                completedClips = completed,
-                                newlyCachedClips = newlyCached,
-                                skippedAlreadyCovered = skipped,
-                                currentTerm = displayTerm,
-                            ),
-                        )
-                    }
-
-                    val result = ttsManager.precacheClipWithGemini(
-                        rawText = rawText,
-                        apiKey = apiKey,
-                        voice = voice,
-                    )
-                    if (result.isSuccess) {
-                        consecutiveFailures = 0
-                        val downloadedNew = result.getOrDefault(false)
-                        if (downloadedNew) {
-                            newlyCached++
-                        } else {
-                            skipped++
-                        }
-                        completed++
-                        // 仅在实际发起网络合成后做礼貌节流，跳过已命中音频时全速扫描
-                        if (downloadedNew) {
-                            delay(TOPIC_PRECACHE_POLITE_DELAY_MS)
-                        }
-                    } else {
-                        val err = result.exceptionOrNull()
-                        if (err is GeminiRateLimitException) {
-                            stopReasonMessage = str(R.string.toast_precache_paused_rate_limit, newlyCached)
-                            break
-                        }
-                        consecutiveFailures++
-                        completed++
-                        if (consecutiveFailures >= TOPIC_PRECACHE_MAX_CONSECUTIVE_ERRORS) {
-                            stopReasonMessage = str(R.string.toast_precache_paused_error, newlyCached)
-                            break
-                        }
-                        delay(TOPIC_PRECACHE_POLITE_DELAY_MS)
-                    }
-                }
-            } catch (e: kotlinx.coroutines.CancellationException) {
-                emitMessage(str(R.string.toast_precache_cancelled, newlyCached))
-                throw e
-            } finally {
-                updateState { it.copy(audioPackPrecache = null) }
-                refreshTopicAudioPackCoverage(ttsManager)
-            }
-
-            val finalMsg = stopReasonMessage ?: if (newlyCached > 0) {
-                str(R.string.toast_precache_completed, newlyCached)
-            } else {
-                str(R.string.toast_precache_already_full)
-            }
-            emitMessage(finalMsg)
-        }
-    }
-
-    fun cancelTopicPackAudioPrecache() {
-        val activeJob = topicPrecacheJob ?: return
-        updateState { prev ->
-            prev.copy(audioPackPrecache = prev.audioPackPrecache?.copy(isCancelling = true))
-        }
-        activeJob.cancel()
-        topicPrecacheJob = null
     }
 
     private fun emitMessage(message: String) {
